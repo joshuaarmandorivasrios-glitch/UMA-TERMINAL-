@@ -81,6 +81,21 @@ class RelayTests(unittest.TestCase):
         row = self.store.command(queued["id"])
         self.assertGreater(row["delivered"], 0)
 
+    def test_device_revocation_and_control_events(self):
+        _, enrolled = self.request("POST", "/v1/enroll", {"name":"phone"}, {"X-UMA-Enroll":self.enroll})
+        device_auth = {"Authorization":"Bearer " + enrolled["device_token"]}
+        control_auth = {"Authorization":"Bearer " + self.control}
+        status, _ = self.request("GET", "/v1/device/poll", headers=device_auth)
+        self.assertEqual(status, 200)
+        status, events = self.request("GET", "/v1/control/events", headers=control_auth)
+        self.assertEqual(status, 200)
+        self.assertTrue(any(x["kind"] == "device.enrolled" for x in events["events"]))
+        status, revoked = self.request("POST", "/v1/control/devices/" + enrolled["device_id"] + "/revoke", {}, control_auth)
+        self.assertEqual(status, 200)
+        self.assertTrue(revoked["revoked"])
+        status, _ = self.request("GET", "/v1/device/poll", headers=device_auth)
+        self.assertEqual(status, 401)
+
     def test_shell_string_rejected(self):
         _, enrolled = self.request("POST", "/v1/enroll", {"name":"phone"}, {"X-UMA-Enroll":self.enroll})
         status, _ = self.request("POST", "/v1/control/commands", {
