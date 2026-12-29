@@ -22,6 +22,7 @@ Prueba primero en un proyecto desechable:
 ```bash
 python -m unittest -v test_agent_runtime.py
 bash uma.sh agent-start "$HOME/mi-proyecto" 8766
+python agentctl.py list
 ```
 
 Se generan dos credenciales privadas: `agent.token` para el agente y `agent-approval.token` para tu aprobación humana. No compartas la segunda. Mantén el puente en
