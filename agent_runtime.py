@@ -168,6 +168,11 @@ class AgentRuntime:
                 raise AgentError("Trabajo no encontrado")
             return json.loads(json.dumps(job))
 
+    def list_jobs(self, limit=50):
+        with self.lock:
+            items = sorted(self.jobs.values(), key=lambda x: x.get("updated", 0), reverse=True)
+            return [json.loads(json.dumps(item)) for item in items[:max(1, min(int(limit), 200))]]
+
     def _needs_approval(self, step):
         return step["op"] in {"write", "mkdir", "delete", "exec"}
 
