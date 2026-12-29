@@ -22,16 +22,16 @@ python agent_bridge.py "$HOME/UMA-TERMINAL-" --state "$HOME/.uma-agent" --port 8
 
 Usa como argumento del proyecto la carpeta real que quieras autorizar. Para NOVA, por ejemplo, sería `$HOME/NOVA-ALERT-1`; no uses esa ruta hasta que quieras autorizar explícitamente ese proyecto.
 
-La primera ejecución crea `~/.uma-agent/agent.token` con permisos privados. El token se muestra una vez en la consola; no lo publiques, no lo pegues en GitHub y no lo incluyas en capturas. Para cambiarlo, detén el servidor, guarda un token nuevo en un archivo privado y ejecuta con `--token-file RUTA`.
+La primera ejecución crea `~/.uma-agent/agent.token` y `~/.uma-agent/agent-approval.token` con permisos privados. El token del agente autentica las consultas y los trabajos; el token humano se exige además para aprobar. Ambos se muestran solo al crearse y quedan guardados en archivos privados. No los publiques, no los pegues en GitHub ni los incluyas en capturas. Para recuperarlos localmente: `cat ~/.uma-agent/agent.token` y `cat ~/.uma-agent/agent-approval.token`. Puedes sustituirlos usando `--token-file` y `--approval-token-file`.
 
 ## API v1
-Todas las rutas requieren `Authorization: Bearer TOKEN`. El puente no habilita CORS.
+Todas las rutas requieren `Authorization: Bearer TOKEN`. El puente no habilita CORS. La ruta de aprobación también exige `X-UMA-Approval: TOKEN_HUMANO`; es una credencial separada que no debe entregarse al agente.
 
 - `GET /health`: estado del servicio.
 - `POST /v1/jobs`: crea un trabajo.
 - `GET /v1/jobs/{id}`: estado, pasos y resultados.
 - `GET /v1/events?after=0&limit=100`: actividad persistida.
-- `POST /v1/jobs/{id}/approve`: aprueba el paso exacto pendiente.
+- `POST /v1/jobs/{id}/approve`: aprueba el paso exacto pendiente; requiere el token humano adicional.
 
 Ejemplo de trabajo de solo lectura:
 
