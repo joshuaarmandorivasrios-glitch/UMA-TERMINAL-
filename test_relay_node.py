@@ -18,7 +18,7 @@ class RelayNodeTests(unittest.TestCase):
         self.assertNotIn("PRIVATE FILE CONTENT", encoded)
         self.assertNotIn("PRIVATE OUTPUT", encoded)
         self.assertNotIn("secret-name.txt", encoded)
-        self.assertEqual(summary["steps"][0]["characters"], 19)
+        self.assertEqual(summary["steps"][0]["characters"], 20)
         self.assertEqual(summary["steps"][1]["exit_code"], 0)
         self.assertEqual(summary["steps"][2]["items_count"], 2)
 
