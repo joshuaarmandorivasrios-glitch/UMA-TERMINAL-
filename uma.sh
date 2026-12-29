@@ -28,6 +28,6 @@ case "$c" in
    agent_running && echo "Puente del agente: encendido" || echo "Puente del agente: apagado";;
  backup) f="$HOME/uma-backup-$(date +%Y%m%d-%H%M%S).tar.gz"; (umask 077; tar czf "$f" -C "$S" .) && sha256sum "$f" > "$f.sha256" && echo "$f";;
  restore) running && { echo "Primero: bash uma.sh stop"; exit 1; }; sha256sum -c "$1.sha256" && tar xzf "$1" -C "$S";;
- test) python test_core.py && python test_mcp.py && python test_agent_runtime.py && python test_agent_bridge.py && python -m unittest discover -s relay -p 'test_uma_relay.py' -v;;
+ test) python -m py_compile relay/uma_relay.py relay_node.py && python test_core.py && python test_mcp.py && python test_agent_runtime.py && python test_agent_bridge.py && python -m unittest discover -s relay -p 'test_uma_relay.py' -v;;
  *) sed -n 2p uma.sh;;
 esac
