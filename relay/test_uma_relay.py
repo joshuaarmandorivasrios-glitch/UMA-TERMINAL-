@@ -68,6 +68,19 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(fetched["command"]["status"], "completed")
 
+    def test_expired_delivery_is_retried(self):
+        enrolled = self.store.enroll("phone")
+        queued = self.store.queue(enrolled["device_id"], {
+            "title": "retry", "steps": [{"op": "list", "path": "."}]
+        })
+        first = self.store.poll(enrolled["device_id"])
+        self.assertEqual(first[0]["id"], queued["id"])
+        self.store.db.execute("UPDATE commands SET delivered=0 WHERE id=?", (queued["id"],))
+        second = self.store.poll(enrolled["device_id"])
+        self.assertEqual(second[0]["id"], queued["id"])
+        row = self.store.command(queued["id"])
+        self.assertGreater(row["delivered"], 0)
+
     def test_shell_string_rejected(self):
         _, enrolled = self.request("POST", "/v1/enroll", {"name":"phone"}, {"X-UMA-Enroll":self.enroll})
         status, _ = self.request("POST", "/v1/control/commands", {
