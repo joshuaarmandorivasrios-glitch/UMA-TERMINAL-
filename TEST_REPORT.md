@@ -75,3 +75,16 @@ En las tres versiones pasaron compilación, pruebas del núcleo, MCP existente, 
 - Auditoría de aislamiento de procesos y rutas antes de ejecutar comandos sensibles.
 - Aplicación Android y empaquetado desktop.
 - Adaptador opcional de ChatGPT y pruebas de extremo a extremo.
+
+
+## Relay v1 y nodo local — implementación añadida (2026-12-29)
+
+- Se añadió `relay/uma_relay.py`: cola SQLite, credencial de emparejamiento, token único por dispositivo, credencial de control separada, consulta de trabajos, resultados, eventos y revocación.
+- Se añadió `relay_node.py`: el dispositivo consulta el relay y entrega trabajos al Agent Bridge local. El cliente exige HTTPS para relay remoto y solo permite HTTP en loopback.
+- Se añadió resumen de resultados con minimización de datos: el relay no recibe contenido de archivos ni stdout/stderr completos.
+- Las operaciones de escritura, borrado y ejecución continúan requiriendo aprobación local mediante `agentctl.py`.
+- Se añadieron pruebas para autenticación, aislamiento, reintento de entrega, revocación, privacidad del resumen y validación HTTPS.
+
+**Estado de validación:** las pruebas y la compilación están incorporadas a `uma.sh test` y GitHub Actions, pero todavía no se ha observado una ejecución CI de esta última versión. Deben ejecutarse en Termux antes de considerar validado este bloque.
+
+**Límites:** relay v1 es local y experimental; no está publicado en Internet, no está conectado a Vercel, no tiene cuentas multiusuario ni TLS propio, y no es todavía una solución de producción. No se reutilizó la base Supabase de RIWIRDS ni se creó infraestructura que pueda generar cargos.
