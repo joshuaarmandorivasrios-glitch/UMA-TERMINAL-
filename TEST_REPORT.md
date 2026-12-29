@@ -49,3 +49,29 @@ Commit validado: `b0ee12c58712663c4380fa8b3583a25d77d6889e`.
 GitHub Actions en Linux/Python 3.11.18: **23 pruebas aprobadas** (9 núcleo, 3 MCP, 10 motor de agente y 1 integración HTTP). También pasaron compilación Python y sintaxis Bash.
 
 La matriz adicional de compatibilidad Python 3.9/3.11/3.14 está en curso; no se considera validada hasta que terminen sus ejecuciones.
+
+
+## Plataforma híbrida — validación inicial (2026-12-29)
+
+### Consola web
+- Aplicación Vite + React + TypeScript en `apps/web`.
+- GitHub Actions: type-check y build correctos.
+- Vercel Hobby: despliegue `READY` para la rama `feat/uma-hybrid-platform-foundation`.
+- Build de producción: 1,577 módulos transformados; artefactos estáticos generados correctamente.
+- La interfaz es una vista previa con datos demostrativos. No se ha conectado a un nodo UMA ni ejecuta comandos.
+
+### Núcleo / matriz Python
+GitHub Actions completó correctamente los jobs en:
+- Python 3.9 / Ubuntu 22.04.
+- Python 3.11 / Ubuntu latest.
+- Python 3.14 / Ubuntu latest.
+
+En las tres versiones pasaron compilación, pruebas del núcleo, MCP existente, motor de agente, integración HTTP y sintaxis Bash. La matriz acredita compatibilidad en esos runners Linux; no acredita todavía compatibilidad Android/Termux, Windows, PTY ni aislamiento sandbox.
+
+### Pendientes explícitos
+- Relay HTTPS con emparejamiento/revocación de nodos y estado persistente.
+- Integración de telemetría real en la consola.
+- Terminal PTY real, streaming y cancelación segura.
+- Auditoría de aislamiento de procesos y rutas antes de ejecutar comandos sensibles.
+- Aplicación Android y empaquetado desktop.
+- Adaptador opcional de ChatGPT y pruebas de extremo a extremo.
