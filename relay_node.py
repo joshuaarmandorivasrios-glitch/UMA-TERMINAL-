@@ -117,8 +117,33 @@ class RelayNode:
                            headers={"Authorization": "Bearer " + token})
         return result.get("job", {})
 
+    @staticmethod
+    def public_summary(job):
+        # Nunca enviar contenido de archivos ni stdout completo al relay.
+        items = []
+        for entry in job.get("results", [])[:32]:
+            op = entry.get("op")
+            value = entry.get("result")
+            item = {"index": entry.get("index"), "op": op}
+            if op == "read" and isinstance(value, dict):
+                item["sha256"] = value.get("sha256")
+                item["characters"] = len(value.get("text", ""))
+            elif op == "list" and isinstance(value, list):
+                item["items_count"] = len(value)
+            elif op == "search" and isinstance(value, list):
+                item["matches_count"] = len(value)
+            elif op == "exec" and isinstance(value, dict):
+                item["exit_code"] = value.get("exit_code")
+            elif op == "write" and isinstance(value, dict):
+                item["sha256"] = value.get("sha256")
+                item["backup_created"] = bool(value.get("backup"))
+            elif op == "delete" and isinstance(value, dict):
+                item["backup_created"] = bool(value.get("backup"))
+            items.append(item)
+        return {"job_status": job.get("status"), "steps": items}
+
     def send_result(self, command_id, status, summary, job_id=None):
-        body = {"status": status, "summary": summary[:6000]}
+        body = {"status": status, "summary": summary[:6000] if isinstance(summary, str) else summary}
         if job_id:
             body["local_job_id"] = job_id
         http_json(self.relay + "/v1/device/commands/" + command_id + "/result",
@@ -149,13 +174,13 @@ class RelayNode:
                                  "Esperando tu aprobación local con agentctl.", local_id)
             elif status == "completed":
                 self.send_result(command_id, "completed",
-                                 json.dumps(job.get("results", []), ensure_ascii=False), local_id)
+                                 self.public_summary(job), local_id)
                 self.mapping.pop(command_id, None)
                 self._save_json(self.mapping_file, self.mapping)
                 print("Trabajo completado:", command_id)
                 return
             elif status in {"failed", "cancelled"}:
-                self.send_result(command_id, "failed", job.get("error") or status, local_id)
+                self.send_result(command_id, "failed", {"job_status": status}, local_id)
                 self.mapping.pop(command_id, None)
                 self._save_json(self.mapping_file, self.mapping)
                 print("Trabajo finalizado con error:", command_id)
