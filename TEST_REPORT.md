@@ -85,6 +85,13 @@ En las tres versiones pasaron compilación, pruebas del núcleo, MCP existente, 
 - Las operaciones de escritura, borrado y ejecución continúan requiriendo aprobación local mediante `agentctl.py`.
 - Se añadieron pruebas para autenticación, aislamiento, reintento de entrega, revocación, privacidad del resumen y validación HTTPS.
 
-**Estado de validación:** las pruebas y la compilación están incorporadas a `uma.sh test` y GitHub Actions, pero todavía no se ha observado una ejecución CI de esta última versión. Deben ejecutarse en Termux antes de considerar validado este bloque.
+**Estado de validación:** GitHub Actions terminó correctamente en el commit `c89b8fa0fa0710409a77f173e9adbf907d3f51c5`. El workflow `UMA Agent Bridge Tests` (run 43) pasó en Python 3.9, 3.11 y 3.14; en las tres versiones pasaron compilación, núcleo, MCP, motor de agente, puente HTTP, relay, nodo y sintaxis Bash. El workflow `UMA Web Console Build` (run 32) también terminó correctamente con type-check y build. Esta validación es Linux/CI; aún falta ejecutar el bloque en Termux/Android.
 
 **Límites:** relay v1 es local y experimental; no está publicado en Internet, no está conectado a Vercel, no tiene cuentas multiusuario ni TLS propio, y no es todavía una solución de producción. No se reutilizó la base Supabase de RIWIRDS ni se creó infraestructura que pueda generar cargos.
+
+
+### Ejecuciones CI del bloque Relay v1
+- Commit: `c89b8fa0fa0710409a77f173e9adbf907d3f51c5`.
+- Python matrix run 43: 3.9, 3.11 y 3.14 — todos `success`.
+- Web build run 32 — `success`.
+- No se desplegó el relay en la nube; la consola web sigue siendo una vista de demostración.
