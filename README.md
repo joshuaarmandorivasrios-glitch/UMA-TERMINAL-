@@ -10,6 +10,12 @@ Requiere Python 3.9+ y git, en Linux o Termux. Sin paquetes de pip.
     python admin.py panel             # clave del panel
     python server.py /ruta/proyecto   # panel en http://127.0.0.1:8000/panel
 
+## Plataforma híbrida (en construcción)
+
+UMA tendrá un núcleo local independiente y clientes web, Android y escritorio. La consola web inicial está en `apps/web` (Vite + React) y se desplegará como vista previa; sus métricas actuales son demostrativas y no ejecutan comandos. El diseño y los límites están en `docs/HYBRID_ARCHITECTURE.md`.
+
+La integración con ChatGPT será opcional y se diseñará como adaptador sobre la API de UMA; consulta `docs/CHATGPT_COMPANION.md`. No está implementada todavía.
+
 ## Agente ejecutor local v4 (experimental)
 
 Esta rama incorpora `agent_runtime.py` y `agent_bridge.py`: trabajos por pasos, API HTTP local,
