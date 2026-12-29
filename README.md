@@ -20,7 +20,7 @@ La integración con ChatGPT será opcional y se diseñará como adaptador sobre 
 
 `relay/uma_relay.py` añade una cola SQLite autenticada para emparejar dispositivos y transportar trabajos JSON entre un panel y nodos locales. El relay no ejecuta comandos. Por ahora escucha únicamente en loopback; no lo expongas a Internet. Las operaciones de escritura/ejecución siguen sujetas a aprobación local.
 
-Consulta `docs/RELAY_V1.md`. Este relay todavía no está conectado a Vercel ni es un servicio cloud desplegado.
+Consulta `docs/RELAY_V1.md`. El cliente `relay_node.py` enlaza el relay con el Agent Bridge local; el nodo requiere que `bash uma.sh agent-start RUTA` ya esté activo. El relay todavía no está conectado a Vercel ni es un servicio cloud desplegado.
 
 ## Agente ejecutor local v4 (experimental)
 
