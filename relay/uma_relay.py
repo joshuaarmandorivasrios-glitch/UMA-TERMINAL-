@@ -13,7 +13,7 @@ import os
 import secrets
 import sqlite3
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
@@ -319,7 +319,7 @@ def main():
     if args.host not in {"127.0.0.1", "::1", "localhost"}:
         raise SystemExit("Por seguridad, el relay solo escucha en loopback. La publicación requiere un proxy HTTPS auditado.")
     store = RelayStore(args.db)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(
+    server = HTTPServer((args.host, args.port), make_handler(
         store, hashlib.sha256(enroll.encode()).digest(), hashlib.sha256(control.encode()).digest()))
     print(f"UMA Relay v1 en http://{args.host}:{args.port} (solo local)", flush=True)
     try:
