@@ -61,7 +61,7 @@ def main():
                 return 1
             print("TRABAJO:")
             print(json.dumps(result["job"], ensure_ascii=False, indent=2))
-            print("\\nOPERACIÓN QUE SE VA A APROBAR:")
+            print("\nOPERACIÓN QUE SE VA A APROBAR:")
             print(json.dumps(pending["step"], ensure_ascii=False, indent=2))
             answer = input("¿Apruebas exactamente esta operación? Escribe SI: ").strip()
             if answer != "SI":
