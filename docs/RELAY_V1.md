@@ -34,3 +34,16 @@ python -m unittest discover -s . -p 'test_uma_relay.py' -v
 
 ## Vercel
 Vercel seguirá alojando la consola web. No desplegamos este proceso Python como una función serverless porque necesita estado persistente y entrega de trabajos. La conexión con Vercel se implementará mediante una API de control con almacenamiento duradero, después de seleccionar y validar un backend gratuito adecuado.
+
+## Nodo local
+El cliente `relay_node.py` consulta el relay desde el dispositivo y entrega cada trabajo al Agent Bridge local. No abre puertos entrantes. Requiere que el Agent Bridge esté activo en loopback.
+
+En el primer emparejamiento define `UMA_RELAY_ENROLL_TOKEN` y ejecuta:
+
+```bash
+python relay_node.py --relay https://TU-RELAY
+```
+
+El token del dispositivo queda en `~/.uma/relay-device.json` con permisos privados. Las operaciones que modifican archivos o ejecutan procesos quedan esperando la aprobación local normal de `agentctl.py approve ID`.
+
+La entrega es de tipo *al menos una vez* cuando vence el plazo de entrega; el cliente guarda la relación entre trabajos remotos y locales para reanudarla. No ejecutar dos copias del nodo con el mismo dispositivo.
