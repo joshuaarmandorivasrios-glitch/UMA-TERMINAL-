@@ -27,3 +27,17 @@ MCP repetido: 5/5
 ```
 Los botones nuevos del panel (proyecto, renombrar, copiar, borrar) no se probaron en navegador.
 Sin probar: Termux, Android, Windows, ChatGPT, Claude Code, pull, push, NOVA real.
+
+
+## Agente local v4 — CI Linux (2026-12-29)
+
+Commit validado: `f11dee7bfb16ea5393b74dca563a5b885f9dd726`.
+
+GitHub Actions ejecutó correctamente:
+- 9 pruebas del núcleo existente.
+- 3 pruebas MCP existentes.
+- 9 pruebas del nuevo motor de agente.
+- 1 prueba de integración HTTP y separación de credenciales.
+- Compilación de módulos Python y sintaxis de `uma.sh`.
+
+Resultado: **22 pruebas aprobadas** en Linux/Python 3.11.18. Esta validación no sustituye las pruebas en Android/Termux ni acredita todavía una conexión directa con ChatGPT.
