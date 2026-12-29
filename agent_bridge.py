@@ -21,7 +21,7 @@ def make_handler(runtime):
 
         def log_message(self, fmt, *args):
             # No registrar cabeceras de autenticación ni cuerpos.
-            sys.stderr.write("UMA bridge: " + (fmt % args) + "\\n")
+            sys.stderr.write("UMA bridge: " + (fmt % args) + "\n")
 
         def reply(self, status, data):
             raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -119,7 +119,7 @@ def main():
         token = secrets.token_urlsafe(36)
         token_file = Path(args.state) / "agent.token"
         token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        token_file.write_text(token + "\\n", encoding="utf-8")
+        token_file.write_text(token + "\n", encoding="utf-8")
         os.chmod(token_file, 0o600)
         print("Token del agente guardado en:", token_file, file=sys.stderr)
         print("TOKEN (cópialo y guárdalo en un gestor seguro):", token, file=sys.stderr)
