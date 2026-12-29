@@ -41,3 +41,11 @@ GitHub Actions ejecutó correctamente:
 - Compilación de módulos Python y sintaxis de `uma.sh`.
 
 Resultado: **22 pruebas aprobadas** en Linux/Python 3.11.18. Esta validación no sustituye las pruebas en Android/Termux ni acredita todavía una conexión directa con ChatGPT.
+
+
+## Agente local v4 — ampliación de seguridad (2026-12-29)
+
+Commit validado: `b0ee12c58712663c4380fa8b3583a25d77d6889e`.
+GitHub Actions en Linux/Python 3.11.18: **23 pruebas aprobadas** (9 núcleo, 3 MCP, 10 motor de agente y 1 integración HTTP). También pasaron compilación Python y sintaxis Bash.
+
+La matriz adicional de compatibilidad Python 3.9/3.11/3.14 está en curso; no se considera validada hasta que terminen sus ejecuciones.
