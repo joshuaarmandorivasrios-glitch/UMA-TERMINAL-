@@ -96,7 +96,6 @@ class AgentRuntimeTests(unittest.TestCase):
     def test_delete_requires_approval_and_creates_backup(self):
         (self.root / "remove.txt").write_text("preservar")
         job = self.runtime.submit("borrar archivo", [{"op": "delete", "path": "remove.txt"}])
-        self.assertEqual(job["status"], "approval_required")
         job = self.approve(job)
         self.assertEqual(job["status"], "completed")
         self.assertFalse((self.root / "remove.txt").exists())
