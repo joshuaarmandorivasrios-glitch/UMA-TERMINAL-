@@ -68,6 +68,10 @@ def make_handler(runtime, approval_hash):
                 if path.path == "/health":
                     return self.reply(200, {"name": "UMA Agent Bridge", "version": "4",
                                             "status": "ready", "project": str(runtime.root)})
+                if path.path == "/v1/jobs":
+                    q = parse_qs(path.query)
+                    limit = int(q.get("limit", ["50"])[0])
+                    return self.reply(200, {"jobs": runtime.list_jobs(limit)})
                 if path.path == "/v1/events":
                     q = parse_qs(path.query)
                     after = int(q.get("after", ["0"])[0])
