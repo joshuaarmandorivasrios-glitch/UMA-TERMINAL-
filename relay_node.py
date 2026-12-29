@@ -140,10 +140,11 @@ class RelayNode:
         while True:
             job = self.get_local_job(local_id, token)
             status = job.get("status", "unknown")
-            if status != last_status:
+            changed = status != last_status
+            if changed:
                 print("UMA:", local_id, "→", status)
                 last_status = status
-            if status == "approval_required" and last_status != status:
+            if status == "approval_required" and changed:
                 self.send_result(command_id, "approval_required",
                                  "Esperando tu aprobación local con agentctl.", local_id)
             elif status == "completed":
