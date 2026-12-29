@@ -1,0 +1,110 @@
+import hashlib
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from agent_runtime import AgentRuntime, AgentError
+
+
+class AgentRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.root = base / "project"
+        self.root.mkdir()
+        self.state = base / "state"
+        self.token = "test-token-that-is-long-enough-123456"
+        self.runtime = AgentRuntime(self.root, self.state, self.token)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def approve(self, job):
+        pending = self.runtime.pending_approval(job["id"])
+        self.assertIsNotNone(pending)
+        return self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+
+    def test_authentication_constant_interface(self):
+        self.assertTrue(self.runtime.authenticate(self.token))
+        self.assertFalse(self.runtime.authenticate("wrong-token"))
+
+    def test_read_job_runs_without_approval(self):
+        (self.root / "hello.txt").write_text("hola", encoding="utf-8")
+        job = self.runtime.submit("leer archivo", [{"op": "read", "path": "hello.txt"}])
+        self.assertEqual(job["status"], "completed")
+        self.assertEqual(job["results"][0]["result"]["text"], "hola")
+
+    def test_write_requires_exact_approval_and_backup_on_overwrite(self):
+        job = self.runtime.submit("crear archivo", [{"op": "write", "path": "a.txt", "text": "uno"}])
+        self.assertEqual(job["status"], "approval_required")
+        pending = self.runtime.pending_approval(job["id"])
+        with self.assertRaises(AgentError):
+            self.runtime.approve(job["id"], pending["index"], "0" * 64)
+        job = self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        self.assertEqual(job["status"], "completed")
+        self.assertEqual((self.root / "a.txt").read_text(), "uno")
+
+        current = hashlib.sha256((self.root / "a.txt").read_bytes()).hexdigest()
+        job = self.runtime.submit("actualizar archivo", [
+            {"op": "write", "path": "a.txt", "text": "dos", "expected_sha256": current}
+        ])
+        job = self.approve(job)
+        self.assertEqual(job["status"], "completed")
+        self.assertEqual((self.root / "a.txt").read_text(), "dos")
+        self.assertEqual(len(list((self.state / "agent-backups").iterdir())), 1)
+
+    def test_exec_requires_approval_and_uses_argv(self):
+        job = self.runtime.submit("prueba", [{
+            "op": "exec", "argv": [sys.executable, "-c", "print('UMA_OK')"], "timeout": 10
+        }])
+        self.assertEqual(job["status"], "approval_required")
+        job = self.approve(job)
+        self.assertEqual(job["status"], "completed")
+        result = job["results"][0]["result"]
+        self.assertEqual(result["exit_code"], 0)
+        self.assertIn("UMA_OK", result["stdout"])
+
+    def test_path_traversal_and_secret_paths_blocked(self):
+        for path in ("../outside", ".env", ".git/config", "id_rsa"):
+            with self.assertRaises(AgentError):
+                self.runtime.path(path)
+
+    def test_symlink_escape_blocked(self):
+        outside = Path(self.tmp.name) / "outside"
+        outside.mkdir()
+        try:
+            os.symlink(outside, self.root / "escape")
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AgentError):
+            self.runtime.path("escape/secret.txt")
+
+    def test_delete_requires_approval_and_creates_backup(self):
+        (self.root / "remove.txt").write_text("preservar")
+        job = self.runtime.submit("borrar archivo", [{"op": "delete", "path": "remove.txt"}])
+        self.assertEqual(job["status"], "approval_required")
+        job = self.approve(job)
+        self.assertEqual(job["status"], "completed")
+        self.assertFalse((self.root / "remove.txt").exists())
+        self.assertEqual(len(list((self.state / "agent-backups").iterdir())), 1)
+
+    def test_limits_and_invalid_shell_string(self):
+        with self.assertRaises(AgentError):
+            self.runtime.submit("vacío", [])
+        with self.assertRaises(AgentError):
+            self.runtime.submit("shell no permitido", [{"op": "exec", "argv": "echo hola"}])
+        with self.assertRaises(AgentError):
+            self.runtime.submit("pasos excesivos", [{"op": "list"}] * 33)
+
+    def test_events_are_persisted(self):
+        job = self.runtime.submit("listar", [{"op": "list", "path": "."}])
+        result = self.runtime.events(0, 20)
+        self.assertTrue(any(e["job_id"] == job["id"] and e["type"] == "job.created" for e in result["events"]))
+        self.assertTrue((self.state / "agent-events.jsonl").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
