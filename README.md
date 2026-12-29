@@ -16,6 +16,12 @@ UMA tendrá un núcleo local independiente y clientes web, Android y escritorio.
 
 La integración con ChatGPT será opcional y se diseñará como adaptador sobre la API de UMA; consulta `docs/CHATGPT_COMPANION.md`. No está implementada todavía.
 
+## Relay v1 (experimental)
+
+`relay/uma_relay.py` añade una cola SQLite autenticada para emparejar dispositivos y transportar trabajos JSON entre un panel y nodos locales. El relay no ejecuta comandos. Por ahora escucha únicamente en loopback; no lo expongas a Internet. Las operaciones de escritura/ejecución siguen sujetas a aprobación local.
+
+Consulta `docs/RELAY_V1.md`. Este relay todavía no está conectado a Vercel ni es un servicio cloud desplegado.
+
 ## Agente ejecutor local v4 (experimental)
 
 Esta rama incorpora `agent_runtime.py` y `agent_bridge.py`: trabajos por pasos, API HTTP local,
