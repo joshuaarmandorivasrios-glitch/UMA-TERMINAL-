@@ -127,7 +127,7 @@ class RelayStore:
             ids = [x["id"] for x in rows]
             now = time.time()
             for command_id in ids:
-                self.db.execute("UPDATE commands SET status='delivered',delivered=? WHERE id=? AND status='queued'",
+                self.db.execute("UPDATE commands SET status='delivered',delivered=? WHERE id=? AND status IN ('queued','delivered')",
                                 (now, command_id))
             self.touch(device_id)
             self.db.execute("COMMIT")
