@@ -83,6 +83,17 @@ class AgentRuntimeTests(unittest.TestCase):
             with self.assertRaises(AgentError):
                 self.runtime.path(path)
 
+    def test_listing_hides_protected_names(self):
+        (self.root / ".env").write_text("hidden")
+        (self.root / ".git").mkdir()
+        (self.root / "visible.txt").write_text("visible")
+        job = self.runtime.submit("listar seguro", [{"op": "list", "path": "."}])
+        job = self.wait_status(job["id"], "completed")
+        names = job["results"][0]["result"]
+        self.assertIn("visible.txt", names)
+        self.assertNotIn(".env", names)
+        self.assertNotIn(".git/", names)
+
     def test_symlink_escape_blocked(self):
         outside = Path(self.tmp.name) / "outside"
         outside.mkdir()
