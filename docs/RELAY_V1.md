@@ -26,11 +26,11 @@ python -m unittest discover -s . -p 'test_uma_relay.py' -v
 
 ## Seguridad y límites actuales
 - El servidor solo escucha en \`127.0.0.1\`; rechaza cualquier bind remoto.
-- No implementa todavía TLS, usuarios, revocación desde UI, rotación de claves ni cuotas.
+- No implementa todavía TLS, cuentas multiusuario, rotación automática de claves, rate limits ni cuotas. La revocación está disponible por API, pero aún no tiene interfaz web.
 - No exponerlo a Internet. Antes de desplegarlo en un servidor público hay que ponerlo detrás de HTTPS, añadir autenticación de operador, revocación, límites de solicitudes y revisar aislamiento multiusuario.
 - Los trabajos se validan al entrar, pero el nodo debe volver a validarlos con AgentRuntime.
 - La aprobación humana de escrituras y ejecución sigue ocurriendo localmente; el relay no puede aprobar operaciones.
-- El almacenamiento SQLite es una base inicial de desarrollo, no la solución final multiinstancia para Vercel.
+- El almacenamiento SQLite es una base inicial de desarrollo, no la solución final multiinstancia para Vercel. La base local se crea con permisos privados.
 
 ## Vercel
 Vercel seguirá alojando la consola web. No desplegamos este proceso Python como una función serverless porque necesita estado persistente y entrega de trabajos. La conexión con Vercel se implementará mediante una API de control con almacenamiento duradero, después de seleccionar y validar un backend gratuito adecuado.
@@ -46,4 +46,4 @@ python relay_node.py --relay https://TU-RELAY
 
 El token del dispositivo queda en `~/.uma/relay-device.json` con permisos privados. Las operaciones que modifican archivos o ejecutan procesos quedan esperando la aprobación local normal de `agentctl.py approve ID`.
 
-La entrega es de tipo *al menos una vez* cuando vence el plazo de entrega; el cliente guarda la relación entre trabajos remotos y locales para reanudarla. No ejecutar dos copias del nodo con el mismo dispositivo.
+La entrega es de tipo *al menos una vez* cuando vence el plazo de entrega (60 segundos); el cliente guarda la relación entre trabajos remotos y locales para reanudarla. No ejecutar dos copias del nodo con el mismo dispositivo.
