@@ -10,6 +10,24 @@ Requiere Python 3.9+ y git, en Linux o Termux. Sin paquetes de pip.
     python admin.py panel             # clave del panel
     python server.py /ruta/proyecto   # panel en http://127.0.0.1:8000/panel
 
+## Agente ejecutor local v4 (experimental)
+
+Esta rama incorpora `agent_runtime.py` y `agent_bridge.py`: trabajos por pasos, API HTTP local,
+eventos persistidos y aprobación de operaciones que modifican archivos o ejecutan procesos.
+No necesita una API de IA de pago. El puente no conecta por sí solo ChatGPT con el teléfono:
+para eso hará falta un conector HTTPS compatible que todavía no está implementado.
+
+Prueba primero en un proyecto desechable:
+
+```bash
+python -m unittest -v test_agent_runtime.py
+bash uma.sh agent-start "$HOME/mi-proyecto" 8766
+```
+
+El token se guarda en `~/.uma/agent.token` con permisos privados. Mantén el puente en
+`127.0.0.1`; no publiques el puerto ni el token. Para detenerlo: `bash uma.sh agent-stop`.
+Consulta `docs/AGENT_BRIDGE_V4.md` para rutas, operaciones y limitaciones.
+
 ## Clientes
 - Claude Code: `claude mcp add --transport http uma http://127.0.0.1:8000/mcp --header "Authorization: Bearer TOKEN"`
 - stdio: `UMA_TOKEN=TOKEN python server.py /ruta --stdio`
