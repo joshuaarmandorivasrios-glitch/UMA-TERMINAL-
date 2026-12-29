@@ -39,7 +39,15 @@ class RelayStore:
     def __init__(self, path: str):
         self.path = str(Path(path).expanduser().resolve())
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        previous_umask = os.umask(0o077)
+        try:
+            self.db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        finally:
+            os.umask(previous_umask)
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA foreign_keys=ON")
@@ -114,8 +122,8 @@ class RelayStore:
         self.db.execute("BEGIN IMMEDIATE")
         try:
             rows = self.db.execute(
-                "SELECT id,payload,created FROM commands WHERE device_id=? AND status='queued' ORDER BY created LIMIT ?",
-                (device_id, maximum)).fetchall()
+                "SELECT id,payload,created FROM commands WHERE device_id=? AND (status='queued' OR (status='delivered' AND delivered<?)) ORDER BY created LIMIT ?",
+                (device_id, time.time() - 60, maximum)).fetchall()
             ids = [x["id"] for x in rows]
             now = time.time()
             for command_id in ids:
