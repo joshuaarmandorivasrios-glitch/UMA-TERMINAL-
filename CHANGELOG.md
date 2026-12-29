@@ -12,3 +12,10 @@ Pruebas: las esperas fijas se sustituyen por sondeo con límite; la prueba de UR
 - Added authenticated local HTTP endpoints, OpenAPI contract, and a Termux CLI to inspect jobs and approve operations.
 - Added runtime and HTTP integration tests plus GitHub Actions CI.
 - ChatGPT direct connectivity, PTY/live terminal streaming, and Android device validation remain pending.
+
+
+## Relay v1 — fundamento experimental
+- Added a SQLite-backed authenticated relay queue, device enrollment, polling, command status and event records.
+- Added control/device credential separation and argv-only command validation.
+- Relay is loopback-only and not deployed to the public Internet; Vercel integration and node polling client remain pending.
+- Added relay HTTP integration tests to the test suite.
