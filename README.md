@@ -1,0 +1,47 @@
+# UMA ULTIMATE FINAL
+
+Requiere Python 3.9+ y git, en Linux o Termux. Sin paquetes de pip.
+
+## Instalar y usar
+    pkg install python git            # Termux
+    python admin.py add chatgpt 2
+    python admin.py add claude 2
+    python admin.py add nova 0
+    python admin.py panel             # clave del panel
+    python server.py /ruta/proyecto   # panel en http://127.0.0.1:8000/panel
+
+## Clientes
+- Claude Code: `claude mcp add --transport http uma http://127.0.0.1:8000/mcp --header "Authorization: Bearer TOKEN"`
+- stdio: `UMA_TOKEN=TOKEN python server.py /ruta --stdio`
+- ChatGPT: no compatible por ahora (ver KNOWN_LIMITATIONS.md).
+
+## Seguridad
+Niveles 0 consulta, 1 crear, 2 con aprobación de un solo uso. No hay nivel 3: UMA no ofrece
+herramientas para credenciales ni pagos, pero un programa aprobado podría tocarlos.
+NO es un sandbox: lo aprobado corre con tus permisos y puede leer ~/.uma.
+Límites: tiempo, CPU y tamaño de archivo; RAM solo con UMA_MEM_MB.
+
+## Partes
+core.py (permisos, archivos, procesos, Git, NOVA), server.py (MCP y API), admin.py, web/.
+web/uma.html es la terminal local del navegador y no usa el núcleo.
+originals/ conserva las versiones anteriores.
+
+## Novedades 3.0
+    ./uma.sh setup | start /ruta | stop | backup | test
+Panel (/panel): terminal con pestañas y teclas táctiles, explorador, editor, tema, tareas cada N minutos.
+La terminal admite `cd`; no admite shell (`|`, `>`), programas interactivos ni colores ANSI (se eliminan).
+stderr aparece junto con stdout. La clave del panel ejecuta comandos SIN aprobación: trátala como contraseña
+y no abras el panel a través de túneles. Las tareas solo se ejecutan mientras el servidor está encendido.
+Restaurar copia: detén UMA y ejecuta `tar xzf COPIA.tar.gz -C ~/.uma`.
+
+## Instalar en Termux
+    pkg update && pkg install python git unzip
+    unzip UMA-ULTIMATE-FINAL.zip && cd UMA-ULTIMATE-FINAL
+    bash uma.sh setup
+    bash uma.sh start ~/mi-proyecto nova=$HOME/NOVA-ALERT-1
+Panel: http://127.0.0.1:8000/panel. La primera carpeta es el proyecto `principal`.
+Los agentes solo ven `principal`; para autorizar otro: `python admin.py add claude 2 principal nova`
+(genera un token nuevo). En MCP se elige con el argumento `project`.
+Copias: `backup` guarda el estado de UMA, no tus proyectos.
+
+Ver SECURITY.md, KNOWN_LIMITATIONS.md, CHANGELOG.md y TEST_REPORT.md.

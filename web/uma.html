@@ -1,0 +1,198 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>UMA</title><style>
+:root{--bg:#120e24;--p:#1e1838;--p2:#2c2450;--tx:#f0edff;--dim:#a79fd0;--mint:#6ee7d8;--coral:#ff8a7a;--vio:#8b6cff}
+*{box-sizing:border-box;margin:0}
+body{height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;gap:8px;align-items:center;padding:10px 12px;background:var(--p)}
+.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--vio),var(--mint));display:grid;place-items:center;font-weight:900;color:var(--bg)}
+header div:nth-child(2){flex:1}small{display:block;color:var(--dim)}
+button{font:inherit;color:var(--tx);background:var(--p2);border:0;border-radius:10px;padding:8px 12px}
+:focus-visible{outline:2px solid var(--mint)}
+#out{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.u{align-self:flex-end;max-width:85%;background:var(--vio);padding:8px 14px;border-radius:18px 18px 4px 18px;font-family:monospace;overflow-wrap:anywhere}
+.r{align-self:flex-start;max-width:96%;min-width:130px;flex:none;background:var(--p);border-radius:4px 18px 18px 18px;overflow:hidden}
+.r pre{padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 monospace}
+.r.e pre{color:var(--coral)}.r footer{display:flex;gap:6px;justify-content:flex-end;padding:0 8px 8px}
+.r footer button{font-size:12px;padding:4px 10px}
+.bar{display:flex;gap:6px;overflow-x:auto;padding:4px 10px;flex:none}.bar button{white-space:nowrap}
+.in{display:flex;gap:8px;padding:6px 10px 10px}
+input,select,textarea{font:16px monospace;color:var(--tx);background:var(--p);border:1px solid var(--p2);border-radius:12px;padding:10px;width:100%}
+#go{background:var(--mint);color:var(--bg);font-weight:700}
+dialog{width:94vw;max-width:640px;max-height:88dvh;margin:auto;background:var(--p);color:var(--tx);border:0;border-radius:18px;padding:14px}
+dialog[open]{display:flex;flex-direction:column;gap:8px}
+#ed{height:55dvh;background:var(--bg)}iframe{height:60dvh;border:0;background:#fff;border-radius:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:auto}.grid button{text-align:left;padding:12px}
+[hidden]{display:none!important}
+</style></head><body>
+<header><span class="logo">U</span><div><b>UMA</b><small id="st"></small></div><button id="bia">IA</button><button id="bm">Menú</button></header>
+<main id="out" aria-live="polite"></main>
+<div class="bar" id="quick"></div><div class="bar" id="keys"></div>
+<div class="in"><input id="cmd" placeholder="Escribe un comando…" autocapitalize="off" autocomplete="off" spellcheck="false"><button id="go">Enviar</button></div>
+<dialog id="menu"><b>¿Qué quieres hacer?</b><div class="grid" id="mg"></div><button data-x>Cerrar</button></dialog>
+<dialog id="cfg"><b>Conectar una IA</b><select id="pre"></select><input id="an" placeholder="Nombre"><input id="au" placeholder="URL completa del chat"><input id="am" placeholder="Modelo"><input id="ak" type="password" placeholder="Clave API (si la pide)"><button id="as">Guardar IA</button><button data-x>Cerrar</button></dialog>
+<dialog id="dlg"><b id="dt"></b><textarea id="ed"></textarea><iframe id="web" sandbox="allow-scripts"></iframe><button id="sv">Guardar</button><button data-x>Cerrar</button></dialog>
+<input type="file" id="up" multiple hidden>
+<script>
+const $=i=>document.getElementById(i);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let F=load('uma2.f',{}),D=load('uma2.d',['/home']),A=load('uma.ais',{}),cur=load('uma.cur',''),H=load('uma.hist',[]),hi=H.length,cwd='/home',chat=[],py,busy,edit;
+const save=()=>{keep('uma2.f',F);keep('uma2.d',D);keep('uma.ais',A);keep('uma.cur',cur);$('st').textContent=cwd+'  IA: '+(cur||'sin conectar')};
+function el(tag,cls,text){const e=document.createElement(tag);e.className=cls||'';if(text!=null)e.textContent=text;return e}
+function copy(t){const old=()=>{const a=el('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()};navigator.clipboard?navigator.clipboard.writeText(t).catch(old):old()}
+function add(e){$('out').append(e);$('out').scrollTop=1e9;return e}
+function say(t,err){const c=el('div','r'+(err?' e':'')),f=el('footer'),b=el('button','','Copiar');b.onclick=()=>{copy(t);b.textContent='Copiado';setTimeout(()=>b.textContent='Copiar',1500)};f.append(b);c.append(el('pre','',t),f);return add(c)}
+const path=p=>{const out=[];for(const s of (p.startsWith('/')?p:cwd+'/'+p).split('/'))s=='..'?out.pop():s&&s!='.'&&out.push(s);return '/'+out.join('/')};
+const get=p=>{const k=path(p);if(!(k in F))throw Error('No existe el archivo: '+p);return F[k]};
+const put=(p,t)=>{const k=path(p),dir=k.slice(0,k.lastIndexOf('/'))||'/';if(dir!='/'&&!D.includes(dir))throw Error('No existe la carpeta: '+dir);F[k]=t};
+function exportFile(name,text){const a=el('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name.split('/').pop();document.body.append(a);a.click();a.remove()}
+async function python(){
+ if(py)return py;say('Preparando Python (la primera vez tarda y necesita internet)…');
+ await new Promise((ok,no)=>{const s=el('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';s.onload=ok;s.onerror=()=>no(Error('No se pudo descargar Python. Abre uma.html en el navegador con internet.'));document.head.append(s)});
+ return py=await loadPyodide()
+}
+async function runPy(code){
+ const p=await python();let o='';p.setStdout({batched:s=>o+=s+'\n'});p.setStderr({batched:s=>o+=s+'\n'});
+ D.forEach(d=>p.FS.mkdirTree(d));for(const k in F)p.FS.writeFile(k,F[k]);p.FS.chdir(cwd);
+ await p.loadPackagesFromImports(code);const r=await p.runPythonAsync(code);
+ const walk=d=>p.FS.readdir(d).filter(n=>n!='.'&&n!='..').forEach(n=>{const k=d+'/'+n;if(p.FS.isDir(p.FS.stat(k).mode)){if(!D.includes(k))D.push(k);walk(k)}else try{F[k]=new TextDecoder('utf-8',{fatal:true}).decode(p.FS.readFile(k))}catch{}});walk('/home');
+ return o+(r??'')
+}
+const words=t=>t.toLowerCase().match(/[\p{L}\d]+/gu)||[];
+function train(file){
+ const m={};let n=0;for(const line of get(file).split('\n')){const[t,l]=line.split('|');if(!l)continue;const c=m[l.trim()]??={docs:0,total:0,w:{}};c.docs++;n++;for(const w of words(t)){c.w['_'+w]=(c.w['_'+w]||0)+1;c.total++}}
+ if(!n)throw Error('Usa líneas así: texto|etiqueta');put('modelo.json',JSON.stringify(m));return `IA entrenada con ${n} ejemplos: ${Object.keys(m).join(', ')}\nPruébala: predict me encantó`
+}
+function predict(text){
+ const m=JSON.parse(get('modelo.json')),V=new Set(Object.values(m).flatMap(c=>Object.keys(c.w))).size;
+ return Object.entries(m).map(([l,c])=>[l,words(text).reduce((s,w)=>s+Math.log(((c.w['_'+w]||0)+1)/(c.total+V)),Math.log(c.docs))]).sort((a,b)=>b[1]-a[1])[0][0]
+}
+async function ask(msgs){
+ const a=A[cur];if(!a){$('cfg').showModal();throw Error('Primero conecta una IA')}
+ const cl=a.url.includes('anthropic.com'),h={'Content-Type':'application/json'};
+ if(cl)Object.assign(h,{'x-api-key':a.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'});else if(a.key)h.Authorization='Bearer '+a.key;
+ const r=await(await fetch(a.url,{method:'POST',headers:h,body:JSON.stringify({model:a.model,messages:msgs,stream:false,...(cl&&{max_tokens:4096})})})).json();
+ if(r.error)throw Error(r.error.message||r.error);
+ return cl?r.content.map(x=>x.text||'').join(''):r.choices?.[0]?.message?.content??r.message?.content??JSON.stringify(r)
+}
+const C={
+ help:()=>'ARCHIVOS  ls cd pwd mkdir touch cat nano cp mv rm find\nTEXTO  echo grep head tail wc sort (usa |  >  >>)\nDESCARGAS  download URL nombre, curl URL, upload, save archivo\nPROGRAMAR  python [código o .py], pip paquete, js código, web archivo.html\nENTRENAR IA  demo, train datos.txt, predict texto\nIA  ai, ask pregunta, do tarea\nOTROS  calc date history clear reset',
+ pwd:()=>cwd,date:()=>new Date().toLocaleString('es'),history:()=>H.join('\n'),
+ ls:(a)=>{const d=path(a[0]||'.'),kid=k=>k.startsWith(d+'/')&&!k.slice(d.length+1).includes('/');return [...D.filter(kid).map(k=>k.slice(d.length+1)+'/'),...Object.keys(F).filter(kid).map(k=>k.slice(d.length+1))].join('\n')||'(vacío)'},
+ cd:a=>{const d=path(a[0]||'/home');if(!D.includes(d))throw Error('No existe la carpeta');cwd=d},
+ mkdir:a=>{const d=path(a[0]);if(!D.includes(d))D.push(d)},
+ touch:a=>{const k=path(a[0]);if(!(k in F))put(a[0],'')},
+ cat:(a,i)=>a.length?a.map(get).join('\n'):i,
+ echo:a=>a.join(' '),
+ cp:a=>put(a[1],get(a[0])),mv:a=>{if(path(a[0])!=path(a[1])){put(a[1],get(a[0]));delete F[path(a[0])]}},
+ rm:a=>{const k=path(a[0]);if(k in F)delete F[k];else if(D.includes(k)&&k!='/home'&&!Object.keys(F).concat(D).some(x=>x.startsWith(k+'/')))D=D.filter(x=>x!=k);else throw Error('No se puede borrar (no existe o no está vacía)')},
+ find:a=>Object.keys(F).filter(k=>k.includes(a[0]||'')).join('\n'),
+ grep:(a,i)=>(a[1]?get(a[1]):i).split('\n').filter(l=>l.includes(a[0])).join('\n'),
+ head:(a,i)=>(a[0]?get(a[0]):i).split('\n').slice(0,10).join('\n'),
+ tail:(a,i)=>(a[0]?get(a[0]):i).split('\n').slice(-10).join('\n'),
+ sort:(a,i)=>(a[0]?get(a[0]):i).split('\n').sort().join('\n'),
+ wc:(a,i)=>{const t=a[0]?get(a[0]):i;return `${t.split('\n').length} líneas, ${words(t).length} palabras, ${t.length} caracteres`},
+ calc:(a)=>{const x=a.join('');if(!/^[\d+\-*/().%]+$/.test(x))throw Error('Ejemplo: calc 5*(3+2)');return String(Function('return '+x)())},
+ curl:async a=>await(await fetch(a[0])).text(),
+ download:async a=>{const r=await fetch(a[0]);if(!r.ok)throw Error('HTTP '+r.status);const n=a[1]||a[0].split('/').pop()||'descarga.txt';put(n,await r.text());return 'Descargado: '+n+'\nPara pasarlo al teléfono: save '+n},
+ save:a=>{exportFile(a[0],get(a[0]));return 'Enviado a Descargas'},
+ upload:()=>{$('up').click();return 'Elige tus archivos (si no se abre, toca Menú > Subir archivo)'},
+ nano:a=>show(a[0],F[path(a[0])]||''),web:a=>show(a[0],get(a[0]),1),
+ js:(a,i,raw)=>String(eval(raw)),
+ python:async(a,i,raw)=>raw?runPy(a[0]?.endsWith('.py')?get(a[0]):raw):'Escribe: python print(2+2)',
+ pip:async a=>{const p=await python();await p.loadPackage('micropip');await p.pyimport('micropip').install(a.filter(x=>x!='install'));return 'Instalado'},
+ demo:()=>{put('datos.txt','me encantó|positivo\nmuy bueno y divertido|positivo\nexcelente trabajo|positivo\nfue horrible|negativo\nmuy malo y aburrido|negativo\nno me gustó|negativo');return 'Creado datos.txt\nAhora: train datos.txt'},
+ train:a=>train(a[0]),predict:a=>predict(a.join(' ')),
+ ai:a=>{if(a[0]=='use'&&A[a[1]]){cur=a[1];chat=[];return 'Usando '+cur}if(a[0]=='rm'){delete A[a[1]];if(cur==a[1])cur='';return 'Eliminada'}$('cfg').showModal();return 'IAs guardadas: '+(Object.keys(A).join(', ')||'ninguna')},
+ ask:async(a,i,raw)=>{const m=[...chat,{role:'user',content:raw}],t=await ask(m);chat=[...m,{role:'assistant',content:t}];return t},
+ do:async(a,i,raw)=>{const t=await ask([{role:'user',content:'Eres el agente de la terminal UMA (archivos virtuales). Comandos: ls cd mkdir touch cat echo cp mv rm python pip. Carpeta: '+cwd+'. Responde solo comandos, uno por línea, sin markdown. Tarea: '+raw}]);
+  for(const line of t.split('\n').filter(x=>x.trim()&&!x.startsWith('```'))){const c=say(line),b=el('button','','Ejecutar');b.onclick=()=>{b.remove();run(line)};c.lastChild.prepend(b)}return 'Revisa cada comando y toca Ejecutar, en orden.'},
+ clear:()=>{$('out').textContent=''},
+ reset:a=>{if(a[0]!='si')return 'Borra todos tus archivos. Para confirmar: reset si';F={};D=['/home'];cwd='/home';return 'Archivos borrados'}
+};
+async function exec(line){
+ const first=line.split(/\s+/)[0];
+ if(['js','python','ask','do'].includes(first))return C[first](line.slice(first.length).trim().split(/\s+/),'',line.slice(first.length).trim());
+ let input='',dest,mode;
+ const tok=line.match(/"[^"]*"|'[^']*'|>>|>|\||[^\s|>"']+/g)||[];
+ const r=tok.findIndex(x=>x=='>'||x=='>>');if(r>=0){mode=tok[r];dest=tok[r+1]?.replace(/^["']|["']$/g,'');tok.length=r;if(!dest)throw Error('Falta el archivo después de >')}
+ let part=[];for(const t of [...tok,'|']){if(t!='|'){part.push(t.replace(/^(["'])(.*)\1$/,'$2'));continue}const[n,...a]=part;if(!Object.hasOwn(C,n))throw Error('Comando no encontrado: '+n+'. Escribe help');input=await C[n](a,input)??'';part=[]}
+ if(dest){put(dest,mode=='>>'&&F[path(dest)]?F[path(dest)]+'\n'+input:input);return 'Guardado en '+dest}
+ return input
+}
+async function run(line){
+ if(busy||!line)return;busy=1;$('go').textContent='…';add(el('div','u',line));H=[...H,line].slice(-100);hi=H.length;keep('uma.hist',H);
+ try{const o=await exec(line);if(o)say(String(o));else if(line!='clear')say('Hecho')}
+ catch(e){say(e.message.includes('fetch')?'No se pudo conectar. Revisa internet y la URL; algunas webs bloquean el acceso desde el navegador.':e.message,1)}
+ busy=0;$('go').textContent='Enviar';save()
+}
+function show(name,text,web){if(!name)throw Error('Falta el nombre del archivo');edit=path(name);$('dt').textContent=name;$('ed').value=text;$('ed').hidden=!!web;$('sv').hidden=!!web;$('web').hidden=!web;$('web').srcdoc=web?text:'';$('dlg').showModal()}
+$('sv').onclick=()=>{try{put(edit,$('ed').value);save();$('dlg').close()}catch(e){say(e.message,1)}};
+$('up').onchange=async e=>{for(const f of e.target.files){put(f.name,await f.text());say('Subido: '+f.name)}e.target.value='';save()};
+document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+const P={OpenAI:'https://api.openai.com/v1/chat/completions',Claude:'https://api.anthropic.com/v1/messages',OpenRouter:'https://openrouter.ai/api/v1/chat/completions','Ollama (local)':'http://localhost:11434/v1/chat/completions','Mi propia IA':''};
+Object.keys(P).forEach(k=>$('pre').append(el('option','',k)));
+(($('pre').onchange=()=>{$('an').value=$('pre').value;$('au').value=P[$('pre').value]}))();
+$('as').onclick=()=>{const n=$('an').value.trim().replace(/\s+/g,'-');if(!n||!$('au').value||!$('am').value)return alert('Falta nombre, URL o modelo');A[n]={url:$('au').value.trim(),model:$('am').value.trim(),key:$('ak').value.trim()};cur=n;chat=[];$('ak').value='';save();$('cfg').close();say('IA conectada: '+n+'\nPrueba: ask hola')};
+const fill=s=>{$('cmd').value=s;$('cmd').focus()};
+function btn(box,t,fn){const b=el('button','',t);b.onclick=fn;$(box).append(b)}
+[['Ver archivos','ls'],['Ayuda','help'],['Crear ejemplo de IA','demo'],['Entrenar IA','train datos.txt'],['Probar mi IA','predict '],['Preguntar a la IA','ask '],['Que la IA haga algo','do '],['Nuevo archivo','nano app.py'],['Crear web','nano index.html'],['Ver mi web','web index.html'],['Python','python print("Hola")'],['Descargar de internet','download '],['Guardar en el teléfono','save ']].forEach(([t,c])=>btn('mg',t,()=>{$('menu').close();c.endsWith(' ')?fill(c):c.startsWith('nano')?fill(c):run(c)}));
+btn('mg','Subir archivo',()=>{$('menu').close();$('up').click()});
+['ls','help','clear','ask ','do ','python ','cd '].forEach(c=>btn('quick',c.trim(),()=>c.endsWith(' ')?fill(c):run(c)));
+btn('keys','↑',()=>fill(H[hi=Math.max(0,hi-1)]||''));btn('keys','↓',()=>fill(H[hi=Math.min(H.length,hi+1)]||''));
+['/','-','|','>','"','.','(',')','*','~'].forEach(k=>btn('keys',k,()=>{const i=$('cmd');i.setRangeText(k,i.selectionStart,i.selectionEnd,'end');i.focus()}));
+const send=()=>{const v=$('cmd').value.trim();if(!busy){$('cmd').value='';run(v)}};
+$('go').onclick=send;$('cmd').onkeydown=e=>{if(e.key=='Enter')send()};
+$('bm').onclick=()=>$('menu').showModal();$('bia').onclick=()=>$('cfg').showModal();
+save();say('Hola, soy UMA. Toca Menú para empezar o escribe help.');
+</script><style>
+body.matrix{--bg:#020d06;--p:#08200f;--p2:#10391c;--tx:#c9ffd6;--vio:#167a35;--mint:#4dff88}
+body.claro{--bg:#f2f1fa;--p:#fff;--p2:#e3e0f5;--tx:#1c1735;--dim:#625b88;--vio:#cfc2ff;--mint:#0f9d8a;--coral:#c4341f}
+#sug{min-height:0;padding:0 10px}#sug button{background:none;border:1px solid var(--p2)}
+</style>
+<div class="bar" id="sug"></div>
+<script>
+let url=load('uma.puente',''),timer,theme=load('uma.tema',''),seen=new Set();
+const txt=(a,i)=>a.length?get(a[0]):i;
+function propose(line,id){
+ const c=say((id?'ChatGPT propone:\n':'')+line),b=el('button','','Ejecutar');c.lastChild.prepend(b);
+ b.onclick=async()=>{if(busy)return;busy=1;b.remove();let o;
+  try{if(id&&/(^|\|)\s*(js|puente|ai)\b/.test(line))throw Error('Comando bloqueado para el puente');o=String(await exec(line)||'Hecho');say(o)}catch(e){o='Error: '+e.message;say(o,1)}
+  busy=0;save();if(id)fetch(url+'/res',{method:'POST',body:JSON.stringify({id,result:o})}).catch(()=>say('No pude enviar el resultado al puente',1))}
+}
+function poll(){clearInterval(timer);if(url)timer=setInterval(async()=>{try{for(const j of await(await fetch(url+'/cola')).json())if(!seen.has(j.id)){seen.add(j.id);propose(j.cmd,j.id)}}catch{}},4000)}
+Object.assign(C,{
+ puente:async a=>{if(a[0]=='off'){url='';keep('uma.puente','');poll();return 'Puente apagado'}
+  if(a[0]){const u=a[0].replace(/\/(mcp)?$/,'').replace(/\/mcp$/,'');await(await fetch(u+'/cola')).json();url=u;seen.clear();keep('uma.puente',u);poll();return 'Puente conectado. Los comandos de ChatGPT aparecerán aquí.'}
+  return 'Uso: puente https://tu-direccion/CLAVE\nApagar: puente off\n'+(url?'Estado: conectado':'Estado: apagado')},
+ pegar:()=>{show('pegado.txt','');$('dt').textContent='Pega la respuesta de ChatGPT y toca Guardar';return 'Después escribe: revisar'},
+ revisar:()=>{const t=get('pegado.txt'),m=[...t.matchAll(/```[\w-]*\n([\s\S]*?)```/g)].map(x=>x[1]),l=(m.length?m.join('\n'):t).split('\n').filter(x=>x.trim()&&!x.startsWith('#'));l.forEach(x=>propose(x.trim()));return 'Revisa y toca Ejecutar, en orden.'},
+ tree:()=>[...D,...Object.keys(F)].filter(k=>k.startsWith(cwd+'/')).sort().map(k=>{const p=k.slice(cwd.length+1).split('/');return '  '.repeat(p.length-1)+p.at(-1)+(D.includes(k)?'/':'')}).join('\n'),
+ uniq:(a,i)=>[...new Set(txt(a,i).split('\n'))].join('\n'),
+ nl:(a,i)=>txt(a,i).split('\n').map((l,n)=>n+1+'  '+l).join('\n'),
+ rev:(a,i)=>[...(a.join(' ')||i)].reverse().join(''),
+ replace:a=>{put(a[2],get(a[2]).split(a[0]).join(a[1]));return 'Reemplazado'},
+ json:(a,i)=>JSON.stringify(JSON.parse(txt(a,i)),null,2),
+ base64:(a,i)=>a[0]=='-d'?new TextDecoder().decode(Uint8Array.from(atob(a[1]||i),c=>c.charCodeAt(0))):btoa(String.fromCharCode(...new TextEncoder().encode(a.join(' ')||i))),
+ uuid:()=>crypto.randomUUID(),
+ random:a=>String(Math.floor(Math.random()*(+a[0]||100))+1),
+ du:()=>Object.entries(F).map(([k,v])=>new Blob([v]).size+' B  '+k).join('\n'),
+ tema:a=>{theme=['matrix','claro'].includes(a[0])?a[0]:'';document.body.className=theme;keep('uma.tema',theme);return 'Temas: tema matrix, tema claro, tema uma'},
+ atajos:()=>'Tab  autocompletar\n↑ ↓  historial\nCtrl+K  menú\nCtrl+L  limpiar\nEsc  borrar línea'
+});
+const baseHelp=C.help;C.help=()=>baseHelp()+'\nCHATGPT  puente, pegar, revisar\nMÁS  tree uniq nl rev replace viejo nuevo archivo, json base64 uuid random du tema atajos';
+function options(){const v=$('cmd').value;if(!v)return[];const p=v.split(' '),last=p.pop();return (p.length?[...Object.keys(F),...D].filter(k=>k.startsWith(cwd+'/')).map(k=>k.slice(cwd.length+1)):Object.keys(C)).filter(x=>x.startsWith(last)&&x!=last).slice(0,8).map(x=>[...p,x].join(' '))}
+$('cmd').oninput=()=>{$('sug').textContent='';options().forEach(o=>btn('sug',o,()=>{fill(o+' ');$('sug').textContent=''}))};
+$('cmd').addEventListener('keydown',e=>{const k=e.key;
+ if(k=='Tab'){e.preventDefault();const o=options()[0];if(o)fill(o+' ')}
+ else if(k=='ArrowUp'){e.preventDefault();fill(H[hi=Math.max(0,hi-1)]||'')}
+ else if(k=='ArrowDown'){e.preventDefault();fill(H[hi=Math.min(H.length,hi+1)]||'')}
+ else if(k=='Escape')fill('');
+ if(k=='Enter'||k=='Escape'||k=='Tab')$('sug').textContent=''});
+addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey)return;const k=e.key.toLowerCase();if(k=='k'){e.preventDefault();$('menu').open||$('menu').showModal()}if(k=='l'){e.preventDefault();C.clear()}});
+document.querySelector('.in').before($('sug'));
+[['Pegar desde ChatGPT','pegar'],['Revisar lo pegado','revisar'],['Puente con ChatGPT','puente'],['Tema Matrix','tema matrix'],['Tema claro','tema claro'],['Tema UMA','tema uma'],['Atajos','atajos']].forEach(([t,c])=>btn('mg',t,()=>{$('menu').close();run(c)}));
+document.body.className=theme;poll();
+</script>
+</body></html>
