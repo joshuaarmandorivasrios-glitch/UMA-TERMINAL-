@@ -1,0 +1,316 @@
+"""UMA Agent Runtime v4: ejecución local de trabajos auditables y aprobables.
+
+Solo biblioteca estándar. No ejecuta shell=True ni acepta comandos como cadenas.
+El transporte HTTP se implementa en agent_bridge.py.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+MAX_TEXT = 1_000_000
+MAX_STEPS = 32
+MAX_OUTPUT = 64_000
+MAX_TIMEOUT = 300
+SECRET_PARTS = (".git", ".env", ".ssh", ".aws", ".config")
+SECRET_NAMES = ("credentials", "id_rsa", "id_ed25519", ".pem", ".key", ".p12", ".pfx")
+
+
+class AgentError(Exception):
+    """Error seguro que puede mostrarse al agente."""
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def redact(value: str) -> str:
+    value = re.sub(r"(?i)(authorization\\s*[:=]\\s*bearer\\s+)\\S+", r"\\1[REDACTED]", value)
+    value = re.sub(r"(?i)((?:api[_-]?key|token|password|secret)\\s*[:=]\\s*)[^\\s,;]+", r"\\1[REDACTED]", value)
+    return value[:MAX_OUTPUT]
+
+
+class AgentRuntime:
+    """Motor de trabajos con aprobación ligada a la huella exacta de cada paso."""
+
+    def __init__(self, root, state, token, max_workers=2):
+        self.root = Path(root).expanduser().resolve()
+        self.state = Path(state).expanduser().resolve()
+        if not self.root.is_dir():
+            raise ValueError("La carpeta del proyecto no existe")
+        if self.state == self.root or self.root in self.state.parents:
+            raise ValueError("El estado de UMA debe estar fuera del proyecto")
+        if not token or len(token) < 24:
+            raise ValueError("Configura un token aleatorio de al menos 24 caracteres")
+        self.token_hash = hashlib.sha256(token.encode()).digest()
+        self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.backups = self.state / "agent-backups"
+        self.backups.mkdir(exist_ok=True, mode=0o700)
+        self.jobs_file = self.state / "agent-jobs.json"
+        self.events_file = self.state / "agent-events.jsonl"
+        self.lock = threading.RLock()
+        self.pool = threading.BoundedSemaphore(max(1, min(int(max_workers), 4)))
+        self.jobs = self._load()
+
+    def authenticate(self, token):
+        candidate = hashlib.sha256(str(token).encode()).digest()
+        return hmac.compare_digest(candidate, self.token_hash)
+
+    def _load(self):
+        try:
+            data = json.loads(self.jobs_file.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _save(self):
+        tmp = self.jobs_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.jobs, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, self.jobs_file)
+
+    def _event(self, job_id, kind, detail):
+        item = {"time": time.time(), "job_id": job_id, "type": kind,
+                "detail": redact(json.dumps(detail, ensure_ascii=False) if not isinstance(detail, str) else detail)}
+        with self.events_file.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(item, ensure_ascii=False) + "\\n")
+        return item
+
+    def events(self, after=0, limit=100):
+        rows = []
+        if self.events_file.exists():
+            with self.events_file.open(encoding="utf-8") as f:
+                for i, line in enumerate(f):
+                    if i < max(0, int(after)):
+                        continue
+                    try:
+                        rows.append(json.loads(line))
+                    except ValueError:
+                        continue
+        return {"events": rows[-max(1, min(int(limit), 500)):], "next": len(rows) + max(0, int(after))}
+
+    def path(self, relative):
+        if not isinstance(relative, str) or not relative or "\\0" in relative:
+            raise AgentError("Ruta no válida")
+        p = (self.root / relative).resolve()
+        try:
+            rel = p.relative_to(self.root)
+        except ValueError:
+            raise AgentError("Ruta fuera del proyecto") from None
+        for part in rel.parts:
+            low = part.lower()
+            if low in SECRET_PARTS or low.startswith(".env") or any(low.endswith(x) for x in SECRET_NAMES):
+                raise AgentError("Ruta protegida")
+        return p
+
+    def _validate_step(self, step):
+        if not isinstance(step, dict):
+            raise AgentError("Cada paso debe ser un objeto")
+        op = step.get("op")
+        allowed = {"list", "read", "search", "write", "mkdir", "delete", "exec"}
+        if op not in allowed:
+            raise AgentError("Operación no permitida")
+        path = step.get("path", ".")
+        if op in {"list", "read", "search", "write", "mkdir", "delete"}:
+            self.path(path)
+        if op == "write" and (not isinstance(step.get("text"), str) or len(step["text"]) > MAX_TEXT):
+            raise AgentError("Contenido inválido o demasiado grande")
+        if op == "exec":
+            argv = step.get("argv")
+            if not isinstance(argv, list) or not argv or len(argv) > 64 or any(not isinstance(x, str) or len(x) > 4096 for x in argv):
+                raise AgentError("exec requiere argv: lista de argumentos; no se admite shell")
+            timeout = step.get("timeout", 60)
+            if type(timeout) is not int or not 1 <= timeout <= MAX_TIMEOUT:
+                raise AgentError("timeout debe estar entre 1 y 300 segundos")
+        return op
+
+    def submit(self, title, steps):
+        if not isinstance(title, str) or not title.strip() or len(title) > 200:
+            raise AgentError("Título inválido")
+        if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
+            raise AgentError("Un trabajo requiere entre 1 y 32 pasos")
+        clean = []
+        for step in steps:
+            self._validate_step(step)
+            clean.append(dict(step))
+        job_id = secrets.token_hex(12)
+        with self.lock:
+            self.jobs[job_id] = {"id": job_id, "title": title.strip(), "status": "queued",
+                                 "created": time.time(), "updated": time.time(), "steps": clean,
+                                 "cursor": 0, "results": [], "error": None}
+            self._save()
+            self._event(job_id, "job.created", {"title": title, "steps": len(clean)})
+        self._advance(job_id)
+        return self.get(job_id)
+
+    def get(self, job_id):
+        with self.lock:
+            job = self.jobs.get(job_id)
+            if not job:
+                raise AgentError("Trabajo no encontrado")
+            return json.loads(json.dumps(job))
+
+    def _needs_approval(self, step):
+        return step["op"] in {"write", "mkdir", "delete", "exec"}
+
+    def approve(self, job_id, step_index, fingerprint):
+        with self.lock:
+            job = self.jobs.get(job_id)
+            if not job or job["status"] != "approval_required":
+                raise AgentError("No hay una aprobación pendiente")
+            if type(step_index) is not int or step_index != job["cursor"]:
+                raise AgentError("El paso pendiente ya cambió")
+            step = job["steps"][step_index]
+            expected = sha256(json.dumps(step, sort_keys=True, ensure_ascii=False).encode())
+            if not hmac.compare_digest(expected, str(fingerprint)):
+                raise AgentError("La aprobación no coincide con la operación exacta")
+            job["approved"] = {"index": step_index, "fingerprint": expected, "time": time.time()}
+            job["status"] = "running"
+            job["updated"] = time.time()
+            self._save()
+            self._event(job_id, "step.approved", {"index": step_index, "op": step["op"]})
+        self._advance(job_id)
+        return self.get(job_id)
+
+    def pending_approval(self, job_id):
+        job = self.get(job_id)
+        if job["status"] != "approval_required":
+            return None
+        step = job["steps"][job["cursor"]]
+        return {"index": job["cursor"], "step": step,
+                "fingerprint": sha256(json.dumps(step, sort_keys=True, ensure_ascii=False).encode())}
+
+    def _advance(self, job_id):
+        while True:
+            with self.lock:
+                job = self.jobs[job_id]
+                if job["status"] in {"completed", "failed", "cancelled", "approval_required", "running"}:
+                    return
+                if job["cursor"] >= len(job["steps"]):
+                    job["status"] = "completed"
+                    job["updated"] = time.time()
+                    self._save()
+                    self._event(job_id, "job.completed", {"steps": len(job["steps"])})
+                    return
+                index = job["cursor"]
+                step = job["steps"][index]
+                if self._needs_approval(step):
+                    approved = job.get("approved")
+                    fp = sha256(json.dumps(step, sort_keys=True, ensure_ascii=False).encode())
+                    if not approved or approved.get("index") != index or not hmac.compare_digest(approved.get("fingerprint", ""), fp):
+                        job["status"] = "approval_required"
+                        job["updated"] = time.time()
+                        self._save()
+                        self._event(job_id, "approval.required", {"index": index, "op": step["op"], "fingerprint": fp})
+                        return
+                    job.pop("approved", None)
+                job["status"] = "running"
+                job["updated"] = time.time()
+                self._save()
+            try:
+                result = self._execute(step)
+                with self.lock:
+                    job = self.jobs[job_id]
+                    job["results"].append({"index": index, "op": step["op"], "result": result})
+                    job["cursor"] += 1
+                    job["status"] = "queued"
+                    job["updated"] = time.time()
+                    self._save()
+                    self._event(job_id, "step.completed", {"index": index, "op": step["op"], "result": result})
+            except Exception as exc:
+                with self.lock:
+                    job = self.jobs[job_id]
+                    job["status"] = "failed"
+                    job["error"] = redact(str(exc))
+                    job["updated"] = time.time()
+                    self._save()
+                    self._event(job_id, "step.failed", {"index": index, "error": job["error"]})
+                return
+
+    def _execute(self, step):
+        op = step["op"]
+        if op == "list":
+            p = self.path(step.get("path", "."))
+            return sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir())[:500]
+        if op == "read":
+            p = self.path(step["path"])
+            if not p.is_file() or p.stat().st_size > MAX_TEXT:
+                raise AgentError("Archivo inexistente, no regular o demasiado grande")
+            data = p.read_bytes()
+            if b"\\0" in data:
+                raise AgentError("Archivo binario")
+            return {"text": data.decode("utf-8", "replace"), "sha256": sha256(data)}
+        if op == "search":
+            needle = step.get("query")
+            if not isinstance(needle, str) or not needle:
+                raise AgentError("Falta query")
+            found = []
+            base = self.path(step.get("path", "."))
+            for p in base.rglob("*"):
+                if len(found) >= 100:
+                    break
+                if not p.is_file():
+                    continue
+                try:
+                    safe = self.path(str(p.relative_to(self.root)))
+                    if safe.stat().st_size <= 256_000 and needle.lower() in safe.read_text(encoding="utf-8").lower():
+                        found.append(str(safe.relative_to(self.root)))
+                except (OSError, UnicodeError, AgentError):
+                    continue
+            return found
+        if op == "write":
+            p = self.path(step["path"])
+            expected = step.get("expected_sha256", "")
+            exists = p.exists()
+            if exists:
+                current = sha256(p.read_bytes())
+                if not expected or not hmac.compare_digest(current, expected):
+                    raise AgentError("El archivo cambió; vuelve a leerlo antes de sobrescribir")
+                backup = self.backups / (str(time.time_ns()) + "-" + p.name)
+                shutil.copy2(p, backup)
+            elif expected:
+                raise AgentError("El archivo no existe; retira expected_sha256")
+            p.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(prefix=".uma-", dir=str(p.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(step["text"])
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, p)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+            return {"path": str(p.relative_to(self.root)), "sha256": sha256(p.read_bytes()), "backup": exists}
+        if op == "mkdir":
+            p = self.path(step["path"])
+            p.mkdir(parents=True, exist_ok=True)
+            return "directorio creado"
+        if op == "delete":
+            p = self.path(step["path"])
+            if not p.is_file():
+                raise AgentError("Solo se permite borrar archivos regulares")
+            backup = self.backups / (str(time.time_ns()) + "-" + p.name)
+            shutil.copy2(p, backup)
+            p.unlink()
+            return {"deleted": str(p.relative_to(self.root)), "backup": backup.name}
+        if op == "exec":
+            cwd = self.path(step.get("cwd", "."))
+            if not cwd.is_dir():
+                raise AgentError("cwd no es un directorio")
+            env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
+                   "LANG": os.environ.get("LANG", "C.UTF-8"), "TMPDIR": os.environ.get("TMPDIR", "/tmp")}
+            cp = subprocess.run(step["argv"], cwd=cwd, env=env, shell=False, capture_output=True,
+                                text=True, timeout=step.get("timeout", 60), check=False)
+            return {"exit_code": cp.returncode, "stdout": redact(cp.stdout), "stderr": redact(cp.stderr)}
+        raise AgentError("Operación no implementada")
