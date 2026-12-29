@@ -3,3 +3,12 @@
 Proyectos separados con permisos por agente; stderr aparte; crear carpeta, renombrar, copiar y borrar en el panel; renombrar sesiones; uma.sh restart/status/restore; correcciones de SECURITY.md.
 Cambio incompatible: se elimina la URL con token.
 Pruebas: las esperas fijas se sustituyen por sondeo con límite; la prueba de URL con token ahora exige rechazo (401).
+
+
+## Agent Workspace v4 (experimental)
+- Added asynchronous, bounded multi-step agent jobs and persistent activity events.
+- Added workspace list/read/search/write/mkdir/delete and argv-only process execution.
+- Added exact-operation approvals, a separate human approval credential, and automatic file backups.
+- Added authenticated local HTTP endpoints, OpenAPI contract, and a Termux CLI to inspect jobs and approve operations.
+- Added runtime and HTTP integration tests plus GitHub Actions CI.
+- ChatGPT direct connectivity, PTY/live terminal streaming, and Android device validation remain pending.
