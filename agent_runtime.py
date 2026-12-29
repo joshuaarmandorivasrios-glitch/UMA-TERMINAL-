@@ -225,6 +225,7 @@ class AgentRuntime:
                 job["status"] = "running"
                 job["updated"] = time.time()
                 self._save()
+                self._event(job_id, "step.started", {"index": index, "op": step["op"]})
             try:
                 result = self._execute(step)
                 with self.lock:
