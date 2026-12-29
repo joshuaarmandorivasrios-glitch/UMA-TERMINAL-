@@ -15,7 +15,7 @@ from urllib.parse import urlparse, parse_qs
 from agent_runtime import AgentRuntime, AgentError
 
 
-def make_handler(runtime):
+def make_handler(runtime, approval_hash):
     class Handler(BaseHTTPRequestHandler):
         server_version = "UMA-Agent/4"
 
@@ -38,6 +38,12 @@ def make_handler(runtime):
             value = self.headers.get("Authorization", "")
             scheme, _, token = value.partition(" ")
             return scheme.lower() == "bearer" and runtime.authenticate(token)
+
+        def human_approved(self):
+            supplied = self.headers.get("X-UMA-Approval", "")
+            import hashlib
+            candidate = hashlib.sha256(supplied.encode()).digest()
+            return bool(supplied) and secrets.compare_digest(candidate, approval_hash)
 
         def body(self):
             try:
@@ -86,6 +92,8 @@ def make_handler(runtime):
                     pending = runtime.pending_approval(job["id"])
                     return self.reply(202 if pending else 200, {"job": job, "pending_approval": pending})
                 if self.path.startswith("/v1/jobs/") and self.path.endswith("/approve"):
+                    if not self.human_approved():
+                        return self.reply(403, {"error": "se requiere aprobación humana local"})
                     parts = self.path.strip("/").split("/")
                     if len(parts) != 4:
                         return self.reply(404, {"error": "ruta no encontrada"})
@@ -110,6 +118,7 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--token-file", default=os.environ.get("UMA_AGENT_TOKEN_FILE", ""))
+    parser.add_argument("--approval-token-file", default=os.environ.get("UMA_APPROVAL_TOKEN_FILE", ""))
     args = parser.parse_args()
 
     token = os.environ.get("UMA_AGENT_TOKEN", "")
@@ -124,10 +133,22 @@ def main():
         print("Token del agente guardado en:", token_file, file=sys.stderr)
         print("TOKEN (cópialo y guárdalo en un gestor seguro):", token, file=sys.stderr)
 
+    approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else Path(args.state) / "agent-approval.token"
+    if approval_file.is_file():
+        approval_token = approval_file.read_text(encoding="utf-8").strip()
+    else:
+        approval_token = secrets.token_urlsafe(36)
+        approval_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        approval_file.write_text(approval_token + "\n", encoding="utf-8")
+        os.chmod(approval_file, 0o600)
+        print("TOKEN DE APROBACIÓN HUMANA (no compartir con el agente):", approval_token, file=sys.stderr)
+
+    import hashlib
+    approval_hash = hashlib.sha256(approval_token.encode()).digest()
     runtime = AgentRuntime(args.project, args.state, token)
     if args.host not in ("127.0.0.1", "::1", "localhost"):
         print("ADVERTENCIA: enlace no local. Usa únicamente detrás de HTTPS + autenticación.", file=sys.stderr)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(runtime))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(runtime, approval_hash))
     print("UMA Agent Bridge escuchando en http://%s:%d" % (args.host, args.port), flush=True)
     try:
         server.serve_forever()
