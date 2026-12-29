@@ -88,16 +88,20 @@ class AgentRuntime:
 
     def events(self, after=0, limit=100):
         rows = []
+        offset = max(0, int(after))
+        maximum = max(1, min(int(limit), 500))
         if self.events_file.exists():
             with self.events_file.open(encoding="utf-8") as f:
                 for i, line in enumerate(f):
-                    if i < max(0, int(after)):
+                    if i < offset:
                         continue
+                    if len(rows) >= maximum:
+                        break
                     try:
                         rows.append(json.loads(line))
                     except ValueError:
                         continue
-        return {"events": rows[-max(1, min(int(limit), 500)):], "next": len(rows) + max(0, int(after))}
+        return {"events": rows, "next": offset + len(rows)}
 
     def path(self, relative):
         if not isinstance(relative, str) or not relative or "\0" in relative:
