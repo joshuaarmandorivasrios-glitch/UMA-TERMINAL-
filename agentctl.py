@@ -1,0 +1,82 @@
+"""CLI local para observar trabajos UMA y aprobar pasos como operador humano."""
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+
+def request(url, agent_token, path, data=None, approval_token=None):
+    headers = {"Authorization": "Bearer " + agent_token}
+    raw = None
+    if data is not None:
+        raw = json.dumps(data).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    if approval_token:
+        headers["X-UMA-Approval"] = approval_token
+    req = urllib.request.Request(url.rstrip("/") + path, data=raw, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read())
+        except ValueError:
+            detail = {"error": str(exc)}
+        raise RuntimeError("HTTP %s: %s" % (exc.code, detail.get("error", detail))) from None
+    except OSError as exc:
+        raise RuntimeError("No se pudo conectar con UMA: " + str(exc)) from None
+
+
+def main():
+    parser = argparse.ArgumentParser(description="UMA Agent CLI: ver trabajos y aprobar operaciones")
+    parser.add_argument("--url", default="http://127.0.0.1:8766")
+    parser.add_argument("--state", default=str(Path.home() / ".uma"))
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("list", help="listar trabajos recientes")
+    show = sub.add_parser("show", help="ver un trabajo")
+    show.add_argument("job_id")
+    events = sub.add_parser("events", help="ver eventos")
+    events.add_argument("--after", type=int, default=0)
+    approve = sub.add_parser("approve", help="aprobar un paso pendiente como operador humano")
+    approve.add_argument("job_id")
+    args = parser.parse_args()
+
+    state = Path(args.state).expanduser()
+    try:
+        agent_token = (state / "agent.token").read_text(encoding="utf-8").strip()
+        if args.command == "list":
+            result = request(args.url, agent_token, "/v1/jobs")
+        elif args.command == "show":
+            result = request(args.url, agent_token, "/v1/jobs/" + args.job_id)
+        elif args.command == "events":
+            result = request(args.url, agent_token, "/v1/events?after=" + str(max(0, args.after)))
+        else:
+            result = request(args.url, agent_token, "/v1/jobs/" + args.job_id)
+            pending = result.get("pending_approval")
+            if not pending:
+                print("Este trabajo no tiene una aprobación pendiente.")
+                print(json.dumps(result.get("job", {}), ensure_ascii=False, indent=2))
+                return 1
+            print("TRABAJO:")
+            print(json.dumps(result["job"], ensure_ascii=False, indent=2))
+            print("\\nOPERACIÓN QUE SE VA A APROBAR:")
+            print(json.dumps(pending["step"], ensure_ascii=False, indent=2))
+            answer = input("¿Apruebas exactamente esta operación? Escribe SI: ").strip()
+            if answer != "SI":
+                print("No se aprobó.")
+                return 0
+            human_token = (state / "agent-approval.token").read_text(encoding="utf-8").strip()
+            result = request(args.url, agent_token, "/v1/jobs/" + args.job_id + "/approve",
+                             {"step_index": pending["index"], "fingerprint": pending["fingerprint"]},
+                             approval_token=human_token)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except (OSError, RuntimeError, ValueError) as exc:
+        print("ERROR:", exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
