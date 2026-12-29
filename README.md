@@ -24,7 +24,7 @@ python -m unittest -v test_agent_runtime.py
 bash uma.sh agent-start "$HOME/mi-proyecto" 8766
 ```
 
-El token se guarda en `~/.uma/agent.token` con permisos privados. Mantén el puente en
+Se generan dos credenciales privadas: `agent.token` para el agente y `agent-approval.token` para tu aprobación humana. No compartas la segunda. Mantén el puente en
 `127.0.0.1`; no publiques el puerto ni el token. Para detenerlo: `bash uma.sh agent-stop`.
 Consulta `docs/AGENT_BRIDGE_V4.md` para rutas, operaciones y limitaciones.
 
