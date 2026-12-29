@@ -15,7 +15,7 @@ import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 
 
 MAX_BODY = 256_000
@@ -95,6 +95,26 @@ class RelayStore:
         rows = self.db.execute(
             "SELECT id,name,created,last_seen,revoked FROM devices ORDER BY created DESC").fetchall()
         return [dict(x) for x in rows]
+
+    def revoke_device(self, device_id: str):
+        cur = self.db.execute("UPDATE devices SET revoked=1 WHERE id=? AND revoked=0", (device_id,))
+        if cur.rowcount != 1:
+            raise RelayError("Dispositivo no encontrado o ya revocado")
+        self.event(device_id, None, "device.revoked", {})
+        return {"device_id": device_id, "revoked": True}
+
+    def events(self, after=0, limit=100):
+        offset = max(0, int(after))
+        maximum = max(1, min(int(limit), 500))
+        rows = self.db.execute(
+            "SELECT id,device_id,command_id,kind,detail,created FROM events WHERE id>? ORDER BY id LIMIT ?",
+            (offset, maximum)).fetchall()
+        items = []
+        for row in rows:
+            item = dict(row)
+            item["detail"] = json.loads(item["detail"])
+            items.append(item)
+        return {"events": items, "next": items[-1]["id"] if items else offset}
 
     def queue(self, device_id: str, payload: dict):
         if not isinstance(payload, dict) or not isinstance(payload.get("title"), str):
@@ -233,6 +253,11 @@ def make_handler(store: RelayStore, enroll_hash: bytes, control_hash: bytes):
                 if path == "/v1/control/devices":
                     if not self.require_control(): return
                     return self.send_json(200, {"devices": store.list_devices()})
+                if path == "/v1/control/events":
+                    if not self.require_control(): return
+                    query = parse_qs(urlparse(self.path).query)
+                    return self.send_json(200, store.events(
+                        query.get("after", ["0"])[0], query.get("limit", ["100"])[0]))
                 if path.startswith("/v1/control/commands/"):
                     if not self.require_control(): return
                     return self.send_json(200, {"command": store.command(path.rsplit("/",1)[-1])})
@@ -254,6 +279,10 @@ def make_handler(store: RelayStore, enroll_hash: bytes, control_hash: bytes):
                         return self.send_json(401, {"error": "código de emparejamiento inválido"})
                     data = self.read_json()
                     return self.send_json(201, store.enroll(data.get("name")))
+                if path.startswith("/v1/control/devices/") and path.endswith("/revoke"):
+                    if not self.require_control(): return
+                    device_id = path.split("/")[-2]
+                    return self.send_json(200, store.revoke_device(device_id))
                 if path == "/v1/control/commands":
                     if not self.require_control(): return
                     data = self.read_json()
