@@ -175,7 +175,7 @@ class AgentRuntime:
             if not hmac.compare_digest(expected, str(fingerprint)):
                 raise AgentError("La aprobación no coincide con la operación exacta")
             job["approved"] = {"index": step_index, "fingerprint": expected, "time": time.time()}
-            job["status"] = "running"
+            job["status"] = "queued"
             job["updated"] = time.time()
             self._save()
             self._event(job_id, "step.approved", {"index": step_index, "op": step["op"]})
