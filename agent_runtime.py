@@ -35,8 +35,8 @@ def sha256(data: bytes) -> str:
 
 
 def redact(value: str) -> str:
-    value = re.sub(r"(?i)(authorization\\s*[:=]\\s*bearer\\s+)\\S+", r"\\1[REDACTED]", value)
-    value = re.sub(r"(?i)((?:api[_-]?key|token|password|secret)\\s*[:=]\\s*)[^\\s,;]+", r"\\1[REDACTED]", value)
+    value = re.sub(r"(?i)(authorization\s*[:=]\s*bearer\s+)\\S+", r"\1[REDACTED]", value)
+    value = re.sub(r"(?i)((?:api[_-]?key|token|password|secret)\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED]", value)
     return value[:MAX_OUTPUT]
 
 
@@ -83,7 +83,7 @@ class AgentRuntime:
         item = {"time": time.time(), "job_id": job_id, "type": kind,
                 "detail": redact(json.dumps(detail, ensure_ascii=False) if not isinstance(detail, str) else detail)}
         with self.events_file.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(item, ensure_ascii=False) + "\\n")
+            f.write(json.dumps(item, ensure_ascii=False) + "\n")
         return item
 
     def events(self, after=0, limit=100):
@@ -100,7 +100,7 @@ class AgentRuntime:
         return {"events": rows[-max(1, min(int(limit), 500)):], "next": len(rows) + max(0, int(after))}
 
     def path(self, relative):
-        if not isinstance(relative, str) or not relative or "\\0" in relative:
+        if not isinstance(relative, str) or not relative or "\0" in relative:
             raise AgentError("Ruta no válida")
         p = (self.root / relative).resolve()
         try:
@@ -255,7 +255,7 @@ class AgentRuntime:
             if not p.is_file() or p.stat().st_size > MAX_TEXT:
                 raise AgentError("Archivo inexistente, no regular o demasiado grande")
             data = p.read_bytes()
-            if b"\\0" in data:
+            if b"\0" in data:
                 raise AgentError("Archivo binario")
             return {"text": data.decode("utf-8", "replace"), "sha256": sha256(data)}
         if op == "search":
