@@ -22,10 +22,22 @@ class AgentRuntimeTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def wait_status(self, job_id, wanted):
+        import time
+        end = time.time() + 5
+        while time.time() < end:
+            job = self.runtime.get(job_id)
+            if job["status"] == wanted:
+                return job
+            time.sleep(0.02)
+        self.fail("estado no alcanzado: " + wanted + "; actual: " + self.runtime.get(job_id)["status"])
+
     def approve(self, job):
+        job = self.wait_status(job["id"], "approval_required")
         pending = self.runtime.pending_approval(job["id"])
         self.assertIsNotNone(pending)
-        return self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        return self.wait_status(job["id"], "completed")
 
     def test_authentication_constant_interface(self):
         self.assertTrue(self.runtime.authenticate(self.token))
@@ -34,17 +46,17 @@ class AgentRuntimeTests(unittest.TestCase):
     def test_read_job_runs_without_approval(self):
         (self.root / "hello.txt").write_text("hola", encoding="utf-8")
         job = self.runtime.submit("leer archivo", [{"op": "read", "path": "hello.txt"}])
-        self.assertEqual(job["status"], "completed")
+        job = self.wait_status(job["id"], "completed")
         self.assertEqual(job["results"][0]["result"]["text"], "hola")
 
     def test_write_requires_exact_approval_and_backup_on_overwrite(self):
         job = self.runtime.submit("crear archivo", [{"op": "write", "path": "a.txt", "text": "uno"}])
-        self.assertEqual(job["status"], "approval_required")
+        job = self.wait_status(job["id"], "approval_required")
         pending = self.runtime.pending_approval(job["id"])
         with self.assertRaises(AgentError):
             self.runtime.approve(job["id"], pending["index"], "0" * 64)
-        job = self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
-        self.assertEqual(job["status"], "completed")
+        self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        job = self.wait_status(job["id"], "completed")
         self.assertEqual((self.root / "a.txt").read_text(), "uno")
 
         current = hashlib.sha256((self.root / "a.txt").read_bytes()).hexdigest()
@@ -60,7 +72,6 @@ class AgentRuntimeTests(unittest.TestCase):
         job = self.runtime.submit("prueba", [{
             "op": "exec", "argv": [sys.executable, "-c", "print('UMA_OK')"], "timeout": 10
         }])
-        self.assertEqual(job["status"], "approval_required")
         job = self.approve(job)
         self.assertEqual(job["status"], "completed")
         result = job["results"][0]["result"]
