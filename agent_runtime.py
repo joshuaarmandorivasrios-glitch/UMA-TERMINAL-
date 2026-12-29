@@ -35,7 +35,7 @@ def sha256(data: bytes) -> str:
 
 
 def redact(value: str) -> str:
-    value = re.sub(r"(?i)(authorization\s*[:=]\s*bearer\s+)\\S+", r"\1[REDACTED]", value)
+    value = re.sub(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+", r"\1[REDACTED]", value)
     value = re.sub(r"(?i)((?:api[_-]?key|token|password|secret)\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED]", value)
     return value[:MAX_OUTPUT]
 
