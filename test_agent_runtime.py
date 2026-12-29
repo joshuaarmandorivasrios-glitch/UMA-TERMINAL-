@@ -111,6 +111,7 @@ class AgentRuntimeTests(unittest.TestCase):
 
     def test_events_are_persisted(self):
         job = self.runtime.submit("listar", [{"op": "list", "path": "."}])
+        self.wait_status(job["id"], "completed")
         result = self.runtime.events(0, 20)
         self.assertTrue(any(e["job_id"] == job["id"] and e["type"] == "job.created" for e in result["events"]))
         self.assertTrue((self.state / "agent-events.jsonl").exists())
