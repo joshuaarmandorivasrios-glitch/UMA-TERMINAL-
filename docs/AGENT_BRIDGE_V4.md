@@ -6,7 +6,8 @@ Motor local de trabajos para que un agente autorizado pueda proponer una secuenc
 Archivos:
 - `agent_runtime.py`: validación de pasos, permisos, respaldos, ejecución y registro.
 - `agent_bridge.py`: API HTTP autenticada para clientes locales o un proxy HTTPS controlado.
-- `test_agent_runtime.py`: pruebas del motor.
+- `agentctl.py`: monitor local de trabajos y aprobación interactiva.
+- `test_agent_runtime.py` y `test_agent_bridge.py`: pruebas del motor y del transporte.
 
 ## Estado de esta entrega
 Es una primera base funcional del agente ejecutor, no una integración terminada de ChatGPT. El puente no convierte automáticamente esta conversación en cliente de tu teléfono. ChatGPT debe admitir un conector/acción compatible y poder alcanzar una URL HTTPS autorizada. Un puerto `127.0.0.1` solo es accesible desde el propio dispositivo.
@@ -30,6 +31,7 @@ Todas las rutas requieren `Authorization: Bearer TOKEN`. El puente no habilita C
 - `GET /health`: estado del servicio.
 - `POST /v1/jobs`: crea un trabajo.
 - `GET /v1/jobs/{id}`: estado, pasos y resultados.
+- `GET /v1/jobs`: lista de trabajos recientes.
 - `GET /v1/events?after=0&limit=100`: actividad persistida.
 - `POST /v1/jobs/{id}/approve`: aprueba el paso exacto pendiente; requiere el token humano adicional.
 
@@ -61,6 +63,20 @@ Operaciones admitidas: `list`, `read`, `search`, `write`, `mkdir`, `delete`, `ex
 
 ## Aprobaciones
 Lecturas y búsquedas pueden ejecutarse sin aprobación. Escrituras, creación de carpetas, borrados y ejecución de procesos quedan detenidos hasta que una persona apruebe la huella SHA-256 del paso exacto. Si cambia cualquier argumento, la huella ya no coincide. Sobrescrituras requieren el SHA-256 del contenido que se leyó antes. Los archivos modificados o borrados se respaldan en el directorio de estado.
+
+
+## Monitor y aprobación desde Termux
+
+Con el puente encendido, puedes ver trabajos sin usar una API externa:
+
+```bash
+python agentctl.py list
+python agentctl.py show ID_DEL_TRABAJO
+python agentctl.py events
+python agentctl.py approve ID_DEL_TRABAJO
+```
+
+El comando `approve` muestra la operación completa y exige escribir `SI`. Lee el token humano privado desde el directorio de estado; no se lo entrega al agente. Si configuraste `UMA_STATE` con otra ruta, añade `--state RUTA`.
 
 ## Límites de seguridad actuales
 - No es un sandbox: un comando aprobado se ejecuta con los permisos del usuario del proceso.
