@@ -20,9 +20,10 @@ para eso hará falta un conector HTTPS compatible que todavía no está implemen
 Prueba primero en un proyecto desechable:
 
 ```bash
-python -m unittest -v test_agent_runtime.py
+bash uma.sh test
 bash uma.sh agent-start "$HOME/mi-proyecto" 8766
 python agentctl.py list
+python agentctl.py events
 ```
 
 Se generan dos credenciales privadas: `agent.token` para el agente y `agent-approval.token` para tu aprobación humana. No compartas la segunda. Mantén el puente en
@@ -41,7 +42,7 @@ NO es un sandbox: lo aprobado corre con tus permisos y puede leer ~/.uma.
 Límites: tiempo, CPU y tamaño de archivo; RAM solo con UMA_MEM_MB.
 
 ## Partes
-core.py (permisos, archivos, procesos, Git, NOVA), server.py (MCP y API), admin.py, web/.
+core.py (permisos, archivos, procesos, Git, NOVA), server.py (MCP y API), agent_runtime.py, agent_bridge.py, agentctl.py, admin.py, web/.
 web/uma.html es la terminal local del navegador y no usa el núcleo.
 originals/ conserva las versiones anteriores.
 
