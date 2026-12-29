@@ -113,11 +113,11 @@ def main():
     args = parser.parse_args()
 
     token = os.environ.get("UMA_AGENT_TOKEN", "")
-    if args.token_file:
-        token = Path(args.token_file).read_text(encoding="utf-8").strip()
+    token_file = Path(args.token_file).expanduser() if args.token_file else Path(args.state) / "agent.token"
+    if not token and token_file.is_file():
+        token = token_file.read_text(encoding="utf-8").strip()
     if not token:
         token = secrets.token_urlsafe(36)
-        token_file = Path(args.state) / "agent.token"
         token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         token_file.write_text(token + "\n", encoding="utf-8")
         os.chmod(token_file, 0o600)
