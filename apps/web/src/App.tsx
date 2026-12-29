@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import {
   Activity, Bot, Boxes, CheckCircle2, ChevronDown, CircleHelp, Command,
   Cpu, FolderGit2, Gauge, HardDrive, LayoutDashboard, Menu, Monitor,
@@ -129,6 +130,6 @@ const descriptions: Record<Section, string> = {
   security: "Permisos, aprobaciones y protección de tus dispositivos."
 };
 
-function Stat({icon,label,value,note,tone}:{icon:React.ReactNode;label:string;value:string;note:string;tone:string}) {
+function Stat({icon,label,value,note,tone}:{icon:ReactNode;label:string;value:string;note:string;tone:string}) {
   return <div className="stat-card"><div className={`stat-icon ${tone}`}>{icon}</div><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{note}</small></div></div>;
 }
