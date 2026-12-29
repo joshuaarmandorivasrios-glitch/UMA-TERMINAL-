@@ -1,0 +1,141 @@
+"""Puente HTTP local del agente UMA v4. Solo biblioteca estándar.
+
+Por defecto escucha en loopback. No expongas este puerto a Internet directamente.
+Para acceso remoto usa un proxy HTTPS autenticado y restringe su origen/IP.
+"""
+import argparse
+import json
+import os
+import secrets
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+
+from agent_runtime import AgentRuntime, AgentError
+
+
+def make_handler(runtime):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "UMA-Agent/4"
+
+        def log_message(self, fmt, *args):
+            # No registrar cabeceras de autenticación ni cuerpos.
+            sys.stderr.write("UMA bridge: " + (fmt % args) + "\\n")
+
+        def reply(self, status, data):
+            raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def authorized(self):
+            value = self.headers.get("Authorization", "")
+            scheme, _, token = value.partition(" ")
+            return scheme.lower() == "bearer" and runtime.authenticate(token)
+
+        def body(self):
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                raise AgentError("Content-Length inválido")
+            if size <= 0 or size > 2_000_000:
+                raise AgentError("Cuerpo vacío o supera 2 MB")
+            try:
+                value = json.loads(self.rfile.read(size))
+            except (ValueError, UnicodeError):
+                raise AgentError("JSON inválido")
+            if not isinstance(value, dict):
+                raise AgentError("Se esperaba un objeto JSON")
+            return value
+
+        def do_GET(self):
+            if not self.authorized():
+                return self.reply(401, {"error": "no autorizado"})
+            path = urlparse(self.path)
+            try:
+                if path.path == "/health":
+                    return self.reply(200, {"name": "UMA Agent Bridge", "version": "4",
+                                            "status": "ready", "project": str(runtime.root)})
+                if path.path == "/v1/events":
+                    q = parse_qs(path.query)
+                    after = int(q.get("after", ["0"])[0])
+                    limit = int(q.get("limit", ["100"])[0])
+                    return self.reply(200, runtime.events(after, limit))
+                if path.path.startswith("/v1/jobs/"):
+                    job_id = path.path.rsplit("/", 1)[-1]
+                    job = runtime.get(job_id)
+                    pending = runtime.pending_approval(job_id)
+                    return self.reply(200, {"job": job, "pending_approval": pending})
+                return self.reply(404, {"error": "ruta no encontrada"})
+            except (AgentError, ValueError) as exc:
+                return self.reply(400, {"error": str(exc)})
+
+        def do_POST(self):
+            if not self.authorized():
+                return self.reply(401, {"error": "no autorizado"})
+            try:
+                data = self.body()
+                if self.path == "/v1/jobs":
+                    job = runtime.submit(data.get("title"), data.get("steps"))
+                    pending = runtime.pending_approval(job["id"])
+                    return self.reply(202 if pending else 200, {"job": job, "pending_approval": pending})
+                if self.path.startswith("/v1/jobs/") and self.path.endswith("/approve"):
+                    parts = self.path.strip("/").split("/")
+                    if len(parts) != 4:
+                        return self.reply(404, {"error": "ruta no encontrada"})
+                    job = runtime.approve(parts[2], data.get("step_index"), data.get("fingerprint"))
+                    pending = runtime.pending_approval(parts[2])
+                    return self.reply(200, {"job": job, "pending_approval": pending})
+                return self.reply(404, {"error": "ruta no encontrada"})
+            except (AgentError, ValueError, TypeError) as exc:
+                return self.reply(400, {"error": str(exc)})
+
+        def do_OPTIONS(self):
+            # Sin CORS: el puente está pensado para clientes nativos o proxy controlado.
+            return self.reply(405, {"error": "CORS no habilitado"})
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description="UMA Agent Bridge v4")
+    parser.add_argument("project", help="carpeta raíz del proyecto")
+    parser.add_argument("--state", default=os.environ.get("UMA_STATE", str(Path.home() / ".uma")))
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--token-file", default=os.environ.get("UMA_AGENT_TOKEN_FILE", ""))
+    args = parser.parse_args()
+
+    token = os.environ.get("UMA_AGENT_TOKEN", "")
+    if args.token_file:
+        token = Path(args.token_file).read_text(encoding="utf-8").strip()
+    if not token:
+        token = secrets.token_urlsafe(36)
+        token_file = Path(args.state) / "agent.token"
+        token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        token_file.write_text(token + "\\n", encoding="utf-8")
+        os.chmod(token_file, 0o600)
+        print("Token del agente guardado en:", token_file, file=sys.stderr)
+        print("TOKEN (cópialo y guárdalo en un gestor seguro):", token, file=sys.stderr)
+
+    runtime = AgentRuntime(args.project, args.state, token)
+    if args.host not in ("127.0.0.1", "::1", "localhost"):
+        print("ADVERTENCIA: enlace no local. Usa únicamente detrás de HTTPS + autenticación.", file=sys.stderr)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(runtime))
+    print("UMA Agent Bridge escuchando en http://%s:%d" % (args.host, args.port), flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
