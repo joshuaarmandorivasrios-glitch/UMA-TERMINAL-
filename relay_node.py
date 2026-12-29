@@ -143,7 +143,7 @@ class RelayNode:
             if status != last_status:
                 print("UMA:", local_id, "→", status)
                 last_status = status
-            if status == "approval_required":
+            if status == "approval_required" and last_status != status:
                 self.send_result(command_id, "approval_required",
                                  "Esperando tu aprobación local con agentctl.", local_id)
             elif status == "completed":
