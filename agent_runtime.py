@@ -150,8 +150,16 @@ class AgentRuntime:
                                  "cursor": 0, "results": [], "error": None}
             self._save()
             self._event(job_id, "job.created", {"title": title, "steps": len(clean)})
-        self._advance(job_id)
+        self._launch(job_id)
         return self.get(job_id)
+
+    def _launch(self, job_id):
+        thread = threading.Thread(target=self._worker, args=(job_id,), daemon=True)
+        thread.start()
+
+    def _worker(self, job_id):
+        with self.pool:
+            self._advance(job_id)
 
     def get(self, job_id):
         with self.lock:
@@ -179,7 +187,7 @@ class AgentRuntime:
             job["updated"] = time.time()
             self._save()
             self._event(job_id, "step.approved", {"index": step_index, "op": step["op"]})
-        self._advance(job_id)
+        self._launch(job_id)
         return self.get(job_id)
 
     def pending_approval(self, job_id):
