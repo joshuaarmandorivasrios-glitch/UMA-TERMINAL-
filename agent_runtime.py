@@ -103,6 +103,10 @@ class AgentRuntime:
                         continue
         return {"events": rows, "next": offset + len(rows)}
 
+    def _protected_name(self, name):
+        low = name.lower()
+        return low in SECRET_PARTS or low.startswith(".env") or any(low.endswith(x) for x in SECRET_NAMES)
+
     def path(self, relative):
         if not isinstance(relative, str) or not relative or "\0" in relative:
             raise AgentError("Ruta no válida")
@@ -111,10 +115,8 @@ class AgentRuntime:
             rel = p.relative_to(self.root)
         except ValueError:
             raise AgentError("Ruta fuera del proyecto") from None
-        for part in rel.parts:
-            low = part.lower()
-            if low in SECRET_PARTS or low.startswith(".env") or any(low.endswith(x) for x in SECRET_NAMES):
-                raise AgentError("Ruta protegida")
+        if any(self._protected_name(part) for part in rel.parts):
+            raise AgentError("Ruta protegida")
         return p
 
     def _validate_step(self, step):
@@ -259,7 +261,7 @@ class AgentRuntime:
         op = step["op"]
         if op == "list":
             p = self.path(step.get("path", "."))
-            return sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir())[:500]
+            return sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir() if not self._protected_name(x.name))[:500]
         if op == "read":
             p = self.path(step["path"])
             if not p.is_file() or p.stat().st_size > MAX_TEXT:
