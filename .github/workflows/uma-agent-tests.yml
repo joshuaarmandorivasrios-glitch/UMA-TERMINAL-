@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile Python modules
-        run: python -m py_compile core.py server.py admin.py agent_runtime.py agent_bridge.py agentctl.py uma_console.py uma_terminal.py uma_projects.py uma_git.py uma_agents.py uma_diagnostics.py test_uma_agents.py test_uma_diagnostics.py test_uma_git.py test_uma_console.py test_uma_terminal.py test_uma_projects.py relay/uma_relay.py relay_node.py test_relay_node.py
+        run: python -m py_compile core.py server.py admin.py agent_runtime.py agent_bridge.py agentctl.py uma_console.py uma_terminal.py uma_projects.py uma_git.py uma_agents.py uma_diagnostics.py test_agent_runtime.py test_agent_bridge.py test_uma_agents.py test_uma_diagnostics.py test_uma_git.py test_uma_console.py test_uma_terminal.py test_uma_projects.py relay/uma_relay.py relay_node.py test_relay_node.py
       - name: Run existing core tests
         run: python test_core.py
       - name: Run existing MCP tests
