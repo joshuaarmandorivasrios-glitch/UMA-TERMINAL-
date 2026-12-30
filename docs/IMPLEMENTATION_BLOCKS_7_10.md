@@ -82,3 +82,27 @@ No se declara terminado solo por compilar. Se requiere CI, pruebas negativas, va
 ## Kill switch local — primera integración
 
 El AgentRuntime ahora ofrece un kill switch persistente en el directorio de estado. Mientras esté activo, rechaza nuevos trabajos y solicita cancelar los trabajos activos. Solo las rutas locales protegidas por el token humano permiten activarlo o liberarlo. CLI: `python agentctl.py safety status`, `python agentctl.py safety stop` y `python agentctl.py safety start`. La liberación verifica primero la integridad de la auditoría. No es un mecanismo de aislamiento de procesos ni sustituye los permisos del sistema operativo.
+
+
+## Estado técnico real al 30-12-2026
+
+### Implementado en esta rama
+- Auditoría local encadenada por SHA-256, verificación de integridad y rechazo de operaciones cuando no puede verificarse.
+- Kill switch persistente, separado del token de agente y protegido por aprobación humana local.
+- Rechazo de symlinks en la validación de rutas; esto reduce exposición, pero no elimina carreras TOCTOU ni crea un sandbox.
+- MCP stdio local con catálogo limitado de herramientas, validación de parámetros y pruebas JSON-RPC propias.
+- Scheduler de intervalos fijos, desactivado por defecto, con reclamación auditada antes del despacho y recuperación conservadora.
+- Capacidades reales del host, identificando POSIX como backend activo y Windows ConPTY como pendiente.
+- Restauración de respaldos con checksum, staging, límites de tamaño y rechazo de traversal, symlinks, hardlinks y archivos especiales.
+
+### Pendiente antes de declarar completos los bloques 7–10
+- Identidad criptográfica por agente, scopes por operación y cuotas independientes por agente/proyecto. Hoy existe un token de agente por instancia/proyecto y límites compartidos del runtime.
+- Aprobaciones de un solo uso con caducidad y vínculo explícito a solicitante/proyecto; la aprobación actual está ligada al índice y huella del paso, pero no implementa todavía todos esos atributos.
+- Manifiesto firmado/autenticado de respaldos, cifrado opcional y pruebas de recuperación completa en Termux.
+- MCP validado con un cliente/SDK real; el adaptador actual tiene pruebas internas y solo transporte stdio local.
+- Flujos declarativos con zona horaria, calendario/DST, condiciones, reintentos e idempotencia durable de extremo a extremo. El scheduler actual es de intervalos fijos y política at-most-once conservadora.
+- Auditoría final de transiciones de estado, cuotas, terminal, API y contratos OpenAPI.
+- Dos diagnósticos generales independientes, seguidos por correcciones y validación local en Android/Termux/Brave.
+- Backend ConPTY y aplicación Android nativa quedan fuera de la validación actual; no se declaran implementados.
+
+El checksum SHA-256 detecta corrupción accidental, pero no demuestra autenticidad frente a alguien que puede reemplazar el respaldo y su archivo .sha256. La restauración segura no equivale a un backup cifrado o firmado.
