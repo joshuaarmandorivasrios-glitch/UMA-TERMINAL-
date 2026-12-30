@@ -319,7 +319,7 @@ class ConsoleTests(unittest.TestCase):
         status, raw = self.request("/api/queue")
         self.assertEqual(status, 503)
         payload = json.loads(raw)
-        self.assertRegex(payload["diagnostic_id"], r"^UMA-\\d{8}-[A-F0-9]{6}$")
+        self.assertRegex(payload["diagnostic_id"], r"^UMA-\d{8}-[A-F0-9]{6}$")
         status, raw = self.request("/api/diagnostics")
         self.assertEqual(status, 200)
         reports = json.loads(raw)["reports"]
