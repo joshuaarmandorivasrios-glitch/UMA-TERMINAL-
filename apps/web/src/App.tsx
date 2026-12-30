@@ -76,7 +76,7 @@ export default function App() {
 
   return (
     <div className="shell">
-      <aside className={\`sidebar \${menuOpen ? "open" : ""}\`}>
+      <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
         <div className="brand">
           <div className="brand-mark"><Command size={21} /></div>
           <div><strong>UMA</strong><span>OPERATIONS STUDIO</span></div>
@@ -88,7 +88,7 @@ export default function App() {
           <div className="nav-group" key={group}>
             <div className="nav-label">{group}</div>
             <nav>{nav.filter((item) => item.group === group).map(({ id, label, icon: Icon }) => (
-              <button key={id} className={\`nav-item \${section === id ? "active" : ""}\`} onClick={() => openSection(id)}>
+              <button key={id} className={`nav-item ${section === id ? "active" : ""}`} onClick={() => openSection(id)}>
                 <Icon size={17}/><span>{label}</span>
                 {id === "agents" && <i className="nav-count">01</i>}
               </button>
@@ -131,7 +131,7 @@ export default function App() {
             <div className="overview-grid">
               <section className="panel project-panel">
                 <div className="panel-head"><div><h2>Proyectos recientes</h2><p>Repositorios y espacios independientes</p></div><button className="text-btn" onClick={() => openSection("projects")}>Explorar <span>↗</span></button></div>
-                <div className="project-list">{demoProjects.map((p) => <div className="project-row" key={p.name}><div className={\`project-icon \${p.color}\`}><Boxes size={18}/></div><div className="project-info"><strong>{p.name}</strong><span>{p.detail}</span><code>{p.branch}</code></div><span className="status-pill">{p.status}</span></div>)}</div>
+                <div className="project-list">{demoProjects.map((p) => <div className="project-row" key={p.name}><div className={`project-icon ${p.color}`}><Boxes size={18}/></div><div className="project-info"><strong>{p.name}</strong><span>{p.detail}</span><code>{p.branch}</code></div><span className="status-pill">{p.status}</span></div>)}</div>
               </section>
               <section className="panel health-panel">
                 <div className="panel-head"><div><h2>Estado de plataforma</h2><p>Estado conocido de los componentes</p></div><Gauge size={18} className="muted-icon"/></div>
@@ -150,7 +150,7 @@ export default function App() {
           {section === "workspace" && <section className="ide-shell">
             <div className="ide-toolbar"><div className="ide-breadcrumb"><Folder size={15}/> UMA <span>/</span> <strong>{selectedFile.path.split(" / ").slice(1).join(" / ")}</strong></div><div className="ide-actions"><span className="readonly-pill"><LockKeyhole size={12}/> SOLO LECTURA · PREVIEW</span><button className="icon-btn" onClick={() => setTreeOpen(!treeOpen)} title="Mostrar u ocultar explorador"><PanelLeftClose size={16}/></button><button className="icon-btn" onClick={() => setTerminalOpen(!terminalOpen)} title="Mostrar u ocultar terminal"><PanelBottomClose size={16}/></button></div></div>
             <div className="ide-main">
-              {treeOpen && <aside className="file-tree"><div className="tree-title">EXPLORADOR <Search size={13}/></div><div className="tree-root"><ChevronDown size={13}/> <Folder size={14}/> UMA</div>{codeFiles.map((file) => <button key={file.name} className={\`file-item \${activeFile === file.name ? "selected" : ""}\`} onClick={() => setActiveFile(file.name)}>{file.icon === "code" ? <FileCode2 size={14}/> : <FileText size={14}/>}<span>{file.name}</span></button>)}<div className="tree-foot">4 ARCHIVOS DE MUESTRA</div></aside>}
+              {treeOpen && <aside className="file-tree"><div className="tree-title">EXPLORADOR <Search size={13}/></div><div className="tree-root"><ChevronDown size={13}/> <Folder size={14}/> UMA</div>{codeFiles.map((file) => <button key={file.name} className={`file-item ${activeFile === file.name ? "selected" : ""}`} onClick={() => setActiveFile(file.name)}>{file.icon === "code" ? <FileCode2 size={14}/> : <FileText size={14}/>}<span>{file.name}</span></button>)}<div className="tree-foot">4 ARCHIVOS DE MUESTRA</div></aside>}
               <div className="editor-area">
                 <div className="editor-tabs"><div className="editor-tab"><FileCode2 size={13}/>{selectedFile.name}<span>×</span></div><div className="editor-switch"><button className={editorTab === "code" ? "active" : ""} onClick={() => setEditorTab("code")}>Código</button><button className={editorTab === "preview" ? "active" : ""} onClick={() => setEditorTab("preview")}>Detalles</button></div></div>
                 {editorTab === "code" ? <div className="code-view"><div className="line-numbers">{selectedFile.code.split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><pre><code>{selectedFile.code}</code></pre></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{selectedFile.name}</h3><p>Archivo de muestra para visualizar la experiencia del editor UMA.</p><div><span>Lenguaje</span><b>{selectedFile.language}</b></div><div><span>Ruta</span><b>{selectedFile.path}</b></div><div><span>Acceso</span><b>Solo lectura · datos estáticos</b></div></div>}
@@ -161,7 +161,7 @@ export default function App() {
             <div className="ide-disclaimer"><CircleHelp size={14}/> El editor muestra fragmentos de referencia; todavía no lee ni modifica los archivos de tu teléfono. La terminal web no ejecuta comandos.</div>
           </section>}
 
-          {section === "projects" && <section className="panel full-panel"><div className="panel-head"><div><h2>Espacios de trabajo</h2><p>Proyectos separados, con repositorios y permisos independientes.</p></div><span className="status-pill">3 referencias</span></div><div className="project-search"><Search size={15}/><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Buscar proyecto, descripción o rama…"/></div>{filteredProjects.map(p => <div className="project-row expanded" key={p.name}><div className={\`project-icon \${p.color}\`}><FolderGit2 size={19}/></div><div className="project-info"><strong>{p.name}</strong><span>{p.detail}</span><code>{p.branch}</code></div><span className="status-pill">{p.status}</span></div>)}{filteredProjects.length === 0 && <div className="empty-state">No hay proyectos que coincidan con la búsqueda.</div>}</section>}
+          {section === "projects" && <section className="panel full-panel"><div className="panel-head"><div><h2>Espacios de trabajo</h2><p>Proyectos separados, con repositorios y permisos independientes.</p></div><span className="status-pill">3 referencias</span></div><div className="project-search"><Search size={15}/><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Buscar proyecto, descripción o rama…"/></div>{filteredProjects.map(p => <div className="project-row expanded" key={p.name}><div className={`project-icon ${p.color}`}><FolderGit2 size={19}/></div><div className="project-info"><strong>{p.name}</strong><span>{p.detail}</span><code>{p.branch}</code></div><span className="status-pill">{p.status}</span></div>)}{filteredProjects.length === 0 && <div className="empty-state">No hay proyectos que coincidan con la búsqueda.</div>}</section>}
 
           {section === "agents" && <section className="panel full-panel"><div className="panel-head"><div><h2>Centro de agentes</h2><p>Agentes independientes con capacidades y permisos explícitos.</p></div><span className="status-pill">1 perfil de referencia</span></div><div className="agent-card"><div className="agent-avatar"><Bot size={23}/></div><div className="agent-info"><strong>UMA Agent Runtime</strong><span>Motor experimental v4 · ejecución local</span><div className="tag-row"><i>LECTURA</i><i>ESCRITURA CON APROBACIÓN</i><i>PROCESOS CONTROLADOS</i></div></div><span className="offline-label">NO VINCULADO</span></div><div className="capability-grid"><Capability icon={<FileText/>} title="Archivos" text="Listar, leer, buscar y modificar con controles locales."/><Capability icon={<TerminalSquare/>} title="Procesos" text="Ejecución local acotada; no es un sandbox."/><Capability icon={<ShieldCheck/>} title="Aprobaciones" text="Las operaciones sensibles requieren aprobación local."/></div><div className="notice"><CircleHelp size={17}/> Este panel todavía no consume el estado del Agent Bridge. No envía trabajos al teléfono.</div></section>}
 
@@ -189,7 +189,7 @@ const descriptions: Record<Section, string> = {
 };
 
 function Stat({icon,label,value,note,tone}:{icon:ReactNode;label:string;value:string;note:string;tone:string}) {
-  return <div className="stat-card"><div className={\`stat-icon \${tone}\`}>{icon}</div><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{note}</small></div></div>;
+  return <div className="stat-card"><div className={`stat-icon ${tone}`}>{icon}</div><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{note}</small></div></div>;
 }
 function HealthRow({label,value,tone}:{label:string;value:string;tone:string}) {
   return <div className="health-row"><span><i className={tone}/>{label}</span><b>{value}</b></div>;
