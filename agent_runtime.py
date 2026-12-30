@@ -496,8 +496,8 @@ class AgentRuntime:
                     job.pop("approved", None)
                 try:
                     self._event(job_id, "step.started", {"index": index, "op": step["op"]})
-                except AgentError:
-                    # Do not execute a step if its start cannot be audited.
+                except (AgentError, OSError):
+                    # Do not execute a step if its start cannot be audited or persisted.
                     job["status"] = "failed"
                     job["error"] = "Auditoría local no disponible; paso no ejecutado"
                     job["updated"] = time.time()
