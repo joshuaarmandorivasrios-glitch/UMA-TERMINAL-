@@ -138,3 +138,12 @@ En las tres versiones pasaron compilación, pruebas del núcleo, MCP existente, 
 - CI: workflows de agente y build web habilitados para esta rama.
 
 **Validación pendiente:** GitHub Actions y prueba Android/Termux de esta rama. No considerar el bloque aprobado hasta revisar ambos resultados. No hay escritura web, terminal PTY, ejecución desde navegador ni relay público.
+
+
+### CI — Real Workspace v1
+
+Commit de código validado: `e1ad53ac32974adf182267c705a961d5517a7308`.
+- UMA Web Console Build, run 61 (`52655605984`): **success**; TypeScript y Vite build correctos.
+- UMA Agent Bridge Tests, run 73 (`52655606066`): **success** en Python 3.9, 3.11 y 3.14; compilación, pruebas del núcleo, MCP, runtime, bridge, consola, relay, relay node y sintaxis Bash completadas.
+- Validación Android/Termux aún pendiente.
+- Vercel no se desplegó: el estado separado de Vercel reportó límite de builds del plan; no afecta el resultado de GitHub Actions.
