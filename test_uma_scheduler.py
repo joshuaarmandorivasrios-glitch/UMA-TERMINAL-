@@ -68,6 +68,23 @@ class SchedulerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.scheduler.add("inválido", 60, [{"op": "unknown"}])
 
+    def test_audit_failure_does_not_claim_or_dispatch_due_schedules(self):
+        item = self.scheduler.add("auditar antes", 60, [{"op": "list", "path": "."}])
+        self.scheduler.set_enabled(item["id"], True)
+        original_next_run = self.scheduler.items[item["id"]]["next_run"]
+
+        def fail_audit(_event):
+            raise RuntimeError("audit unavailable")
+
+        self.runtime.audit.append = fail_audit
+        with self.assertRaises(RuntimeError):
+            self.scheduler.tick(now=original_next_run + 1)
+
+        current = self.scheduler.items[item["id"]]
+        self.assertEqual(current["next_run"], original_next_run)
+        self.assertEqual(current["last_state"], "scheduled")
+        self.assertEqual(self.runtime.jobs, [])
+
     def test_interrupted_dispatch_is_marked_and_not_replayed(self):
         item = self.scheduler.add("recuperar", 60, [{"op": "list", "path": "."}])
         self.scheduler.set_enabled(item["id"], True)
