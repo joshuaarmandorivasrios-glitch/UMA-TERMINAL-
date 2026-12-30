@@ -92,12 +92,18 @@ def handle_message(message, bridge_call):
                 "error": {"code": -32600, "message": "Invalid Request"}}
     method = message.get("method")
     request_id = message.get("id")
+    if not isinstance(method, str) or not method:
+        return {"jsonrpc": "2.0", "id": request_id,
+                "error": {"code": -32600, "message": "Invalid Request"}}
+    params = message.get("params") or {}
+    if not isinstance(params, dict):
+        return {"jsonrpc": "2.0", "id": request_id,
+                "error": {"code": -32602, "message": "Invalid params"}}
     if method == "notifications/initialized":
         return None
     if method == "ping":
         return {"jsonrpc": "2.0", "id": request_id, "result": {}}
     if method == "initialize":
-        params = message.get("params") or {}
         requested = params.get("protocolVersion", PROTOCOL_VERSION)
         version = requested if requested == PROTOCOL_VERSION else PROTOCOL_VERSION
         return {"jsonrpc": "2.0", "id": request_id, "result": {
@@ -108,11 +114,10 @@ def handle_message(message, bridge_call):
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": tool_catalog()}}
     if method == "tools/call":
-        params = message.get("params") or {}
         try:
             result = call_tool(params.get("name"), params.get("arguments", {}), bridge_call)
             return {"jsonrpc": "2.0", "id": request_id, "result": result}
-        except (ValueError, RuntimeError, OSError) as exc:
+        except (ValueError, RuntimeError, OSError, TypeError, KeyError) as exc:
             return {"jsonrpc": "2.0", "id": request_id,
                     "result": _json_result({"error": str(exc)}, is_error=True)}
     if method and str(method).startswith("notifications/"):
