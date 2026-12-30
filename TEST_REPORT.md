@@ -172,7 +172,7 @@ Commit de código validado: `e1ad53ac32974adf182267c705a961d5517a7308`.
 - GitHub Actions, UMA Web Console Build run 83: **success**; type-check y build Vite completados.
 - La primera ejecución detectó una carrera de apagado/escritura de metadatos en la prueba Python 3.9. Se corrigió el cierre esperando al hilo lector y usando archivos temporales únicos; la matriz posterior pasó en las tres versiones.
 - Se corrigió además el arranque de sesiones bajo React StrictMode para evitar crear sesiones duplicadas durante el ciclo de efectos de desarrollo.
-- Pendiente: validación manual del gestor de sesiones en Android/Termux/Brave. La CI se ejecutó en Linux; no sustituye la prueba en el teléfono.
+- Validación manual confirmada por el usuario en Android/Termux/Brave: sesiones, cambio entre pestañas, comandos, renombrado, parada y cierre funcionaron correctamente. La CI Linux no sustituye pruebas futuras de compatibilidad.
 
 
 ## Bloque 3 — Workspace multi-proyecto (implementación)
@@ -185,3 +185,12 @@ Commit de código validado: `e1ad53ac32974adf182267c705a961d5517a7308`.
 - Se añadieron pruebas para persistencia/permisos, rutas protegidas, solapamiento, traversal, symlinks, listado/lectura, cambio de proyecto y contexto PTY.
 - El Agent Bridge sigue limitado a su raíz de arranque; el selector de proyecto no modifica las autorizaciones del agente.
 - CI y prueba manual en Termux/Brave pendientes de ejecución.
+
+
+## Bloque 3 — Workspace multi-proyecto: CI completada
+Commit validado: `9433b7642ec85879e7c6d820f154b221d13c21cd`.
+- UMA Web Console Build, run 113: **success** (TypeScript y Vite).
+- UMA Agent Bridge Tests, run 125: **success** en Python 3.9, 3.11 y 3.14.
+- En cada versión pasaron compilación Python, núcleo, MCP, Agent Runtime, Agent Bridge, registro de proyectos (6 pruebas), consola local (14), terminal PTY (7), relay, relay node y sintaxis Bash.
+- Comparación GitHub: rama `feat/uma-real-workspace-v1` 177 commits por delante y 0 por detrás de `main`; no se modificó `main`.
+- Prueba manual Android/Termux pendiente para este bloque. Los resultados CI corresponden a Linux y no demuestran todavía el funcionamiento en el teléfono.
