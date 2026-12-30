@@ -12,6 +12,7 @@ import mimetypes
 import os
 import posixpath
 import sys
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -196,6 +197,22 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
         def log_message(self, fmt, *args):
             # Evitar registrar tokens, cabeceras o parámetros de consulta.
             sys.stderr.write("UMA console: " + (fmt % args).split("?", 1)[0] + "\n")
+
+        def handle_error(self, request, client_address):
+            error_type, error, trace = sys.exc_info()
+            try:
+                if error is not None:
+                    diagnostics.report({
+                        "source": "backend",
+                        "kind": getattr(error_type, "__name__", "BackendError"),
+                        "message": str(error),
+                        "stack": "".join(traceback.format_exception(error_type, error, trace)),
+                        "route": getattr(self, "path", ""),
+                    })
+            except Exception:
+                pass
+            super().handle_error(request, client_address)
+
 
         def _json(self, status, payload):
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
