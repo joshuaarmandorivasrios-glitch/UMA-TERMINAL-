@@ -19,6 +19,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from uma_terminal import TerminalManager, TerminalError
+from uma_projects import ProjectRegistry, ProjectError
 
 
 def is_loopback_host(host: str) -> bool:
@@ -176,7 +177,7 @@ def safe_workspace_file(value):
     return {"path": path, "content": content, "size": len(content.encode("utf-8")), "sha256": digest}
 
 
-def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | None = None):
+def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | None = None, projects: ProjectRegistry | None = None):
     root = dist.resolve()
     terminal = terminal or TerminalManager(Path(__file__).resolve().parent)
 
@@ -270,25 +271,29 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(200, {"jobs": safe_jobs(value)})
                 except (RuntimeError, ValueError):
                     return self._json(503, {"error": "No se pudieron consultar los trabajos"})
+            if parsed.path == "/api/projects":
+                if projects is None:
+                    return self._json(503, {"error": "Registro de proyectos no disponible"})
+                return self._json(200, projects.list_projects())
             if parsed.path == "/api/workspace/list":
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
                     relative = query.get("path", ["."])[0]
-                    if len(relative) > 1024 or "\0" in relative:
-                        return self._json(400, {"error": "ruta no válida"})
-                    upstream = "/v1/workspace/list?" + urllib.parse.urlencode({"path": relative})
-                    return self._json(200, safe_workspace_list(bridge.get(upstream)))
-                except RuntimeError:
+                    project_id = query.get("project_id", [None])[0]
+                    if projects is None:
+                        return self._json(503, {"error": "Registro de proyectos no disponible"})
+                    return self._json(200, projects.workspace_list(project_id, relative))
+                except ProjectError:
                     return self._json(400, {"error": "No se pudo listar esa carpeta"})
             if parsed.path == "/api/workspace/read":
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
                     relative = query.get("path", [""])[0]
-                    if not relative or len(relative) > 1024 or "\\0" in relative:
-                        return self._json(400, {"error": "ruta no válida"})
-                    upstream = "/v1/workspace/read?" + urllib.parse.urlencode({"path": relative})
-                    return self._json(200, safe_workspace_file(bridge.get(upstream)))
-                except RuntimeError:
+                    project_id = query.get("project_id", [None])[0]
+                    if projects is None:
+                        return self._json(503, {"error": "Registro de proyectos no disponible"})
+                    return self._json(200, projects.workspace_read(project_id, relative))
+                except ProjectError:
                     return self._json(400, {"error": "No se pudo leer el archivo; revisa ruta y tamaño"})
             if parsed.path == "/api/terminal/sessions":
                 return self._json(200, terminal.list_sessions())
@@ -327,7 +332,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             if not self._local_request():
                 return
             parsed = urllib.parse.urlsplit(self.path)
-            if parsed.path.startswith("/api/terminal/"):
+            if parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active":
                 origin = self.headers.get("Origin", "")
                 host = self.headers.get("Host", "")
                 try:
@@ -347,8 +352,12 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     data = json.loads(self.rfile.read(size).decode("utf-8"))
                     if not isinstance(data, dict):
                         raise ValueError("cuerpo no válido")
+                    if parsed.path == "/api/projects/active":
+                        if projects is None:
+                            return self._json(503, {"error": "Registro de proyectos no disponible"})
+                        return self._json(200, projects.activate(data.get("project_id")))
                     if parsed.path == "/api/terminal/sessions":
-                        return self._json(201, terminal.create(data.get("rows", 28), data.get("cols", 100), data.get("title")))
+                        return self._json(201, terminal.create(data.get("rows", 28), data.get("cols", 100), data.get("title"), data.get("project_id")))
                     if parsed.path == "/api/terminal/input":
                         return self._json(200, terminal.write(data.get("id"), data.get("data")))
                     if parsed.path == "/api/terminal/resize":
@@ -360,7 +369,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     if parsed.path == "/api/terminal/close":
                         return self._json(200, terminal.close(data.get("id")))
                     return self._json(404, {"error": "ruta terminal no encontrada"})
-                except (TerminalError, ValueError, TypeError, UnicodeError):
+                except (TerminalError, ProjectError, ValueError, TypeError, UnicodeError):
                     return self._json(400, {"error": "Operación de terminal no válida"})
             self._json(405, {"error": "consola de solo lectura; usa el CLI local para aprobar"})
 
@@ -399,8 +408,9 @@ def main():
         bridge = BridgeClient(args.agent_url, Path(args.state).expanduser() / "agent.token")
     except ValueError as exc:
         parser.error(str(exc))
-    terminal = TerminalManager(Path(__file__).resolve().parent, state_dir=Path(args.state).expanduser() / "terminal")
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(dist, bridge, terminal))
+    projects = ProjectRegistry(Path(args.state).expanduser())
+    terminal = TerminalManager(Path(__file__).resolve().parent, state_dir=Path(args.state).expanduser() / "terminal", project_registry=projects)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(dist, bridge, terminal, projects))
     server.daemon_threads = True
     print("UMA Console local: http://%s:%d" % (args.host, args.port), flush=True)
     print("Modo: solo lectura; aprobaciones únicamente con agentctl.py en Termux.", flush=True)
