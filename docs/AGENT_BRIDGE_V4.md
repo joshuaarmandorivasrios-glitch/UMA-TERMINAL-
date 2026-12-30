@@ -93,3 +93,15 @@ El comando `approve` muestra la operación completa y exige escribir `SI`. Lee e
 3. Integrar el motor con el panel UMA y su sistema de permisos.
 4. Publicar un esquema OpenAPI estable y evaluar un conector HTTPS compatible con ChatGPT.
 5. Probar la integración completa con un proyecto de ensayo antes de autorizar NOVA.
+
+## Auditoría y kill switch
+
+Los eventos del runtime también se registran en `agent-audit.jsonl`, una cadena SHA-256 verificable. Comprueba su integridad con `python agentctl.py audit`. Si la cadena está alterada o llena, las operaciones que requieren registrar eventos se detienen. El kill switch se consulta con `python agentctl.py safety status`; `stop` detiene nuevas tareas y solicita cancelar las activas, y `start` lo libera tras confirmación humana e integridad de auditoría.
+
+## Automatizaciones locales
+
+El Agent Bridge inicia un scheduler local con todas las automatizaciones desactivadas por defecto. Consulta `python agentctl.py schedule list`. Para crear una, prepara un JSON con `title`, `interval_seconds` y `steps`, y ejecuta `python agentctl.py schedule add archivo.json`. La creación, activación, pausa y eliminación requieren el token humano local. Consulta `docs/SCHEDULER_LOCAL.md`.
+
+## MCP stdio local
+
+El adaptador local se inicia con `bash uma.sh mcp`. Expone herramientas de estado, cola, trabajos, workspace de solo lectura y envío de propuestas de trabajo. No expone terminal interactiva ni aprobación humana. Consulta `docs/MCP_LOCAL.md`.

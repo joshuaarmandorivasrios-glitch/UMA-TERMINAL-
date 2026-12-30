@@ -78,3 +78,7 @@ El módulo uma_platform.py declara capacidades reales del host. POSIX/Termux rep
 ## Criterio de finalización
 
 No se declara terminado solo por compilar. Se requiere CI, pruebas negativas, validación manual en Termux/Brave y ambos diagnósticos. Los adaptadores Windows/Android nativos y conexión ChatGPT se etiquetarán como pendientes hasta probarlos en sus plataformas y cuentas reales.
+
+## Kill switch local — primera integración
+
+El AgentRuntime ahora ofrece un kill switch persistente en el directorio de estado. Mientras esté activo, rechaza nuevos trabajos y solicita cancelar los trabajos activos. Solo las rutas locales protegidas por el token humano permiten activarlo o liberarlo. CLI: `python agentctl.py safety status`, `python agentctl.py safety stop` y `python agentctl.py safety start`. La liberación verifica primero la integridad de la auditoría. No es un mecanismo de aislamiento de procesos ni sustituye los permisos del sistema operativo.
