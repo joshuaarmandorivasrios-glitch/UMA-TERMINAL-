@@ -506,13 +506,15 @@ class AgentRuntime:
                     approved = job.get("approved")
                     fp = self._approval_fingerprint(job_id, index, step)
                     approval_valid = bool(
-                        approved
+                        isinstance(approved, dict)
                         and approved.get("index") == index
-                        and hmac.compare_digest(approved.get("fingerprint", ""), fp)
-                        and hmac.compare_digest(approved.get("project_fingerprint", ""),
+                        and isinstance(approved.get("fingerprint"), str)
+                        and hmac.compare_digest(approved["fingerprint"], fp)
+                        and isinstance(approved.get("project_fingerprint"), str)
+                        and hmac.compare_digest(approved["project_fingerprint"],
                                                 sha256(str(self.root).encode("utf-8")))
-                        and isinstance(approved.get("expires_at"), (int, float))
-                        and approved.get("expires_at") > time.time()
+                        and type(approved.get("expires_at")) in (int, float)
+                        and approved["expires_at"] > time.time()
                     )
                     if not approval_valid:
                         job.pop("approved", None)
