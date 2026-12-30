@@ -491,44 +491,84 @@ class AgentRuntime:
                 raise AgentError("cwd no es un directorio")
             env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
                    "LANG": os.environ.get("LANG", "C.UTF-8"), "TMPDIR": os.environ.get("TMPDIR", "/tmp")}
-            with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
-                process = subprocess.Popen(step["argv"], cwd=cwd, env=env, shell=False,
-                                           stdout=stdout_file, stderr=stderr_file)
+            process = subprocess.Popen(step["argv"], cwd=cwd, env=env, shell=False,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+            if job_id:
+                with self.lock:
+                    self.processes[job_id] = process
+            output_lock = threading.Lock()
+            output_size = [0]
+            captured = {"stdout": bytearray(), "stderr": bytearray()}
+            overflow = threading.Event()
+
+            def drain(label, stream):
+                while True:
+                    chunk = stream.read(8192)
+                    if not chunk:
+                        break
+                    with output_lock:
+                        remaining = MAX_PROCESS_OUTPUT - output_size[0]
+                        if remaining > 0:
+                            kept = chunk[:remaining]
+                            captured[label].extend(kept)
+                            output_size[0] += len(kept)
+                        if len(chunk) > remaining:
+                            overflow.set()
+                    if overflow.is_set():
+                        try:
+                            process.kill()
+                        except OSError:
+                            pass
+                        break
+
+            readers = [
+                threading.Thread(target=drain, args=("stdout", process.stdout), daemon=True),
+                threading.Thread(target=drain, args=("stderr", process.stderr), daemon=True),
+            ]
+            for reader in readers:
+                reader.start()
+            deadline = time.monotonic() + step.get("timeout", 60)
+            cancelled = False
+            timed_out = False
+            try:
+                while process.poll() is None:
+                    if job_id and job_id in self.cancel_requested:
+                        cancelled = True
+                        process.terminate()
+                        try:
+                            process.wait(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait()
+                        break
+                    if overflow.is_set():
+                        process.kill()
+                        process.wait()
+                        break
+                    if time.monotonic() >= deadline:
+                        timed_out = True
+                        process.kill()
+                        process.wait()
+                        break
+                    time.sleep(0.03)
+                if process.poll() is None:
+                    process.wait()
+                for reader in readers:
+                    reader.join(timeout=2)
+                if cancelled:
+                    raise AgentError("Trabajo cancelado por el operador")
+                if timed_out:
+                    raise AgentError("El proceso superó el tiempo límite")
+                if overflow.is_set():
+                    raise AgentError("El proceso superó el límite combinado de salida")
+                stdout = bytes(captured["stdout"][-MAX_OUTPUT:]).decode("utf-8", "replace")
+                stderr = bytes(captured["stderr"][-MAX_OUTPUT:]).decode("utf-8", "replace")
+            finally:
+                for stream in (process.stdout, process.stderr):
+                    if stream:
+                        stream.close()
                 if job_id:
                     with self.lock:
-                        self.processes[job_id] = process
-                deadline = time.monotonic() + step.get("timeout", 60)
-                try:
-                    while process.poll() is None:
-                        if job_id and job_id in self.cancel_requested:
-                            process.terminate()
-                            try:
-                                process.wait(timeout=2)
-                            except subprocess.TimeoutExpired:
-                                process.kill()
-                                process.wait()
-                            raise AgentError("Trabajo cancelado por el operador")
-                        if os.fstat(stdout_file.fileno()).st_size + os.fstat(stderr_file.fileno()).st_size > MAX_PROCESS_OUTPUT:
-                            process.kill()
-                            process.wait()
-                            raise AgentError("El proceso superó el límite combinado de salida")
-                        if time.monotonic() >= deadline:
-                            process.kill()
-                            process.wait()
-                            raise AgentError("El proceso superó el tiempo límite")
-                        time.sleep(0.05)
-                    if os.fstat(stdout_file.fileno()).st_size + os.fstat(stderr_file.fileno()).st_size > MAX_PROCESS_OUTPUT:
-                        raise AgentError("El proceso superó el límite combinado de salida")
-                    def tail(stream):
-                        stream.seek(0, os.SEEK_END)
-                        size = stream.tell()
-                        stream.seek(max(0, size - MAX_OUTPUT))
-                        return stream.read(MAX_OUTPUT).decode("utf-8", "replace")
-                    stdout = tail(stdout_file)
-                    stderr = tail(stderr_file)
-                finally:
-                    if job_id:
-                        with self.lock:
-                            self.processes.pop(job_id, None)
+                        self.processes.pop(job_id, None)
             return {"exit_code": process.returncode, "stdout": redact(stdout), "stderr": redact(stderr)}
         raise AgentError("Operación no implementada")
