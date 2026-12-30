@@ -132,6 +132,48 @@ def safe_events(value):
     return {"events": result, "next": next_value if type(next_value) is int else 0}
 
 
+def safe_workspace_list(value):
+    if not isinstance(value, dict) or not isinstance(value.get("entries"), list):
+        raise RuntimeError("Listado del espacio de trabajo no válido")
+    entries = []
+    for item in value["entries"][:300]:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        kind = item.get("type")
+        if not isinstance(name, str) or not name or name in (".", "..") or "/" in name or "\\\\" in name:
+            continue
+        if kind not in ("file", "directory"):
+            continue
+        size = item.get("size")
+        modified = item.get("modified")
+        entries.append({
+            "name": name[:255], "type": kind,
+            "size": size if type(size) is int and 0 <= size <= 10**9 else None,
+            "modified": modified if isinstance(modified, (int, float)) else None,
+            "readable": item.get("readable") is True,
+        })
+    path = value.get("path", ".")
+    if not isinstance(path, str) or len(path) > 1024:
+        path = "."
+    return {"path": path, "entries": entries}
+
+
+def safe_workspace_file(value):
+    if not isinstance(value, dict):
+        raise RuntimeError("Archivo del espacio de trabajo no válido")
+    path = value.get("path")
+    content = value.get("content")
+    digest = value.get("sha256")
+    if not isinstance(path, str) or len(path) > 1024:
+        raise RuntimeError("Ruta del archivo no válida")
+    if not isinstance(content, str) or len(content.encode("utf-8")) > 262144:
+        raise RuntimeError("Contenido del archivo supera el límite")
+    if not isinstance(digest, str) or len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise RuntimeError("Huella del archivo no válida")
+    return {"path": path, "content": content, "size": len(content.encode("utf-8")), "sha256": digest}
+
+
 def make_handler(dist: Path, bridge: BridgeClient):
     root = dist.resolve()
 
@@ -225,6 +267,26 @@ def make_handler(dist: Path, bridge: BridgeClient):
                     return self._json(200, {"jobs": safe_jobs(value)})
                 except (RuntimeError, ValueError):
                     return self._json(503, {"error": "No se pudieron consultar los trabajos"})
+            if parsed.path == "/api/workspace/list":
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    relative = query.get("path", ["."])[0]
+                    if len(relative) > 1024 or "\\0" in relative:
+                        return self._json(400, {"error": "ruta no válida"})
+                    upstream = "/v1/workspace/list?" + urllib.parse.urlencode({"path": relative})
+                    return self._json(200, safe_workspace_list(bridge.get(upstream)))
+                except RuntimeError:
+                    return self._json(400, {"error": "No se pudo listar esa carpeta"})
+            if parsed.path == "/api/workspace/read":
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    relative = query.get("path", [""])[0]
+                    if not relative or len(relative) > 1024 or "\\0" in relative:
+                        return self._json(400, {"error": "ruta no válida"})
+                    upstream = "/v1/workspace/read?" + urllib.parse.urlencode({"path": relative})
+                    return self._json(200, safe_workspace_file(bridge.get(upstream)))
+                except RuntimeError:
+                    return self._json(400, {"error": "No se pudo leer el archivo; revisa ruta y tamaño"})
             if parsed.path == "/api/events":
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
