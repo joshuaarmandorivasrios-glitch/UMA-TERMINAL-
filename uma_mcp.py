@@ -1,0 +1,174 @@
+"""Local stdio MCP adapter for UMA Agent Bridge.
+
+The adapter never exposes the human approval token. Mutating work is submitted
+to the existing runtime and remains blocked until the operator approves it.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlsplit
+
+PROTOCOL_VERSION = "2025-03-26"
+MAX_LINE = 2_100_000
+
+
+def tool_catalog():
+    return [
+        {"name": "uma_status", "description": "Consultar estado del Agent Bridge local.",
+         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
+        {"name": "uma_queue", "description": "Consultar ocupación y límites de la cola local.",
+         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
+        {"name": "uma_jobs", "description": "Listar trabajos recientes del proyecto autorizado.",
+         "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}},
+                         "additionalProperties": False}},
+        {"name": "uma_workspace_list", "description": "Listar archivos no protegidos del workspace autorizado.",
+         "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "maxLength": 1024}},
+                         "additionalProperties": False}},
+        {"name": "uma_workspace_read", "description": "Leer un archivo de texto permitido del workspace autorizado.",
+         "inputSchema": {"type": "object", "required": ["path"],
+                         "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 1024}},
+                         "additionalProperties": False}},
+        {"name": "uma_submit_job", "description": "Proponer un trabajo UMA. Escrituras, borrados y ejecución quedan esperando aprobación humana local.",
+         "inputSchema": {"type": "object", "required": ["title", "steps"],
+                         "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 200},
+                                        "steps": {"type": "array", "minItems": 1, "maxItems": 32,
+                                                  "items": {"type": "object"}}},
+                         "additionalProperties": False}},
+    ]
+
+
+def _json_result(value, is_error=False):
+    return {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}],
+            "isError": bool(is_error)}
+
+
+def call_tool(name, arguments, bridge_call):
+    if not isinstance(arguments, dict):
+        raise ValueError("Los argumentos deben ser un objeto")
+    if name == "uma_status":
+        result = bridge_call("GET", "/health")
+    elif name == "uma_queue":
+        result = bridge_call("GET", "/v1/queue")
+    elif name == "uma_jobs":
+        limit = arguments.get("limit", 50)
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit debe estar entre 1 y 100")
+        result = bridge_call("GET", "/v1/jobs?limit=%d" % limit)
+    elif name == "uma_workspace_list":
+        path = arguments.get("path", ".")
+        if not isinstance(path, str) or len(path) > 1024:
+            raise ValueError("path no válido")
+        result = bridge_call("GET", "/v1/workspace/list?" + urllib.parse.urlencode({"path": path}))
+    elif name == "uma_workspace_read":
+        path = arguments.get("path")
+        if not isinstance(path, str) or not path or len(path) > 1024:
+            raise ValueError("path no válido")
+        result = bridge_call("GET", "/v1/workspace/read?" + urllib.parse.urlencode({"path": path}))
+    elif name == "uma_submit_job":
+        title, steps = arguments.get("title"), arguments.get("steps")
+        if not isinstance(title, str) or not title.strip() or len(title) > 200:
+            raise ValueError("title no válido")
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 32 or any(not isinstance(x, dict) for x in steps):
+            raise ValueError("steps debe contener entre 1 y 32 objetos")
+        result = bridge_call("POST", "/v1/jobs", {"title": title, "steps": steps})
+    else:
+        raise ValueError("Herramienta UMA desconocida")
+    return _json_result(result)
+
+
+def handle_message(message, bridge_call):
+    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
+        return {"jsonrpc": "2.0", "id": message.get("id") if isinstance(message, dict) else None,
+                "error": {"code": -32600, "message": "Invalid Request"}}
+    method = message.get("method")
+    request_id = message.get("id")
+    if method == "notifications/initialized":
+        return None
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": request_id, "result": {}}
+    if method == "initialize":
+        params = message.get("params") or {}
+        requested = params.get("protocolVersion", PROTOCOL_VERSION)
+        version = requested if requested == PROTOCOL_VERSION else PROTOCOL_VERSION
+        return {"jsonrpc": "2.0", "id": request_id, "result": {
+            "protocolVersion": version, "capabilities": {"tools": {}},
+            "serverInfo": {"name": "uma-local-bridge", "version": "1.0.0"},
+            "instructions": "UMA se ejecuta localmente. Las operaciones sensibles requieren aprobación humana en Termux."
+        }}
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": tool_catalog()}}
+    if method == "tools/call":
+        params = message.get("params") or {}
+        try:
+            result = call_tool(params.get("name"), params.get("arguments", {}), bridge_call)
+            return {"jsonrpc": "2.0", "id": request_id, "result": result}
+        except (ValueError, RuntimeError, OSError) as exc:
+            return {"jsonrpc": "2.0", "id": request_id,
+                    "result": _json_result({"error": str(exc)}, is_error=True)}
+    if method and str(method).startswith("notifications/"):
+        return None
+    return {"jsonrpc": "2.0", "id": request_id,
+            "error": {"code": -32601, "message": "Method not found"}}
+
+
+class BridgeConnection:
+    def __init__(self, state, base_url="http://127.0.0.1:8766"):
+        parsed = urlsplit(base_url)
+        if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1", "localhost") or parsed.username or parsed.password:
+            raise ValueError("MCP local solo admite Agent Bridge HTTP en loopback")
+        self.base_url = base_url.rstrip("/")
+        token_path = Path(state).expanduser() / "agent.token"
+        if os.name == "posix" and token_path.exists() and token_path.stat().st_mode & 0o077:
+            raise ValueError("agent.token debe tener permisos privados 0600")
+        self.token = token_path.read_text(encoding="utf-8").strip()
+        if len(self.token) < 24:
+            raise ValueError("Token local ausente o inválido")
+
+    def __call__(self, method, path, data=None):
+        raw = None if data is None else json.dumps(data).encode("utf-8")
+        request = urllib.request.Request(self.base_url + path, data=raw, method=method,
+                                         headers={"Authorization": "Bearer " + self.token,
+                                                  "Accept": "application/json",
+                                                  "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = json.loads(exc.read().decode("utf-8"))
+            except (ValueError, UnicodeError):
+                detail = {"error": "respuesta HTTP no válida"}
+            raise RuntimeError("Agent Bridge HTTP %d: %s" % (exc.code, detail.get("error", "error"))) from None
+        except (urllib.error.URLError, TimeoutError) as exc:
+            raise RuntimeError("Agent Bridge local no disponible: " + str(exc)) from None
+
+
+def main():
+    state = os.environ.get("UMA_STATE", str(Path.home() / ".uma"))
+    base_url = os.environ.get("UMA_AGENT_URL", "http://127.0.0.1:8766")
+    try:
+        bridge = BridgeConnection(state, base_url)
+    except (OSError, ValueError) as exc:
+        print("UMA MCP: " + str(exc), file=sys.stderr, flush=True)
+        raise SystemExit(1)
+    for line in sys.stdin:
+        if len(line.encode("utf-8")) > MAX_LINE:
+            continue
+        try:
+            message = json.loads(line)
+            reply = handle_message(message, bridge)
+        except (ValueError, UnicodeError):
+            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+        if reply is not None:
+            sys.stdout.write(json.dumps(reply, ensure_ascii=False, separators=(",", ":")) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()
