@@ -62,7 +62,7 @@ Ejemplo de ejecución (requiere aprobación):
 Operaciones admitidas: `list`, `read`, `search`, `write`, `mkdir`, `delete`, `exec`. Cada trabajo admite hasta 32 pasos. Los comandos se envían como una lista `argv`; no se admite una cadena de shell, tuberías ni `shell=True`.
 
 ## Aprobaciones
-Lecturas y búsquedas pueden ejecutarse sin aprobación. Escrituras, creación de carpetas, borrados y ejecución de procesos quedan detenidos hasta que una persona apruebe la huella SHA-256 del paso exacto. Si cambia cualquier argumento, la huella ya no coincide. Sobrescrituras requieren el SHA-256 del contenido que se leyó antes. Los archivos modificados o borrados se respaldan en el directorio de estado.
+Lecturas y búsquedas pueden ejecutarse sin aprobación. Escrituras, creación de carpetas, borrados y ejecución de procesos quedan detenidos hasta que una persona apruebe la huella SHA-256 del paso exacto. La huella incluye el trabajo, proyecto e índice del paso; la aprobación es de un solo uso y caduca a los cinco minutos. Si cambia cualquier argumento, la huella ya no coincide. Sobrescrituras requieren el SHA-256 del contenido que se leyó antes. Los archivos modificados o borrados se respaldan en el directorio de estado.
 
 
 ## Monitor y aprobación desde Termux
