@@ -103,8 +103,12 @@ class AgentRuntime:
             logs.append(item)
             del logs[:-200]
             self._save()
-        with self.events_file.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(item, ensure_ascii=False) + "\n")
+        try:
+            with self.events_file.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(item, ensure_ascii=False) + "\n")
+        except OSError:
+            # The hash-chain audit is authoritative; this secondary feed is best-effort.
+            pass
         try:
             if self.events_file.stat().st_size > MAX_EVENT_BYTES:
                 rows = self.events_file.read_text(encoding="utf-8").splitlines()[-20000:]
@@ -212,8 +216,12 @@ class AgentRuntime:
                 while len(self.jobs) > MAX_JOB_HISTORY and terminal:
                     expired = terminal.pop(0)
                     self.jobs.pop(expired.get("id"), None)
-            self._save()
-            self._event(job_id, "job.created", {"title": title, "steps": len(clean)})
+            try:
+                self._event(job_id, "job.created", {"title": title, "steps": len(clean)})
+            except (AgentError, OSError):
+                self.jobs.pop(job_id, None)
+                self._save()
+                raise
         self._launch(job_id)
         return self.get(job_id)
 
@@ -351,8 +359,15 @@ class AgentRuntime:
             job.pop("approved", None)
             job["status"] = "queued"
             job["updated"] = time.time()
-            self._save()
-            self._event(job_id, "job.resumed", {"cursor": job["cursor"], "approval_reset": True})
+            previous_status = job["status"]
+            try:
+                self._event(job_id, "job.resumed", {"cursor": job["cursor"], "approval_reset": True})
+            except (AgentError, OSError):
+                job["status"] = previous_status
+                job["cancel_requested"] = False
+                job["error"] = None
+                self._save()
+                raise
         self._launch(job_id)
         return self.get(job_id)
 
@@ -385,8 +400,13 @@ class AgentRuntime:
             job["approved"] = {"index": step_index, "fingerprint": expected, "time": time.time()}
             job["status"] = "queued"
             job["updated"] = time.time()
-            self._save()
-            self._event(job_id, "step.approved", {"index": step_index, "op": step["op"]})
+            try:
+                self._event(job_id, "step.approved", {"index": step_index, "op": step["op"]})
+            except (AgentError, OSError):
+                job.pop("approved", None)
+                job["status"] = "approval_required"
+                self._save()
+                raise
         self._launch(job_id)
         return self.get(job_id)
 
