@@ -8,12 +8,14 @@ import json
 import os
 import secrets
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 from agent_runtime import AgentRuntime, AgentError
 from uma_scheduler import LocalScheduler, SchedulerError
+from uma_audit import AuditError
 
 
 def make_handler(runtime, approval_hash, scheduler=None):
