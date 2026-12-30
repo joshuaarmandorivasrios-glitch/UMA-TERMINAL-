@@ -1,0 +1,80 @@
+# UMA — Arquitectura y alcance integrado de los bloques 7–10
+
+Este documento fija el contrato técnico antes de conectar proveedores externos o instalar dependencias. La prioridad es terminar y estabilizar el núcleo local, no definir todavía el diseño visual definitivo.
+
+## Principios
+
+- UMA funciona localmente sin ChatGPT, Gemini, Claude, NOVA, Vercel, ni relay.
+- La terminal interactiva pertenece al operador local; los agentes usan trabajos declarativos autorizados.
+- Tokens de agente, operador y relay son credenciales distintas. Ningún adaptador recibe el token humano.
+- Escritura, borrado, ejecución, cambios Git y automatizaciones con efectos requieren aprobación humana exacta.
+- La validación de rutas y la aprobación no constituyen un sandbox del sistema operativo.
+- NOVA-ALERT-1 no se incorpora al registro ni se modifica como parte de UMA.
+- No se despliega, instala una dependencia externa ni se abre un puerto público sin decisión explícita.
+
+## Bloque 7 — Seguridad y gobierno
+
+### Resultado requerido
+- Política por identidad, proyecto, operación y capacidad.
+- Aprobaciones de un solo uso ligadas al hash canónico de operación, proyecto, solicitante y vencimiento.
+- Revocación de credenciales/capacidades y kill switch para detener nuevas ejecuciones y cancelar procesos activos.
+- Cuotas por agente/proyecto: trabajos activos, concurrencia, duración, entrada/salida y frecuencia.
+- Auditoría encadenada por hash, verificación de integridad, permisos privados y exportación redactada.
+- Backups con manifiesto, hash, validación y restauración conservadora.
+- Endurecimiento frente a symlinks y carreras TOCTOU; documentar límites del host.
+
+### Aceptación
+Pruebas negativas para tokens incorrectos, aprobaciones expiradas/reutilizadas/alteradas, proyecto no autorizado, cuota excedida, kill switch y manipulación/restauración corrupta del registro.
+
+## Bloque 8 — MCP e integraciones
+
+- Servidor MCP local desacoplado del runtime y contrato REST.
+- Catálogo de herramientas con esquemas estrictos, nombres versionados y capacidades mínimas.
+- Herramientas iniciales de lectura/estado; operaciones mutables crean trabajos y esperan aprobación local.
+- Transporte stdio local primero; HTTP solo loopback hasta tener relay HTTPS auditado.
+- Adaptadores independientes y desactivables; ningún secreto vuelve al modelo.
+- No asumir que ChatGPT puede alcanzar localhost ni que todas las cuentas admiten conectores personalizados.
+
+### Aceptación
+Pruebas de inicialización, descubrimiento, validación, autorización por proyecto, errores MCP, cierre limpio y ausencia de credenciales en respuestas/logs.
+
+## Bloque 9 — Automatización
+
+- Scheduler local persistente, desactivado por defecto y con zona horaria explícita.
+- Flujos declarativos versionados con límites de pasos, dependencias, condiciones y política de reintento.
+- Clave de idempotencia para evitar duplicados tras reinicios; recuperación conservadora.
+- Disparadores locales de horario/eventos; webhooks remotos desactivados hasta relay seguro.
+- Cada paso pasa por el mismo motor de permisos/aprobaciones; sin bypass de automatización.
+- Pausa global/por flujo, cancelación, historial y notificaciones locales.
+
+### Aceptación
+Pruebas de reinicio, DST, duplicación, reintentos, cancelación, errores parciales y re-aprobación de operaciones sensibles.
+
+## Bloque 10 — Plataforma y estabilización
+
+- Contratos de plataforma para PTY, procesos, rutas, almacenamiento seguro, notificaciones y actualizaciones.
+- POSIX Termux/Linux como backend activo; Android nativo y Windows ConPTY como adaptadores separados.
+- Compatibilidad Windows preparada mediante interfaces/pruebas simuladas, pero no declarada completa sin Windows real.
+- Instalación, diagnóstico, actualización, migración y recuperación reproducibles.
+- API local versionada, OpenAPI coherente, health/readiness y capacidades reales.
+- La interfaz actual es una consola funcional temporal; el diseño definitivo se decide después de recibir la demostración visual del usuario.
+
+### Aceptación
+Matriz por plataforma, actualización desde versión previa, recuperación tras apagado, arranque sin red y ausencia de afirmaciones no verificadas.
+
+## Primera base de plataforma
+
+El módulo uma_platform.py declara capacidades reales del host. POSIX/Termux reporta posix-pty; Windows reporta windows-adapter-planned y no ofrece backend PTY hasta implementar y probar ConPTY. Es un contrato de arquitectura, no una implementación Windows.
+
+## Orden de integración
+
+1. Gobierno y auditoría del runtime.
+2. API de capacidades y herramientas MCP locales.
+3. Scheduler y flujos sobre el motor de trabajos existente.
+4. Integración en CLI y consola funcional, sin rediseño visual.
+5. Compatibilidad, recuperación, documentación y pruebas.
+6. Dos diagnósticos generales separados antes de instalar conectores/tecnologías externas.
+
+## Criterio de finalización
+
+No se declara terminado solo por compilar. Se requiere CI, pruebas negativas, validación manual en Termux/Brave y ambos diagnósticos. Los adaptadores Windows/Android nativos y conexión ChatGPT se etiquetarán como pendientes hasta probarlos en sus plataformas y cuentas reales.
