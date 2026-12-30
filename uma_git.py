@@ -68,7 +68,7 @@ class GitWorkspace:
         result.stderr = result.stderr.decode("utf-8", "replace")
         if check and result.returncode:
             message = (result.stderr or result.stdout or "Operación Git fallida").strip()
-            message = re.sub(r"(https?://)[^/@\\s]+:[^/@\\s]+@", r"\\1[credenciales]@", message)
+            message = re.sub(r"(https?://)[^/@\s]+:[^/@\s]+@", r"\1[credenciales]@", message)
             raise GitError(message[:500])
         return result
 
