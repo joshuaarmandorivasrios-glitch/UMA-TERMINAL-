@@ -1,4 +1,5 @@
 import base64
+import json
 import tempfile
 import time
 import unittest
@@ -74,6 +75,11 @@ class TerminalManagerTests(unittest.TestCase):
 
     def test_running_session_is_marked_interrupted_after_restart(self):
         session = self.manager.create(title="Recuperar")
+        self.manager.stop(session["id"])
+        metadata = self.state / "sessions.json"
+        payload = json.loads(metadata.read_text(encoding="utf-8"))
+        payload["sessions"][0]["status"] = "running"
+        metadata.write_text(json.dumps(payload), encoding="utf-8")
         restored = TerminalManager(Path(self.tmp.name), state_dir=self.state)
         rows = restored.list_sessions()["sessions"]
         found = next(item for item in rows if item["id"] == session["id"])
