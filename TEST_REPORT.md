@@ -168,4 +168,8 @@ Commit de código validado: `e1ad53ac32974adf182267c705a961d5517a7308`.
 - Se guardan únicamente metadatos mínimos de sesión en `~/.uma/terminal/sessions.json`, con permisos privados y reemplazo atómico. No se persisten comandos, salida, tokens ni variables de entorno.
 - Las sesiones que estaban activas cuando se reinicia la consola se marcan `interrupted`. El PTY no es persistente entre reinicios y debe crearse una sesión nueva.
 - Se añadieron pruebas de límite de concurrencia, aislamiento, renombrado, cierre, permisos del archivo de metadatos, recuperación de estado y API same-origin.
-- La validación CI y la prueba manual en Termux/Brave quedan pendientes hasta que finalicen.
+- GitHub Actions, run 95: **success** en Python 3.9, 3.11 y 3.14; pasaron las pruebas de núcleo, MCP, runtime, bridge, consola, PTY, relay y relay node.
+- GitHub Actions, UMA Web Console Build run 83: **success**; type-check y build Vite completados.
+- La primera ejecución detectó una carrera de apagado/escritura de metadatos en la prueba Python 3.9. Se corrigió el cierre esperando al hilo lector y usando archivos temporales únicos; la matriz posterior pasó en las tres versiones.
+- Se corrigió además el arranque de sesiones bajo React StrictMode para evitar crear sesiones duplicadas durante el ciclo de efectos de desarrollo.
+- Pendiente: validación manual del gestor de sesiones en Android/Termux/Brave. La CI se ejecutó en Linux; no sustituye la prueba en el teléfono.
