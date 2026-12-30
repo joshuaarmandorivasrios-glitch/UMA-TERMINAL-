@@ -28,6 +28,8 @@ class HashChainAuditLog:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
             os.chmod(self.path.parent, 0o700)
+            if self.path.exists():
+                os.chmod(self.path, 0o600)
         except OSError:
             pass
         self.verify()

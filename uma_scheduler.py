@@ -26,7 +26,16 @@ class LocalScheduler:
         self.runtime = runtime
         self.state = Path(state_dir).expanduser()
         self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            os.chmod(self.state, 0o700)
+        except OSError:
+            pass
         self.path = self.state / "schedules.json"
+        if self.path.exists():
+            try:
+                os.chmod(self.path, 0o600)
+            except OSError:
+                pass
         self.poll_seconds = max(1, min(int(poll_seconds), 60))
         self.lock = threading.RLock()
         self.stop_event = threading.Event()
