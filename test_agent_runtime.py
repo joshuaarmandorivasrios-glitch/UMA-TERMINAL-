@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from agent_runtime import AgentRuntime, AgentError
+from uma_audit import AuditError
 
 
 class AgentRuntimeTests(unittest.TestCase):
@@ -198,6 +199,24 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertFalse(released["active"])
         next_job = self.runtime.submit("después del stop", [{"op": "list", "path": "."}])
         self.assertEqual(self.wait_status(next_job["id"], "completed")["status"], "completed")
+
+    def test_kill_switch_still_terminates_process_when_audit_is_tampered(self):
+        job = self.runtime.submit("proceso y auditoría dañada", [{
+            "op": "exec", "argv": [sys.executable, "-c", "import time; time.sleep(30)"], "timeout": 60
+        }])
+        job = self.wait_status(job["id"], "approval_required")
+        pending = self.runtime.pending_approval(job["id"])
+        self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        self.wait_status(job["id"], "running")
+        audit_path = self.state / "agent-audit.jsonl"
+        raw = audit_path.read_text(encoding="utf-8")
+        audit_path.write_text(raw.replace("step.started", "tampered.step"), encoding="utf-8")
+        result = self.runtime.engage_kill_switch()
+        self.assertTrue(result["active"])
+        self.assertFalse(result["audit_recorded"])
+        self.assertEqual(self.wait_status(job["id"], "cancelled")["status"], "cancelled")
+        with self.assertRaises(AuditError):
+            self.runtime.release_kill_switch()
 
     def test_exec_output_limit_fails_without_retaining_unbounded_output(self):
         job = self.runtime.submit("salida excesiva", [{
