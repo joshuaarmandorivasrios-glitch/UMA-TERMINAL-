@@ -66,7 +66,7 @@ class DiagnosticStore:
         if not isinstance(payload, dict):
             raise ValueError("Reporte inválido")
         source = sanitize(payload.get("source", "browser"), 32)
-        if source not in ("browser", "react", "manual"):
+        if source not in ("browser", "react", "backend", "manual"):
             source = "browser"
         message = sanitize(payload.get("message", "Error sin mensaje"), MAX_MESSAGE)
         stack = sanitize(payload.get("stack", ""), MAX_STACK)
