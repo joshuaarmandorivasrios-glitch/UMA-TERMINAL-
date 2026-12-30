@@ -101,8 +101,8 @@ class AgentRuntimeTests(unittest.TestCase):
     def test_job_input_total_size_is_bounded(self):
         with self.assertRaises(AgentError):
             self.runtime.submit("trabajo enorme", [
-                {"op": "write", "path": "huge.txt", "text": "x" * 1_000_001},
-                {"op": "write", "path": "huge2.txt", "text": "y" * 1_000_001}
+                {"op": "write", "path": "huge.txt", "text": "x" * 1_000_000},
+                {"op": "write", "path": "huge2.txt", "text": "y" * 1_000_000}
             ])
         self.assertEqual(self.runtime.jobs, {})
 
