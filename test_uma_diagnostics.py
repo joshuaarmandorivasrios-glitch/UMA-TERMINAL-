@@ -54,5 +54,10 @@ class DiagnosticTests(unittest.TestCase):
         self.assertIn("[REDACTED_JWT]", encoded)
 
 
+    def test_api_source_is_preserved_for_failed_requests(self):
+        item = self.store.report({"source":"api","kind":"HTTP_503","message":"API unavailable","route":"/api/agents"})
+        self.assertEqual(item["source"], "api")
+
+
 if __name__ == "__main__":
     unittest.main()
