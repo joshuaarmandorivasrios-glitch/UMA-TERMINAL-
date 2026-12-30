@@ -107,5 +107,48 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual((self.root / "new.txt").read_text(), "ok")
 
 
+    def test_queue_endpoint_reports_worker_limits(self):
+        status, data = self.request("GET", "/v1/queue")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["max_workers"], 2)
+        self.assertEqual(data["max_active"], 100)
+        self.assertIn("queued", data["counts"])
+
+    def test_cancel_endpoint_stops_running_job(self):
+        import sys
+        created_status, created = self.request("POST", "/v1/jobs", {
+            "title": "cancelar proceso",
+            "steps": [{"op": "exec", "argv": [sys.executable, "-c", "import time; time.sleep(30)"], "timeout": 60}]
+        })
+        self.assertIn(created_status, (200, 202))
+        job_id = created["job"]["id"]
+        end = time.time() + 5
+        while time.time() < end and self.runtime.get(job_id)["status"] != "running":
+            time.sleep(0.02)
+        status, result = self.request("POST", "/v1/jobs/" + job_id + "/cancel", {})
+        self.assertEqual(status, 200)
+        self.assertIn(result["job"]["status"], ("running", "cancelled"))
+        end = time.time() + 5
+        while time.time() < end and self.runtime.get(job_id)["status"] != "cancelled":
+            time.sleep(0.02)
+        self.assertEqual(self.runtime.get(job_id)["status"], "cancelled")
+
+    def test_resume_endpoint_requires_human_token(self):
+        job = self.runtime.submit("fallo recuperable", [{"op": "read", "path": "created-later.txt"}])
+        end = time.time() + 5
+        while time.time() < end and self.runtime.get(job["id"])["status"] != "failed":
+            time.sleep(0.02)
+        self.assertEqual(self.runtime.get(job["id"])["status"], "failed")
+        (self.root / "created-later.txt").write_text("recuperado", encoding="utf-8")
+        status, _ = self.request("POST", "/v1/jobs/" + job["id"] + "/resume", {})
+        self.assertEqual(status, 403)
+        status, result = self.request("POST", "/v1/jobs/" + job["id"] + "/resume", {}, human=True)
+        self.assertEqual(status, 202)
+        end = time.time() + 5
+        while time.time() < end and self.runtime.get(job["id"])["status"] != "completed":
+            time.sleep(0.02)
+        self.assertEqual(self.runtime.get(job["id"])["status"], "completed")
+
+
 if __name__ == "__main__":
     unittest.main()
