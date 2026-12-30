@@ -74,7 +74,7 @@ class TerminalManager:
         os.chmod(self.state_dir, 0o700)
         payload = json.dumps({"version": 1, "sessions": self.history[-MAX_HISTORY:]},
                              ensure_ascii=False, separators=(",", ":"))
-        temp = self.metadata_file.with_suffix(".tmp")
+        temp = self.state_dir / (".sessions-%d-%d.tmp" % (os.getpid(), threading.get_ident()))
         fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -315,7 +315,15 @@ class TerminalManager:
                 except OSError:
                     pass
                 session["fd"] = -1
-            self._upsert_record(self._record(session))
+            reader = session.get("reader")
+        if reader and reader is not threading.current_thread():
+            reader.join(timeout=1.0)
+        with self.lock:
+            current = self.sessions.get(sid)
+            if current:
+                result = self._record(current)
+                self._upsert_record(result)
+                return result
             return self._record(session)
 
     def close(self, sid):
