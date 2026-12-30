@@ -98,7 +98,7 @@ class TerminalManagerTests(unittest.TestCase):
         try:
             session = manager.create(project_id=project["id"])
             self.assertEqual(session["project_id"], project["id"])
-            manager.write(session["id"], "pwd\\r")
+            manager.write(session["id"], "pwd\r")
             cursor = 0
             output = b""
             deadline = time.time() + 5
