@@ -194,3 +194,12 @@ Commit validado: `9433b7642ec85879e7c6d820f154b221d13c21cd`.
 - En cada versión pasaron compilación Python, núcleo, MCP, Agent Runtime, Agent Bridge, registro de proyectos (6 pruebas), consola local (14), terminal PTY (7), relay, relay node y sintaxis Bash.
 - Comparación GitHub: rama `feat/uma-real-workspace-v1` 177 commits por delante y 0 por detrás de `main`; no se modificó `main`.
 - Prueba manual Android/Termux pendiente para este bloque. Los resultados CI corresponden a Linux y no demuestran todavía el funcionamiento en el teléfono.
+
+
+## Bloque 4 — Git/GitHub y reparación del supervisor (implementación publicada)
+
+- Se añadió `uma_git.py` con estado, ramas, historial, diff acotado y operaciones de operador confirmadas desde CLI.
+- Se añadieron endpoints locales de solo lectura para Git y una vista web Git/GitHub.
+- Se amplió CI con `test_uma_git.py` y pruebas de la API Git.
+- `uma.sh` valida la identidad del proceso antes de considerar un servicio encendido; limpia PID obsoletos y permite iniciar/detener la consola con `console-start` / `console-stop`.
+- Estado: cambios publicados en la rama `feat/uma-real-workspace-v1`. La validación GitHub Actions y las pruebas de dispositivo Termux/Brave quedan pendientes de resultado. No se declara el bloque aprobado todavía.
