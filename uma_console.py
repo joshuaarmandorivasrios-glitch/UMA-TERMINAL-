@@ -271,7 +271,7 @@ def make_handler(dist: Path, bridge: BridgeClient):
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
                     relative = query.get("path", ["."])[0]
-                    if len(relative) > 1024 or "\\0" in relative:
+                    if len(relative) > 1024 or "\0" in relative:
                         return self._json(400, {"error": "ruta no válida"})
                     upstream = "/v1/workspace/list?" + urllib.parse.urlencode({"path": relative})
                     return self._json(200, safe_workspace_list(bridge.get(upstream)))
