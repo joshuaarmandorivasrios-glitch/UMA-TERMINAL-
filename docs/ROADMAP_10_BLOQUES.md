@@ -44,3 +44,4 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - Metadatos mínimos persistentes en `~/.uma/terminal/sessions.json`: identificador, nombre, fechas y estado. Directorio `0700`, archivo `0600`, escritura atómica.
 - Al reiniciar la consola, las sesiones que estaban activas se recuperan como `interrupted`; los procesos PTY no se restauran ni se simula que siguen vivos.
 - Se conserva el límite de buffer de salida por sesión y el máximo de tres procesos activos.
+- CI validado en Python 3.9, 3.11 y 3.14, y compilación TypeScript/Vite; pendiente la prueba manual del bloque 2 en Android/Termux.
