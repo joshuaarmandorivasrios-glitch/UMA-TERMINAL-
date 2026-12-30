@@ -9,7 +9,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from agent_bridge import make_handler
+from agent_bridge import make_handler, validate_bind_host
 from agent_runtime import AgentRuntime
 from uma_scheduler import LocalScheduler
 
@@ -54,6 +54,12 @@ class BridgeTests(unittest.TestCase):
                 return response.status, json.loads(response.read())
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read())
+
+    def test_agent_bridge_refuses_non_loopback_bind_addresses(self):
+        self.assertEqual(validate_bind_host("127.0.0.1"), "127.0.0.1")
+        for host in ("0.0.0.0", "192.168.1.20", "::1", "localhost"):
+            with self.assertRaises(ValueError):
+                validate_bind_host(host)
 
     def test_workspace_endpoints_require_agent_auth_and_block_secret_paths(self):
         (self.root / "readme.txt").write_text("UMA workspace", encoding="utf-8")
