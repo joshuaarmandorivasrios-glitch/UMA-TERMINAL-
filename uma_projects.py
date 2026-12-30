@@ -1,0 +1,313 @@
+"""Registro local de proyectos y espacios de trabajo aislados de UMA.
+
+El navegador solo puede seleccionar proyectos ya registrados. El alta y la baja
+se realizan desde el CLI local del operador. El registro nunca se expone con
+rutas absolutas ni permite navegar fuera de la raíz registrada.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import secrets
+import sys
+import time
+from pathlib import Path
+
+MAX_PROJECTS = 100
+MAX_ENTRIES = 300
+MAX_FILE_BYTES = 256 * 1024
+PROTECTED_PARTS = {
+    ".git", ".uma", ".ssh", ".aws", ".config", ".gnupg",
+    ".npm", ".pki", "keychains", "node_modules", ".venv",
+    "venv", "__pycache__", ".cache",
+}
+PROTECTED_PREFIXES = (".env",)
+PROTECTED_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".keystore")
+PROTECTED_NAMES = {"credentials", "id_rsa", "id_ed25519", "known_hosts"}
+
+
+class ProjectError(Exception):
+    """Error seguro del registro o del explorador de proyectos."""
+
+
+def _safe_component(value: str) -> bool:
+    low = value.lower()
+    return (low not in PROTECTED_PARTS
+            and not any(low.startswith(prefix) for prefix in PROTECTED_PREFIXES)
+            and low not in PROTECTED_NAMES
+            and not any(low.endswith(suffix) for suffix in PROTECTED_SUFFIXES))
+
+
+class ProjectRegistry:
+    def __init__(self, state_dir=None):
+        self.state_dir = Path(state_dir or (Path.home() / ".uma")).expanduser()
+        self.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.state_dir, 0o700)
+        self.file = self.state_dir / "projects.json"
+        self.projects = []
+        self.active_id = None
+        self._load()
+
+    def _load(self):
+        try:
+            raw = json.loads(self.file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = {}
+        rows = raw.get("projects", []) if isinstance(raw, dict) else []
+        active = raw.get("active_id") if isinstance(raw, dict) else None
+        clean = []
+        for item in rows[:MAX_PROJECTS] if isinstance(rows, list) else []:
+            if not isinstance(item, dict):
+                continue
+            pid, name, path = item.get("id"), item.get("name"), item.get("path")
+            if (not isinstance(pid, str) or len(pid) != 16
+                    or not isinstance(name, str) or not name
+                    or not isinstance(path, str)):
+                continue
+            try:
+                resolved = Path(path).expanduser().resolve(strict=True)
+                if not resolved.is_dir() or not self._root_allowed(resolved):
+                    continue
+            except (OSError, RuntimeError):
+                continue
+            clean.append({
+                "id": pid, "name": name[:48], "path": str(resolved),
+                "created": item.get("created") if isinstance(item.get("created"), (int, float)) else time.time(),
+            })
+        self.projects = clean
+        self.active_id = active if any(p["id"] == active for p in clean) else (clean[0]["id"] if clean else None)
+        if self.projects and self.active_id != active:
+            self._save()
+
+    def _save(self):
+        self.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.state_dir, 0o700)
+        payload = json.dumps({"version": 1, "active_id": self.active_id,
+                              "projects": self.projects}, ensure_ascii=False, separators=(",", ":"))
+        temp = self.state_dir / (".projects-%d-%s.tmp" % (os.getpid(), secrets.token_hex(4)))
+        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(str(temp), str(self.file))
+            os.chmod(self.file, 0o600)
+        finally:
+            try:
+                temp.unlink()
+            except FileNotFoundError:
+                pass
+
+    def _root_allowed(self, root: Path) -> bool:
+        if root == Path(root.anchor) or root == Path.home().resolve():
+            return False
+        if any(not _safe_component(part) for part in root.parts if part not in (root.anchor,)):
+            return False
+        home = Path.home().resolve()
+        if home in root.parents and root == home:
+            return False
+        return True
+
+    @staticmethod
+    def _clean_name(value):
+        if not isinstance(value, str):
+            raise ProjectError("Nombre de proyecto no válido")
+        name = " ".join(value.split()).strip()
+        if not 2 <= len(name) <= 48 or any(ord(ch) < 32 for ch in name):
+            raise ProjectError("El nombre debe tener entre 2 y 48 caracteres")
+        if name in (".", "..") or "/" in name or "\\\\" in name:
+            raise ProjectError("El nombre contiene caracteres no permitidos")
+        return name
+
+    def add(self, name, path):
+        name = self._clean_name(name)
+        try:
+            root = Path(path).expanduser().resolve(strict=True)
+        except (OSError, RuntimeError):
+            raise ProjectError("La carpeta del proyecto no existe o no es accesible") from None
+        if not root.is_dir():
+            raise ProjectError("La ruta debe ser una carpeta")
+        if not self._root_allowed(root):
+            raise ProjectError("No se permite registrar esta ubicación protegida")
+        if len(self.projects) >= MAX_PROJECTS:
+            raise ProjectError("Se alcanzó el máximo de proyectos registrados")
+        if any(p["name"].casefold() == name.casefold() for p in self.projects):
+            raise ProjectError("Ya existe un proyecto con ese nombre")
+        for item in self.projects:
+            existing = Path(item["path"])
+            if root == existing or root in existing.parents or existing in root.parents:
+                raise ProjectError("Los espacios de trabajo no pueden superponerse")
+        record = {"id": secrets.token_hex(8), "name": name,
+                  "path": str(root), "created": time.time()}
+        self.projects.append(record)
+        if not self.active_id:
+            self.active_id = record["id"]
+        self._save()
+        return self.public_record(record)
+
+    def remove(self, project_id):
+        item = self.get(project_id)
+        self.projects = [p for p in self.projects if p["id"] != item["id"]]
+        if self.active_id == item["id"]:
+            self.active_id = self.projects[0]["id"] if self.projects else None
+        self._save()
+        return {"removed": item["id"], "active_id": self.active_id}
+
+    def get(self, project_id=None):
+        pid = project_id or self.active_id
+        if not isinstance(pid, str):
+            raise ProjectError("No hay un proyecto activo")
+        for item in self.projects:
+            if item["id"] == pid:
+                root = Path(item["path"])
+                try:
+                    current = root.resolve(strict=True)
+                except OSError:
+                    raise ProjectError("La carpeta del proyecto ya no está disponible") from None
+                if current != root or not current.is_dir():
+                    raise ProjectError("La raíz del proyecto cambió; vuelve a registrarla")
+                return dict(item)
+        raise ProjectError("Proyecto no encontrado")
+
+    def activate(self, project_id):
+        item = self.get(project_id)
+        self.active_id = item["id"]
+        self._save()
+        return self.public_record(item)
+
+    def public_record(self, item):
+        root = Path(item["path"])
+        try:
+            display = str(root.relative_to(Path.home().resolve()))
+            if not display:
+                display = root.name
+        except ValueError:
+            display = "…/" + root.name
+        return {"id": item["id"], "name": item["name"], "location": display,
+                "created": item["created"], "active": item["id"] == self.active_id}
+
+    def list_projects(self):
+        return {"projects": [self.public_record(p) for p in self.projects],
+                "active_id": self.active_id, "limit": MAX_PROJECTS}
+
+    def _safe_path(self, project, relative):
+        if not isinstance(relative, str) or len(relative) > 1024 or "\\0" in relative:
+            raise ProjectError("Ruta no válida")
+        rel = Path(relative)
+        if rel.is_absolute() or any(part in ("..", "") for part in rel.parts):
+            raise ProjectError("Ruta fuera del proyecto")
+        if any(not _safe_component(part) for part in rel.parts if part not in (".",)):
+            raise ProjectError("Ruta protegida")
+        root = Path(project["path"])
+        candidate = root if relative in ("", ".") else root / rel
+        try:
+            resolved = candidate.resolve(strict=True)
+            resolved.relative_to(root)
+        except (OSError, ValueError, RuntimeError):
+            raise ProjectError("Ruta fuera del proyecto o inexistente") from None
+        # No se siguen enlaces simbólicos, ni siquiera si apuntan dentro de la raíz.
+        current = root
+        for part in rel.parts if relative not in ("", ".") else ():
+            current = current / part
+            if current.is_symlink():
+                raise ProjectError("No se permiten enlaces simbólicos")
+        return resolved
+
+    def workspace_list(self, project_id=None, relative="."):
+        project = self.get(project_id)
+        base = self._safe_path(project, relative)
+        if not base.is_dir():
+            raise ProjectError("La ruta no es una carpeta")
+        entries = []
+        try:
+            children = sorted(base.iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold()))
+        except OSError:
+            raise ProjectError("No se pudo leer esta carpeta") from None
+        for item in children[:MAX_ENTRIES]:
+            if not _safe_component(item.name) or item.is_symlink():
+                continue
+            try:
+                stat = item.stat()
+            except OSError:
+                continue
+            if item.is_dir():
+                kind, readable = "directory", False
+            elif item.is_file():
+                kind = "file"
+                readable = stat.st_size <= MAX_FILE_BYTES
+                if readable:
+                    try:
+                        sample = item.read_bytes()[:4096]
+                        sample.decode("utf-8")
+                        readable = b"\\0" not in sample
+                    except (OSError, UnicodeError):
+                        readable = False
+            else:
+                continue
+            entries.append({"name": item.name, "type": kind,
+                            "size": stat.st_size if kind == "file" else None,
+                            "modified": stat.st_mtime, "readable": readable})
+        return {"project_id": project["id"], "project": project["name"],
+                "path": "." if relative in ("", ".") else str(Path(relative)),
+                "entries": entries}
+
+    def workspace_read(self, project_id=None, relative=""):
+        project = self.get(project_id)
+        if not relative:
+            raise ProjectError("Falta la ruta del archivo")
+        target = self._safe_path(project, relative)
+        if not target.is_file():
+            raise ProjectError("La ruta no es un archivo")
+        try:
+            raw = target.read_bytes()
+            if len(raw) > MAX_FILE_BYTES or b"\\0" in raw:
+                raise ProjectError("Archivo binario o demasiado grande")
+            content = raw.decode("utf-8")
+        except (OSError, UnicodeError):
+            raise ProjectError("No se pudo leer el archivo UTF-8") from None
+        return {"project_id": project["id"], "project": project["name"],
+                "path": relative, "content": content, "size": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Administración local de proyectos UMA")
+    parser.add_argument("--state", default=str(Path.home() / ".uma"))
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("list")
+    add = sub.add_parser("add")
+    add.add_argument("name")
+    add.add_argument("path")
+    remove = sub.add_parser("remove")
+    remove.add_argument("project_id")
+    activate = sub.add_parser("activate")
+    activate.add_argument("project_id")
+    args = parser.parse_args(argv)
+    registry = ProjectRegistry(args.state)
+    try:
+        if args.command == "list":
+            for item in registry.projects:
+                marker = "*" if item["id"] == registry.active_id else " "
+                print("%s %s [%s] %s" % (marker, item["name"], item["id"], item["path"]))
+            if not registry.projects:
+                print("No hay proyectos registrados.")
+        elif args.command == "add":
+            item = registry.add(args.name, args.path)
+            print("Proyecto registrado: %s [%s]" % (item["name"], item["id"]))
+        elif args.command == "activate":
+            item = registry.activate(args.project_id)
+            print("Proyecto activo: %s" % item["name"])
+        elif args.command == "remove":
+            result = registry.remove(args.project_id)
+            print("Proyecto eliminado del registro: %s" % result["removed"])
+    except ProjectError as exc:
+        print("Error: %s" % exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
