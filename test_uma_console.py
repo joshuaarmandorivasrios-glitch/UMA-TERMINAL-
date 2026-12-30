@@ -326,5 +326,18 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(reports[0]["id"], payload["diagnostic_id"])
         self.assertEqual(reports[0]["source"], "backend")
 
+
+    def test_projects_api_refreshes_registry_written_by_separate_cli_process(self):
+        second_root = self.root / "external-project"
+        second_root.mkdir()
+        external_registry = ProjectRegistry(self.state)
+        second = external_registry.add("Proyecto externo", str(second_root))
+        external_registry.activate(second["id"])
+        status, raw = self.request("/api/projects")
+        self.assertEqual(status, 200)
+        payload = json.loads(raw)
+        self.assertEqual(payload["active_id"], second["id"])
+        self.assertIn(second["id"], {item["id"] for item in payload["projects"]})
+
 if __name__ == "__main__":
     unittest.main()
