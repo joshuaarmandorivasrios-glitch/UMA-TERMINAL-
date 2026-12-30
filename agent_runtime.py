@@ -46,6 +46,23 @@ def redact(value: str) -> str:
     return value[:MAX_OUTPUT]
 
 
+def _stop_process_group(pgid):
+    """Clean up ordinary background children left by a completed exec step."""
+    if os.name != "posix":
+        return
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    except OSError:
+        return
+    time.sleep(0.05)
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
 def _terminate_process(process, force=False):
     """Terminate the process group created for an approved exec step."""
     if process is None or process.poll() is not None:
@@ -708,6 +725,9 @@ class AgentRuntime:
                     time.sleep(0.03)
                 if process.poll() is None:
                     process.wait()
+                # Approved exec steps are one-shot; do not leave ordinary background
+                # children running after the parent command has exited.
+                _stop_process_group(process.pid)
                 for reader in readers:
                     reader.join(timeout=2)
                 if cancelled:
