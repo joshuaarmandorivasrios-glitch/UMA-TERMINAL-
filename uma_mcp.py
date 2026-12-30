@@ -20,6 +20,8 @@ MAX_LINE = 2_100_000
 
 def tool_catalog():
     return [
+        {"name": "uma_capabilities", "description": "Consultar capacidades reales del sistema anfitrión.",
+         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
         {"name": "uma_status", "description": "Consultar estado del Agent Bridge local.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
         {"name": "uma_queue", "description": "Consultar ocupación y límites de la cola local.",
@@ -51,6 +53,8 @@ def _json_result(value, is_error=False):
 def call_tool(name, arguments, bridge_call):
     if not isinstance(arguments, dict):
         raise ValueError("Los argumentos deben ser un objeto")
+    if name == "uma_capabilities":
+        result = bridge_call("GET", "/v1/capabilities")
     if name == "uma_status":
         result = bridge_call("GET", "/health")
     elif name == "uma_queue":

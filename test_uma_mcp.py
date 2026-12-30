@@ -16,6 +16,12 @@ class McpAdapterTests(unittest.TestCase):
         tools = handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, self.bridge)
         self.assertEqual(len(tools["result"]["tools"]), len(tool_catalog()))
 
+    def test_capabilities_tool_uses_host_capability_endpoint(self):
+        result = handle_message({"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                                 "params": {"name": "uma_capabilities", "arguments": {}}}, self.bridge)
+        self.assertFalse(result["result"]["isError"])
+        self.assertEqual(self.calls[0][1], "/v1/capabilities")
+
     def test_read_tool_routes_only_to_local_bridge_contract(self):
         result = handle_message({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                                  "params": {"name": "uma_workspace_read", "arguments": {"path": "README.md"}}}, self.bridge)

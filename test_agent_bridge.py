@@ -156,6 +156,12 @@ class BridgeTests(unittest.TestCase):
         }, human=True)
         self.assertEqual(status, 400)
 
+    def test_capabilities_endpoint_reports_host_without_claiming_windows(self):
+        status, data = self.request("GET", "/v1/capabilities")
+        self.assertEqual(status, 200)
+        self.assertIn(data["family"], ("posix", "windows", "unknown"))
+        self.assertIn("windows_conpty_ready", data)
+
     def test_queue_endpoint_reports_worker_limits(self):
         status, data = self.request("GET", "/v1/queue")
         self.assertEqual(status, 200)

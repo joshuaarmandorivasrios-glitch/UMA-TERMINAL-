@@ -16,6 +16,7 @@ from urllib.parse import urlparse, parse_qs
 from agent_runtime import AgentRuntime, AgentError
 from uma_scheduler import LocalScheduler, SchedulerError
 from uma_audit import AuditError
+from uma_platform import capabilities_dict
 
 
 def make_handler(runtime, approval_hash, scheduler=None):
@@ -68,6 +69,8 @@ def make_handler(runtime, approval_hash, scheduler=None):
                 return self.reply(401, {"error": "no autorizado"})
             path = urlparse(self.path)
             try:
+                if path.path == "/v1/capabilities":
+                    return self.reply(200, capabilities_dict())
                 if path.path == "/health":
                     return self.reply(200, {"name": "UMA Agent Bridge", "version": "4",
                                             "status": "ready", "project": str(runtime.root)})
