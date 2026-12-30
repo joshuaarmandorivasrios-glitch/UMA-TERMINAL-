@@ -26,7 +26,7 @@ class AgentRegistryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.registry.configure("nova", "not-a-real-uma-executable-xyz")
         candidate = Path(self.tmp.name) / "agent-cli"
-        candidate.write_text("#!/bin/sh\\necho adapter\\n", encoding="utf-8")
+        candidate.write_text("#!/bin/sh\necho adapter\n", encoding="utf-8")
         candidate.chmod(0o700)
         row = self.registry.configure("nova", str(candidate))
         self.assertEqual(row["status"], "adapter_ready")
