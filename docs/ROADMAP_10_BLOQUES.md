@@ -79,3 +79,17 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - Agent Bridge Tests run 141: éxito en Python 3.9, 3.11 y 3.14; incluye Git, consola, terminal, relay y sintaxis Bash.
 - Web Console Build run 129: éxito; TypeScript y Vite.
 - Falta únicamente validación manual en Android/Termux/Brave para cerrar la aceptación en el dispositivo.
+
+
+## Bloque 5 — Centro de agentes y diagnóstico local
+
+- Se añadió `uma_agents.py`: catálogo independiente de UMA Runtime, NOVA, Claude CLI y Codex CLI. Los adaptadores externos se registran por ejecutable local desde Termux; no se guardan claves API, contraseñas ni tokens.
+- El estado distingue el Runtime conectado, adaptador ejecutable detectado y perfil sin configurar. Detectar un ejecutable NO se presenta como sesión autenticada ni como agente listo para conversar. El catálogo y los permisos son independientes por perfil.
+- CLI: `bash uma.sh agents list`, `agents set nova /ruta/al/ejecutable`, `agents set claude claude`, `agents set codex codex`, `agents remove ID`.
+- La vista Agentes muestra catálogo, capacidades y límites. La consola no ejecuta adaptadores ni comparte credenciales; la ejecución conversacional y el enrutamiento multiagente quedan para una etapa posterior con contratos de entrada/salida y permisos por adaptador.
+- Se añadió `uma_diagnostics.py`: identificadores `UMA-AAAAMMDD-XXXXXX`, registro persistente local con máximo 200 reportes, deduplicación, límites de tamaño y redacción de patrones de tokens/contraseñas, URLs con credenciales y parámetros sensibles.
+- La vista Diagnóstico captura errores JavaScript globales y promesas rechazadas, permite generar un reporte manual, ver la traza y copiar un reporte completo mediante un botón. El reporte se conserva en `~/.uma/diagnostics.json` con permisos privados; solo se expone mediante API same-origin/loopback.
+- El identificador es temporal de desarrollo. El reporte debe revisarse antes de compartirlo; la redacción reduce exposición accidental pero no garantiza eliminar todo dato privado de cualquier stack trace.
+- API: `GET /api/agents`, `GET /api/diagnostics`, `POST /api/diagnostics/report` con validación de origen local. No se añade endpoint de aprobación ni de ejecución de agentes.
+- CI añade pruebas específicas para registro de agentes, almacenamiento/redacción de diagnósticos y API.
+- Validación Android/Termux/Brave y GitHub Actions pendiente; no declarar aceptado hasta comprobar ambos.
