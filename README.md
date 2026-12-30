@@ -163,3 +163,9 @@ bash uma.sh agents remove nova
 Configurar un ejecutable solo registra su ruta local y confirma que existe; no inicia sesión, no guarda credenciales y no significa que el agente pueda conversar todavía. La consola web no ejecuta estos adaptadores.
 
 La sección **Diagnóstico** registra errores JavaScript globales y rechazos de promesas, asigna un ID `UMA-AAAAMMDD-XXXXXX`, conserva hasta 200 reportes en `~/.uma/diagnostics.json` y ofrece un botón para copiar mensaje, ruta, traza y huella. Los reportes permanecen en el dispositivo. Revísalos antes de compartirlos: la redacción automática de secretos es preventiva, no una garantía absoluta.
+
+## Motor de trabajos — Bloque 6
+
+El motor local limita la cola a 100 trabajos activos y ejecuta hasta 2 trabajadores en paralelo por defecto. Conserva registros acotados, limita la salida de procesos y permite cancelar tareas. Los trabajos fallidos/cancelados pueden reanudarse desde el paso pendiente mediante `bash uma.sh agentctl resume ID`; esta acción exige confirmación local y token humano. Cualquier escritura, borrado o ejecución vuelve a requerir aprobación exacta. La consola incluye una vista de trabajos y solo permite cancelar desde el mismo dispositivo.
+
+El registro de proyectos se recarga en cada consulta de workspace para reflejar cambios hechos por el CLI sin reiniciar el proceso. El diagnóstico local captura errores de API/red, JavaScript, recursos, React y respuestas backend 5xx, con IDs `UMA-AAAAMMDD-XXXXXX` y redacción ampliada. Los reportes no se envían automáticamente a Internet.
