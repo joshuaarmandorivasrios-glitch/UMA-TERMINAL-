@@ -242,4 +242,4 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Diagnóstico captura fallos HTTP/API/red, recursos, `console.error` con Error, errores React y fallos backend 5xx con ID. El panel incluye una autoprueba controlada del evento JavaScript para comprobar la captura sin provocar un fallo real.
 - Pruebas nuevas cubren reanudación, cancelación, límite de salida, endpoints de cola y control humano, diagnóstico backend y refresco de proyectos.
 
-**Estado:** código publicado en `feat/uma-real-workspace-v1`. GitHub Actions y validación manual Android/Termux/Brave pendientes; no declarar aceptación hasta revisar sus resultados.
+**Estado:** GitHub Actions aprobó el commit `072460d10503fea4f402ed6971a58aba680b936d`: Python 3.9/3.11/3.14 (run 231, ID `52689534333`) y build web (run 219, ID `52689534290`) exitosos. Pendiente sincronización y validación manual en Android/Termux/Brave.
