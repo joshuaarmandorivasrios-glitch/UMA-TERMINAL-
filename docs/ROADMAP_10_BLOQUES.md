@@ -45,3 +45,15 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - Al reiniciar la consola, las sesiones que estaban activas se recuperan como `interrupted`; los procesos PTY no se restauran ni se simula que siguen vivos.
 - Se conserva el límite de buffer de salida por sesión y el máximo de tres procesos activos.
 - CI validado en Python 3.9, 3.11 y 3.14, y compilación TypeScript/Vite; pendiente la prueba manual del bloque 2 en Android/Termux.
+
+ 
+## Entrega del bloque 3 — Workspace multi-proyecto
+- Se añadió `uma_projects.py`: registro local de hasta 100 carpetas de proyecto, con IDs estables, nombre, carpeta canónica y proyecto activo.
+- Alta, activación y baja del registro solo desde el CLI local del operador: `bash uma.sh projects add|list|activate|remove`. La interfaz web no puede registrar rutas arbitrarias.
+- Registro en `~/.uma/projects.json`, directorio privado `0700`, archivo `0600` y escritura atómica. La API web no revela rutas absolutas.
+- Explorador web independiente del Agent Bridge: cambia entre raíces registradas, lista y lee archivos UTF-8 de hasta 256 KiB, excluyendo secretos, carpetas protegidas, enlaces simbólicos y binarios.
+- Las raíces registradas no pueden superponerse, para evitar que un proyecto exponga a otro por accidente.
+- Las nuevas terminales pueden iniciarse en la raíz del proyecto seleccionado; cada sesión conserva su ID y nombre de proyecto.
+- El Agent Bridge permanece limitado a la raíz indicada en `agent-start`; seleccionar un proyecto en la UI no amplía permisos del agente ni cambia su raíz autorizada.
+- La selección de proyecto es local y same-origin. El navegador no tiene endpoints para crear o eliminar proyectos ni para escribir archivos.
+- CI y validación local Android quedan pendientes.
