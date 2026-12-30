@@ -34,6 +34,8 @@ const codeFiles = [
 
 type LiveJob = { id: string; title: string; status: string; created: number | null; updated: number | null; step_count: number; completed_count: number; approval_required: boolean };
 type LiveEvent = { time: number | null; job_id: string; type: string; detail: { op?: string; index?: number; steps?: number } };
+type WorkspaceEntry = { name: string; type: "file" | "directory"; size: number | null; modified: number | null; readable: boolean };
+type WorkspaceFile = { path: string; content: string; size: number; sha256: string };
 
 const demoEvents = [
   { time: "19:04:32", kind: "Pruebas locales", detail: "32 pruebas aprobadas en Termux", tone: "success" },
@@ -55,6 +57,11 @@ export default function App() {
   const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
   const [bridgeError, setBridgeError] = useState("Esperando conexión con el Agent Bridge local.");
   const [activeFile, setActiveFile] = useState(codeFiles[1].name);
+  const [workspacePath, setWorkspacePath] = useState(".");
+  const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
+  const [workspaceFile, setWorkspaceFile] = useState<WorkspaceFile | null>(null);
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState("");
   const [editorTab, setEditorTab] = useState<"code" | "preview">("code");
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -97,6 +104,54 @@ export default function App() {
     window.addEventListener("uma-refresh", onRefresh);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("uma-refresh", onRefresh); };
   }, [refreshKey]);
+
+  useEffect(() => {
+    let active = true;
+    if (!bridgeStatus.connected) {
+      setWorkspaceEntries([]);
+      setWorkspaceFile(null);
+      setWorkspaceError("");
+      return () => { active = false; };
+    }
+    setWorkspaceLoading(true);
+    fetch("/api/workspace/list?path=" + encodeURIComponent(workspacePath), { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("No se pudo abrir esta carpeta.");
+        return response.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        setWorkspaceEntries(Array.isArray(data.entries) ? data.entries : []);
+        setWorkspaceError("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setWorkspaceEntries([]);
+        setWorkspaceError(error instanceof Error ? error.message : "Error al consultar el proyecto.");
+      })
+      .finally(() => { if (active) setWorkspaceLoading(false); });
+    return () => { active = false; };
+  }, [bridgeStatus.connected, workspacePath, refreshKey]);
+
+  async function openWorkspaceFile(entry: WorkspaceEntry) {
+    if (!entry.readable) {
+      setWorkspaceError("Este archivo supera el límite de lectura o no es compatible.");
+      return;
+    }
+    setWorkspaceLoading(true);
+    setWorkspaceError("");
+    try {
+      const response = await fetch("/api/workspace/read?path=" + encodeURIComponent(workspacePath === "." ? entry.name : workspacePath + "/" + entry.name), { cache: "no-store" });
+      if (!response.ok) throw new Error("No se pudo leer el archivo.");
+      const data = await response.json() as WorkspaceFile;
+      setWorkspaceFile(data);
+      setActiveFile(entry.name);
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : "Error al leer el archivo.");
+    } finally {
+      setWorkspaceLoading(false);
+    }
+  }
 
   const title = nav.find((item) => item.id === section)?.label ?? "Resumen";
   const time = useMemo(() => clock.toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }), [clock]);
@@ -188,17 +243,24 @@ export default function App() {
           </>}
 
           {section === "workspace" && <section className="ide-shell">
-            <div className="ide-toolbar"><div className="ide-breadcrumb"><Folder size={15}/> UMA <span>/</span> <strong>{selectedFile.path.split(" / ").slice(1).join(" / ")}</strong></div><div className="ide-actions"><span className="readonly-pill"><LockKeyhole size={12}/> SOLO LECTURA · PREVIEW</span><button className="icon-btn" onClick={() => setTreeOpen(!treeOpen)} title="Mostrar u ocultar explorador"><PanelLeftClose size={16}/></button><button className="icon-btn" onClick={() => setTerminalOpen(!terminalOpen)} title="Mostrar u ocultar terminal"><PanelBottomClose size={16}/></button></div></div>
+            <div className="ide-toolbar"><div className="ide-breadcrumb"><Folder size={15}/> {bridgeStatus.connected ? "PROYECTO LOCAL" : "UMA · DEMO"} <span>/</span> <strong>{workspaceFile?.path ?? workspacePath}</strong></div><div className="ide-actions"><span className="readonly-pill"><LockKeyhole size={12}/> SOLO LECTURA</span><button className="icon-btn" onClick={() => setTreeOpen(!treeOpen)} title="Mostrar u ocultar explorador"><PanelLeftClose size={16}/></button><button className="icon-btn" onClick={() => setTerminalOpen(!terminalOpen)} title="Mostrar u ocultar terminal"><PanelBottomClose size={16}/></button></div></div>
             <div className="ide-main">
-              {treeOpen && <aside className="file-tree"><div className="tree-title">EXPLORADOR <Search size={13}/></div><div className="tree-root"><ChevronDown size={13}/> <Folder size={14}/> UMA</div>{codeFiles.map((file) => <button key={file.name} className={`file-item ${activeFile === file.name ? "selected" : ""}`} onClick={() => setActiveFile(file.name)}>{file.icon === "code" ? <FileCode2 size={14}/> : <FileText size={14}/>}<span>{file.name}</span></button>)}<div className="tree-foot">4 ARCHIVOS DE MUESTRA</div></aside>}
+              {treeOpen && <aside className="file-tree"><div className="tree-title">EXPLORADOR <button className="tree-refresh" onClick={refresh} aria-label="Actualizar archivos"><RefreshCw size={12}/></button></div><div className="tree-root"><Folder size={14}/> {bridgeStatus.connected ? "PROYECTO AUTORIZADO" : "MUESTRA LOCAL"}</div>
+                {bridgeStatus.connected ? <>
+                  {workspacePath !== "." && <button className="file-item" onClick={() => { setWorkspacePath(workspacePath.split("/").slice(0,-1).join("/") || "."); setWorkspaceFile(null); }}>↰ ..</button>}
+                  {workspaceEntries.map((entry) => <button key={entry.name} className={`file-item ${workspaceFile?.path === (workspacePath === "." ? entry.name : workspacePath + "/" + entry.name) ? "selected" : ""}`} onClick={() => entry.type === "directory" ? (setWorkspacePath(workspacePath === "." ? entry.name : workspacePath + "/" + entry.name), setWorkspaceFile(null)) : void openWorkspaceFile(entry)}>{entry.type === "directory" ? <Folder size={14}/> : <FileCode2 size={14}/>}<span>{entry.name}</span></button>)}
+                  <div className="tree-foot">{workspaceLoading ? "CARGANDO…" : workspaceEntries.length + " ELEMENTOS · SOLO LECTURA"}</div>
+                </> : <>{codeFiles.map((file) => <button key={file.name} className={`file-item ${activeFile === file.name ? "selected" : ""}`} onClick={() => { setActiveFile(file.name); setWorkspaceFile(null); }}><FileCode2 size={14}/><span>{file.name}</span></button>)}<div className="tree-foot">ARCHIVOS DE MUESTRA</div></>}
+              </aside>}
               <div className="editor-area">
-                <div className="editor-tabs"><div className="editor-tab"><FileCode2 size={13}/>{selectedFile.name}<span>×</span></div><div className="editor-switch"><button className={editorTab === "code" ? "active" : ""} onClick={() => setEditorTab("code")}>Código</button><button className={editorTab === "preview" ? "active" : ""} onClick={() => setEditorTab("preview")}>Detalles</button></div></div>
-                {editorTab === "code" ? <div className="code-view"><div className="line-numbers">{selectedFile.code.split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><pre><code>{selectedFile.code}</code></pre></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{selectedFile.name}</h3><p>Archivo de muestra para visualizar la experiencia del editor UMA.</p><div><span>Lenguaje</span><b>{selectedFile.language}</b></div><div><span>Ruta</span><b>{selectedFile.path}</b></div><div><span>Acceso</span><b>Solo lectura · datos estáticos</b></div></div>}
-                <div className="editor-status"><span><GitBranch size={12}/> feat/uma-hybrid-platform-foundation</span><span>{selectedFile.language.toUpperCase()}</span><span>UTF-8</span><span>LF</span><span>Vista previa</span></div>
+                <div className="editor-tabs"><div className="editor-tab"><FileCode2 size={13}/>{workspaceFile?.path ?? selectedFile.name}<span>SOLO LECTURA</span></div><div className="editor-switch"><button className={editorTab === "code" ? "active" : ""} onClick={() => setEditorTab("code")}>Código</button><button className={editorTab === "preview" ? "active" : ""} onClick={() => setEditorTab("preview")}>Detalles</button></div></div>
+                {workspaceError && <div className="workspace-error">{workspaceError}</div>}
+                {editorTab === "code" ? <div className="code-view"><div className="line-numbers">{(workspaceFile?.content ?? selectedFile.code).split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><pre><code>{workspaceFile?.content ?? selectedFile.code}</code></pre></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{workspaceFile?.path ?? selectedFile.name}</h3><p>{workspaceFile ? "Archivo real del proyecto autorizado. Vista de solo lectura." : "Fragmento de referencia; no corresponde a un archivo real."}</p><div><span>Tamaño</span><b>{workspaceFile ? workspaceFile.size + " bytes" : "—"}</b></div><div><span>SHA-256</span><b>{workspaceFile ? workspaceFile.sha256.slice(0,16) + "…" : "—"}</b></div><div><span>Acceso</span><b>Solo lectura</b></div></div>}
+                <div className="editor-status"><span><GitBranch size={12}/> {bridgeStatus.connected ? "NODO LOCAL" : "VISTA DEMO"}</span><span>UTF-8</span><span>LF</span><span>{workspaceFile ? "ARCHIVO REAL" : "REFERENCIA"}</span></div>
               </div>
             </div>
-            {terminalOpen && <div className="ide-terminal"><div className="terminal-heading"><div><TerminalSquare size={14}/> TERMINAL INTEGRADA</div><span>NO CONECTADA</span><button className="icon-btn" onClick={() => setTerminalOpen(false)} aria-label="Ocultar terminal"><X size={14}/></button></div><div className="terminal-preview"><p><b>uma@workspace</b><span>:</span>~$ <em>status</em></p><div>Núcleo local: <i>validado en Termux</i></div><div>Relay: <i>experimental · no vinculado</i></div><div>Shell web: <i>deshabilitada por seguridad</i></div><p className="terminal-prompt"><b>uma@workspace</b><span>:</span>~$ <u/></p></div></div>}
-            <div className="ide-disclaimer"><CircleHelp size={14}/> El editor muestra fragmentos de referencia; todavía no lee ni modifica los archivos de tu teléfono. La terminal web no ejecuta comandos.</div>
+            {terminalOpen && <div className="ide-terminal"><div className="terminal-heading"><div><TerminalSquare size={14}/> TERMINAL INTEGRADA</div><span>NO CONECTADA</span><button className="icon-btn" onClick={() => setTerminalOpen(false)} aria-label="Ocultar terminal"><X size={14}/></button></div><div className="terminal-preview"><p><b>uma@workspace</b><span>:</span>~$ <em>status</em></p><div>Núcleo local: <i>{bridgeStatus.connected ? "conectado" : "desconectado"}</i></div><div>Lectura de archivos: <i>{bridgeStatus.connected ? "activa · solo lectura" : "modo demostración"}</i></div><div>Escritura y shell web: <i>deshabilitadas</i></div></div></div>}
+            <div className="ide-disclaimer"><CircleHelp size={14}/> {bridgeStatus.connected ? "Archivos reales del proyecto autorizado. Se excluyen rutas protegidas, enlaces simbólicos y archivos mayores de 256 KiB. No hay escritura desde el navegador." : "No hay nodo conectado: se muestran fragmentos de referencia, no archivos del dispositivo."}</div>
           </section>}
 
           {section === "projects" && <section className="panel full-panel"><div className="panel-head"><div><h2>Espacios de trabajo</h2><p>Proyectos separados, con repositorios y permisos independientes.</p></div><span className="status-pill">3 referencias</span></div><div className="project-search"><Search size={15}/><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Buscar proyecto, descripción o rama…"/></div>{filteredProjects.map(p => <div className="project-row expanded" key={p.name}><div className={`project-icon ${p.color}`}><FolderGit2 size={19}/></div><div className="project-info"><strong>{p.name}</strong><span>{p.detail}</span><code>{p.branch}</code></div><span className="status-pill">{p.status}</span></div>)}{filteredProjects.length === 0 && <div className="empty-state">No hay proyectos que coincidan con la búsqueda.</div>}</section>}
