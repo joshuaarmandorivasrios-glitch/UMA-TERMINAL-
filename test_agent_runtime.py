@@ -64,6 +64,24 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertNotIn("approved", current)
         self.assertFalse((self.root / "safe.txt").exists())
 
+    def test_restart_marks_queued_jobs_failed_instead_of_replaying(self):
+        original_launch = self.runtime._launch
+        self.runtime._launch = lambda _job_id: None
+        try:
+            job = self.runtime.submit("trabajo interrumpido", [{"op": "list", "path": "."}])
+        finally:
+            self.runtime._launch = original_launch
+        self.assertEqual(job["status"], "queued")
+        restarted = AgentRuntime(self.root, self.state, self.token)
+        recovered = restarted.get(job["id"])
+        self.assertEqual(recovered["status"], "failed")
+        self.assertIn("reinicio", recovered["error"])
+
+    def test_corrupted_jobs_registry_fails_closed(self):
+        self.runtime.jobs_file.write_text("{not-json", encoding="utf-8")
+        with self.assertRaises(AgentError):
+            AgentRuntime(self.root, self.state, self.token)
+
     def test_authentication_constant_interface(self):
         self.assertTrue(self.runtime.authenticate(self.token))
         self.assertFalse(self.runtime.authenticate("wrong-token"))
