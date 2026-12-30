@@ -42,6 +42,10 @@ Se generan dos credenciales privadas: `agent.token` para el agente y `agent-appr
 `127.0.0.1`; no publiques el puerto ni el token. Para detenerlo: `bash uma.sh agent-stop`.
 Consulta `docs/AGENT_BRIDGE_V4.md` para rutas, operaciones y limitaciones.
 
+### Consola web local conectada (solo lectura)
+
+Después de compilar `apps/web` con `npm install && npm run build`, inicia el puente con `bash uma.sh agent-start "$PWD" 8766` y la consola con `bash uma.sh console`. Abre `http://127.0.0.1:4174`. La consola consulta estado, trabajos y eventos minimizados; no recibe tokens, no aprueba y no ejecuta comandos. Guía y límites: `docs/LOCAL_CONSOLE_API_V1.md`.
+
 ## Clientes
 - Claude Code: `claude mcp add --transport http uma http://127.0.0.1:8000/mcp --header "Authorization: Bearer TOKEN"`
 - stdio: `UMA_TOKEN=TOKEN python server.py /ruta --stdio`
