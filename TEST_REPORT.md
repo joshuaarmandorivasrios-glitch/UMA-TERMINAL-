@@ -236,7 +236,7 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Cola acotada a 100 trabajos activos; 2 trabajadores por defecto; historial de hasta 500 trabajos.
 - Logs por trabajo limitados a 200 eventos; log global limitado a 5 MB; salida de procesos limitada en streaming a 2 MB combinados y respuesta a 64 KiB por canal.
 - Cancelación cooperativa de trabajos y procesos; reanudación desde el paso pendiente con invalidación de aprobaciones previas.
-- API de cola, cancelación same-origin en consola y reanudación protegida por token humano desde CLI. Se añadió `agent-restart` para recargar el puente conservando raíz/puerto.
+- API de cola, cancelación same-origin en consola y reanudación protegida por token humano desde CLI. Se añadió `agent-restart` para recargar el puente conservando raíz/puerto y rechazar el reinicio si quedan trabajos activos.
 - Vista Trabajos con métricas, progreso, eventos recientes y cancelación local.
 - Se añadió recarga del registro de proyectos desde el disco para reflejar cambios hechos por el CLI mientras la consola permanece encendida.
 - Diagnóstico captura fallos HTTP/API/red, recursos, `console.error` con Error, errores React y fallos backend 5xx con ID. El panel incluye una autoprueba controlada del evento JavaScript para comprobar la captura sin provocar un fallo real.
