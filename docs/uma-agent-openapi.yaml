@@ -312,6 +312,7 @@ paths:
                   type: string
                   minLength: 64
                   maxLength: 64
+                  description: SHA-256 bound to job ID, project root, step index and exact step; approval expires after 300 seconds.
       responses:
         "200":
           description: Approval accepted; job resumes
