@@ -2,18 +2,19 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import TerminalView from "./TerminalView";
 import {
-  Activity, Bot, Boxes, CheckCircle2, ChevronDown, CircleHelp, Command,
+  Activity, Bot, Boxes, CheckCircle2, ChevronDown, CircleHelp, Command, CloudUpload,
   Cpu, FileCode2, FileText, Folder, FolderGit2, Gauge, GitBranch, HardDrive,
   LayoutDashboard, Menu, Monitor, Network, Plus, Radio, RefreshCw, Search,
   Settings2, ShieldCheck, Smartphone, TerminalSquare, Wifi, X, PanelLeftClose,
   PanelBottomClose, Sparkles, Clock3, Zap, LockKeyhole, Code2
 } from "lucide-react";
 
-type Section = "overview" | "workspace" | "projects" | "agents" | "terminal" | "activity" | "security";
+type Section = "overview" | "workspace" | "projects" | "git" | "agents" | "terminal" | "activity" | "security";
 const nav: { id: Section; label: string; icon: typeof LayoutDashboard; group: string }[] = [
   { id: "overview", label: "Resumen", icon: LayoutDashboard, group: "PLATAFORMA" },
   { id: "workspace", label: "Espacio de código", icon: Code2, group: "PLATAFORMA" },
   { id: "projects", label: "Proyectos", icon: FolderGit2, group: "PLATAFORMA" },
+  { id: "git", label: "Git / GitHub", icon: GitBranch, group: "PLATAFORMA" },
   { id: "agents", label: "Agentes", icon: Bot, group: "AUTOMATIZACIÓN" },
   { id: "terminal", label: "Terminal", icon: TerminalSquare, group: "AUTOMATIZACIÓN" },
   { id: "activity", label: "Actividad", icon: Activity, group: "SISTEMA" },
@@ -309,7 +310,9 @@ export default function App() {
             {!projectsLoading && filteredProjects.length === 0 && <div className="empty-state">{projects.length ? "No hay proyectos que coincidan con la búsqueda." : "No hay proyectos registrados. Usa el comando de Termux mostrado abajo."}</div>}
             <div className="notice"><FolderGit2 size={17}/><span>Para registrar un proyecto, usa en Termux: <code>bash uma.sh projects add "Nombre" "/ruta/de/la/carpeta"</code>. La web no puede añadir rutas arbitrarias; solo puede seleccionar proyectos registrados por el operador.</span></div>
             <div className="notice"><ShieldCheck size={17}/><span>El explorador es de solo lectura. Se bloquean rutas secretas, enlaces simbólicos, archivos binarios y archivos superiores a 256 KiB.</span></div><div className="notice"><CircleHelp size={17}/><span>Importante: el Agent Bridge sigue limitado a la carpeta que se indicó al iniciarlo. Cambiar el proyecto aquí cambia el explorador y la carpeta inicial de nuevas terminales; no amplía automáticamente los permisos del agente.</span></div>
-          </section>}          {section === "agents" && <section className="panel full-panel"><div className="panel-head"><div><h2>Centro de agentes</h2><p>Agentes independientes con capacidades y permisos explícitos.</p></div><span className="status-pill">1 perfil de referencia</span></div><div className="agent-card"><div className="agent-avatar"><Bot size={23}/></div><div className="agent-info"><strong>UMA Agent Runtime</strong><span>Motor experimental v4 · ejecución local</span><div className="tag-row"><i>LECTURA</i><i>ESCRITURA CON APROBACIÓN</i><i>PROCESOS CONTROLADOS</i></div></div><span className={bridgeStatus.connected ? "online-label" : "offline-label"}>{bridgeStatus.connected ? "CONECTADO" : "NO VINCULADO"}</span></div><div className="capability-grid"><Capability icon={<FileText/>} title="Archivos" text="Listar, leer, buscar y modificar con controles locales."/><Capability icon={<TerminalSquare/>} title="Procesos" text="Ejecución local acotada; no es un sandbox."/><Capability icon={<ShieldCheck/>} title="Aprobaciones" text="Las operaciones sensibles requieren aprobación local."/></div><div className="notice"><CircleHelp size={17}/> {bridgeStatus.connected ? "Conexión real de solo lectura activa. La consola no puede aprobar operaciones ni ejecutar comandos." : bridgeError}</div><div className="live-job-list"><h3>Trabajos recientes del dispositivo</h3>{bridgeStatus.connected && liveJobs.length ? liveJobs.map((job) => <div className="live-job" key={job.id}><div><strong>{job.title}</strong><small>{job.completed_count}/{job.step_count} pasos · {job.id.slice(0, 10)}</small></div><span className={job.approval_required ? "job-waiting" : "job-status"}>{job.approval_required ? "REQUIERE APROBACIÓN" : job.status.toUpperCase()}</span></div>) : <p>{bridgeStatus.connected ? "No hay trabajos recientes." : "Los trabajos aparecerán aquí cuando el puente local esté conectado."}</p>}</div></section>}
+          </section>}          {section === "git" && <GitPanel projectId={activeProjectId} projectName={activeProject?.name || ""} refreshKey={refreshKey}/>}
+
+          {section === "agents" && <section className="panel full-panel"><div className="panel-head"><div><h2>Centro de agentes</h2><p>Agentes independientes con capacidades y permisos explícitos.</p></div><span className="status-pill">1 perfil de referencia</span></div><div className="agent-card"><div className="agent-avatar"><Bot size={23}/></div><div className="agent-info"><strong>UMA Agent Runtime</strong><span>Motor experimental v4 · ejecución local</span><div className="tag-row"><i>LECTURA</i><i>ESCRITURA CON APROBACIÓN</i><i>PROCESOS CONTROLADOS</i></div></div><span className={bridgeStatus.connected ? "online-label" : "offline-label"}>{bridgeStatus.connected ? "CONECTADO" : "NO VINCULADO"}</span></div><div className="capability-grid"><Capability icon={<FileText/>} title="Archivos" text="Listar, leer, buscar y modificar con controles locales."/><Capability icon={<TerminalSquare/>} title="Procesos" text="Ejecución local acotada; no es un sandbox."/><Capability icon={<ShieldCheck/>} title="Aprobaciones" text="Las operaciones sensibles requieren aprobación local."/></div><div className="notice"><CircleHelp size={17}/> {bridgeStatus.connected ? "Conexión real de solo lectura activa. La consola no puede aprobar operaciones ni ejecutar comandos." : bridgeError}</div><div className="live-job-list"><h3>Trabajos recientes del dispositivo</h3>{bridgeStatus.connected && liveJobs.length ? liveJobs.map((job) => <div className="live-job" key={job.id}><div><strong>{job.title}</strong><small>{job.completed_count}/{job.step_count} pasos · {job.id.slice(0, 10)}</small></div><span className={job.approval_required ? "job-waiting" : "job-status"}>{job.approval_required ? "REQUIERE APROBACIÓN" : job.status.toUpperCase()}</span></div>) : <p>{bridgeStatus.connected ? "No hay trabajos recientes." : "Los trabajos aparecerán aquí cuando el puente local esté conectado."}</p>}</div></section>}
 
           {section === "terminal" && <TerminalView projectId={activeProjectId || undefined} onExit={() => openSection("overview")}/>}
 
@@ -328,11 +331,82 @@ const descriptions: Record<Section, string> = {
   overview: "Proyectos, estado del sistema y herramientas de trabajo en un único espacio.",
   workspace: "Explora archivos reales de cualquiera de tus proyectos registrados, sin mezclarlos.",
   projects: "Registra y cambia entre espacios de trabajo locales independientes.",
+  git: "Consulta ramas, cambios, diferencias e historial de tus repositorios locales.",
   agents: "Consulta las capacidades del motor local y sus límites de seguridad.",
   terminal: "Terminal local interactiva a pantalla completa. Los comandos se ejecutan en este dispositivo.",
   activity: "Historial de validaciones, operaciones y eventos de la plataforma.",
   security: "Permisos, aprobaciones y protección de tus dispositivos."
 };
+
+type GitChange = { code: string; path: string };
+type GitStatus = { branch: string; ahead: number; behind: number; clean: boolean; changes: GitChange[]; change_count: number };
+type GitCommit = { hash: string; message: string; time: number };
+
+function GitPanel({projectId, projectName, refreshKey}:{projectId:string;projectName:string;refreshKey:number}) {
+  const [status, setStatus] = useState<GitStatus | null>(null);
+  const [branches, setBranches] = useState<{local:string[];remote:string[]}>({local:[],remote:[]});
+  const [commits, setCommits] = useState<GitCommit[]>([]);
+  const [selectedPath, setSelectedPath] = useState("");
+  const [diff, setDiff] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const load = async () => {
+    if (!projectId) { setStatus(null); setError("Registra y selecciona un proyecto para consultar Git."); return; }
+    setLoading(true);
+    try {
+      const query = "?project_id=" + encodeURIComponent(projectId);
+      const [a,b,c] = await Promise.all([
+        fetch("/api/git/status"+query,{cache:"no-store"}),
+        fetch("/api/git/branches"+query,{cache:"no-store"}),
+        fetch("/api/git/history"+query,{cache:"no-store"})
+      ]);
+      if (!a.ok || !b.ok || !c.ok) throw new Error("Este proyecto no es un repositorio Git válido o no está disponible.");
+      const [state, branchData, history] = await Promise.all([a.json(),b.json(),c.json()]);
+      setStatus(state); setBranches(branchData); setCommits(history.commits || []);
+      setError("");
+    } catch (reason) {
+      setStatus(null);
+      setError(reason instanceof Error ? reason.message : "No se pudo consultar Git.");
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, [projectId, refreshKey]);
+  const openDiff = async (path:string) => {
+    setSelectedPath(path); setDiff("");
+    try {
+      const query = "?project_id="+encodeURIComponent(projectId)+"&path="+encodeURIComponent(path);
+      const response = await fetch("/api/git/diff"+query,{cache:"no-store"});
+      if (!response.ok) throw new Error("No se pudo abrir esta diferencia.");
+      const data = await response.json(); setDiff(data.diff || "(Sin diferencias de texto; puede ser un archivo nuevo o binario.)");
+    } catch (reason) { setDiff(reason instanceof Error ? reason.message : "Error al consultar diff."); }
+  };
+  return <section className="panel full-panel">
+    <div className="panel-head"><div><h2>Git / GitHub</h2><p>{projectName || "Sin proyecto seleccionado"} · consulta local del repositorio</p></div><button className="text-btn" onClick={() => void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div>
+    {error && <div className="workspace-error">{error}</div>}
+    {status && <>
+      <div className="stats-grid">
+        <Stat icon={<GitBranch/>} label="Rama actual" value={status.branch} note={branches.local.length+" ramas locales"} tone="teal"/>
+        <Stat icon={<CheckCircle2/>} label="Árbol de trabajo" value={status.clean?"LIMPIO":"CAMBIOS"} note={status.change_count+" archivos modificados"} tone={status.clean?"green":"amber"}/>
+        <Stat icon={<CloudUpload/>} label="Sincronización" value={status.ahead+"/"+status.behind} note="adelante / detrás de origin" tone="indigo"/>
+      </div>
+      <div className="overview-grid">
+        <section className="panel"><div className="panel-head"><div><h2>Cambios detectados</h2><p>Estado Git · sin contenido sensible</p></div></div>
+          {status.changes.length ? status.changes.map((item,index)=><button className="file-item" key={item.path+index} onClick={()=>void openDiff(item.path)}><FileText size={14}/><span>{item.code} · {item.path}</span></button>) : <div className="empty-state">No hay cambios pendientes en el repositorio.</div>}
+          {selectedPath && <><div className="tree-title">DIFF · {selectedPath}</div><pre className="code-view" style={{maxHeight:320,overflow:"auto",whiteSpace:"pre-wrap"}}>{diff || "Cargando diferencia…"}</pre></>}
+        </section>
+        <section className="panel"><div className="panel-head"><div><h2>Ramas</h2><p>Locales y remotas</p></div></div>
+          <strong>LOCALES</strong>{branches.local.map(name=><div className="project-row" key={name}><GitBranch size={14}/><span>{name}</span>{name===status.branch&&<span className="status-pill">ACTIVA</span>}</div>)}
+          <strong>REMOTAS</strong>{branches.remote.map(name=><div className="project-row" key={name}><GitBranch size={14}/><span>{name}</span></div>)}
+        </section>
+      </div>
+      <section className="panel"><div className="panel-head"><div><h2>Historial reciente</h2><p>Últimos commits locales</p></div></div>
+        {commits.map(item=><div className="project-row" key={item.hash}><code>{item.hash}</code><span>{item.message}</span><time>{new Date(item.time*1000).toLocaleDateString("es-HN")}</time></div>)}
+        {!commits.length&&<div className="empty-state">Todavía no hay commits.</div>}
+      </section>
+    </>}
+    <div className="notice"><ShieldCheck size={16}/><span>La consola solo consulta Git. Preparar archivos, crear commits, cambiar ramas, descargar cambios y publicar al remoto se hace desde Termux con confirmación explícita. No se ejecutan operaciones Git al abrir esta pantalla.</span></div>
+    <div className="notice"><TerminalSquare size={16}/><span>CLI: <code>bash uma.sh git status ID</code> · <code>branches ID</code> · <code>diff ID archivo</code> · <code>history ID</code> · <code>stage ID archivo</code> · <code>commit ID mensaje</code> · <code>pull ID</code> · <code>push ID</code>.</span></div>
+  </section>;
+}
 
 function Stat({icon,label,value,note,tone}:{icon:ReactNode;label:string;value:string;note:string;tone:string}) {
   return <div className="stat-card"><div className={`stat-icon ${tone}`}>{icon}</div><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{note}</small></div></div>;
