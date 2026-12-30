@@ -108,4 +108,4 @@ En las tres versiones pasaron compilación, pruebas del núcleo, MCP existente, 
 
 **Pendiente de validación:** GitHub Actions type-check/build, y revisión visual manual en Android/Chrome. Esta entrega no añade ejecución de comandos web ni edición de archivos del dispositivo.
 
-- Corrección posterior: se repararon los delimitadores de template literals JSX detectados por el primer build. Se vuelve a solicitar validación de CI en el nuevo HEAD; no considerar el build aprobado hasta que termine.
+- Corrección posterior: se repararon los delimitadores de template literals JSX detectados por el primer build. GitHub no devolvió una nueva ejecución de Actions para el HEAD corregido; el build queda PENDIENTE de repetición desde un push normal o validación local. No considerar el build aprobado.
