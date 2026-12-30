@@ -101,3 +101,19 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - Web Console Build run 141+1 (ID `52685128257`): **success**; TypeScript y Vite.
 - El último commit probado es `1c19f43c1de8507b6e97fbd9640a7686ff37cc2b`.
 - Pendiente: sincronización y validación manual en Android/Termux/Brave.
+
+## Bloque 6 — Motor de trabajos (implementación en rama)
+
+- Se amplió el runtime con una cola limitada a 100 trabajos activos y un máximo configurable de 1–4 trabajadores concurrentes (2 por defecto). El historial local se conserva hasta 500 trabajos, eliminando primero los terminales más antiguos.
+- Cada trabajo mantiene un registro acotado de hasta 200 eventos; el registro global JSONL se rota al superar 5 MB y conserva una ventana reciente.
+- Se añadieron cancelación de trabajos en cola/en espera y cancelación cooperativa de procesos activos. Los procesos se terminan y se fuerza su cierre si no responden.
+- Se añadió reanudación de trabajos fallidos/cancelados desde el paso pendiente. Las aprobaciones anteriores se invalidan: cualquier operación sensible vuelve a requerir la aprobación humana exacta.
+- La salida de procesos se redirige a archivos temporales y se limita a 2 MB combinados; el resultado devuelto conserva solo la cola de hasta 64 KiB por canal. Se mantiene `shell=False`, argv y timeout máximo.
+- Agent Bridge expone métricas de cola, cancelación autenticada y reanudación protegida por el token de aprobación humana. CLI: `bash uma.sh agentctl list|queue|show|events|cancel|resume|approve`.
+- La consola local añade una vista Trabajos con estado de cola, progreso, eventos recientes y cancelación same-origin. La web no puede reanudar ni aprobar operaciones.
+- Se corrigió una causa de «Sin proyecto activo»: la consola mantenía una copia del registro cargada al arrancar y no veía altas/activaciones realizadas luego desde Termux. Ahora refresca el registro local antes de listar, abrir workspace, consultar Git o crear una terminal.
+- Diagnóstico ampliado: captura de fallos de API HTTP y de red, errores JavaScript, rechazos de promesas, errores de recursos, errores `console.error` con objeto Error, errores de renderizado React y respuestas backend 5xx con identificador. Se amplió la redacción de claves API, cookies, credenciales y JWT.
+- Los IDs siguen siendo locales/temporales; el informe se conserva en `~/.uma/diagnostics.json` con permisos privados y el usuario decide si lo copia/compartte. La captura no registra deliberadamente cuerpos de terminal ni contenido de archivos.
+- Seguridad: cancelación web solo loopback + same-origin; reanudación y aprobación siguen en Termux con token humano. No se abre ningún puerto ni se añade ejecución remota directa.
+
+**Validación pendiente:** GitHub Actions debe completar la matriz Python 3.9/3.11/3.14 y build TypeScript/Vite. Después falta sincronización y prueba manual en Android/Termux/Brave. No declarar el bloque aceptado hasta revisar ambas.
