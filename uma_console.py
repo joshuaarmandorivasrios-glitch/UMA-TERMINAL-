@@ -20,6 +20,7 @@ from pathlib import Path
 
 from uma_terminal import TerminalManager, TerminalError
 from uma_projects import ProjectRegistry, ProjectError
+from uma_git import GitWorkspace, GitError
 
 
 def is_loopback_host(host: str) -> bool:
@@ -295,6 +296,26 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(200, projects.workspace_read(project_id, relative))
                 except ProjectError:
                     return self._json(400, {"error": "No se pudo leer el archivo; revisa ruta y tamaño"})
+            if parsed.path.startswith("/api/git/"):
+                if projects is None:
+                    return self._json(503, {"error": "Registro de proyectos no disponible"})
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    project_id = query.get("project_id", [None])[0]
+                    project = projects.get(project_id)
+                    git = GitWorkspace(project["path"])
+                    if parsed.path == "/api/git/status":
+                        return self._json(200, git.status())
+                    if parsed.path == "/api/git/branches":
+                        return self._json(200, git.branches())
+                    if parsed.path == "/api/git/history":
+                        return self._json(200, {"commits": git.history()})
+                    if parsed.path == "/api/git/diff":
+                        relative = query.get("path", [""])[0]
+                        return self._json(200, git.diff(relative))
+                    return self._json(404, {"error": "ruta Git no encontrada"})
+                except (GitError, ProjectError):
+                    return self._json(400, {"error": "No se pudo consultar Git para este proyecto"})
             if parsed.path == "/api/terminal/sessions":
                 return self._json(200, terminal.list_sessions())
             if parsed.path == "/api/terminal/read":
