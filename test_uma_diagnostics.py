@@ -43,5 +43,16 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(item["source"], "browser")
 
 
+    def test_extended_secret_formats_and_jwt_are_redacted(self):
+        jwt = "eyJabcdefghijk.eyJabcdefghijk.eyJabcdefghijk"
+        item = self.store.report({"message":
+            "x-api-key=api-secret-123 cookie=session-secret " + jwt +
+            " https://example.test/path?auth=auth-secret"})
+        encoded = json.dumps(item)
+        for secret in ("api-secret-123", "session-secret", "auth-secret", jwt):
+            self.assertNotIn(secret, encoded)
+        self.assertIn("[REDACTED_JWT]", encoded)
+
+
 if __name__ == "__main__":
     unittest.main()
