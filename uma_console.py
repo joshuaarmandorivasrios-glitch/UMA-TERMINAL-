@@ -10,7 +10,7 @@ import ipaddress
 import json
 import mimetypes
 import os
-import socket
+import posixpath
 import sys
 import urllib.error
 import urllib.parse
@@ -162,25 +162,43 @@ def make_handler(dist: Path, bridge: BridgeClient):
 
         def _local_request(self):
             host = self.headers.get("Host", "")
-            hostname = host.rsplit(":", 1)[0].strip("[]") if ":" in host and not host.startswith("[") else host.strip("[]")
+            try:
+                host_parts = urllib.parse.urlsplit("//" + host)
+                hostname = host_parts.hostname or ""
+                host_port = host_parts.port
+            except ValueError:
+                self._json(403, {"error": "host no permitido"})
+                return False
             if not is_loopback_host(hostname):
                 self._json(403, {"error": "host no permitido"})
                 return False
             origin = self.headers.get("Origin")
             if origin:
-                parsed = urllib.parse.urlsplit(origin)
-                origin_host = parsed.hostname or ""
-                if parsed.scheme not in ("http", "https") or not is_loopback_host(origin_host):
+                try:
+                    parsed = urllib.parse.urlsplit(origin)
+                    origin_host = parsed.hostname or ""
+                    origin_port = parsed.port
+                except ValueError:
                     self._json(403, {"error": "origen no permitido"})
                     return False
-                host_port = host.lower()
-                origin_port = parsed.port
-                if origin_host.lower() not in ("localhost", "127.0.0.1", "::1") or (
-                    origin_port is not None and not host_port.endswith(":" + str(origin_port))
-                ):
+                if parsed.scheme != "http" or not is_loopback_host(origin_host):
+                    self._json(403, {"error": "origen no permitido"})
+                    return False
+                if origin_host.lower() != hostname.lower() or origin_port != host_port:
                     self._json(403, {"error": "origen no coincidente"})
                     return False
             return True
+
+        def translate_path(self, path):
+            raw_path = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
+            normalized = posixpath.normpath(raw_path)
+            parts = [part for part in normalized.split("/") if part not in ("", ".", "..")]
+            candidate = root.joinpath(*parts).resolve()
+            try:
+                candidate.relative_to(root)
+            except ValueError:
+                return str(root / "__not_found__")
+            return str(candidate)
 
         def do_GET(self):
             if not self._local_request():
