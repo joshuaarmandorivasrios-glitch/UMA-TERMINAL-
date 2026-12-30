@@ -10,7 +10,8 @@ from uma_terminal import TerminalManager, TerminalError
 class TerminalManagerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.manager = TerminalManager(Path(self.tmp.name))
+        self.state = Path(self.tmp.name) / "state"
+        self.manager = TerminalManager(Path(self.tmp.name), state_dir=self.state)
 
     def tearDown(self):
         self.manager.close_all()
@@ -43,6 +44,41 @@ class TerminalManagerTests(unittest.TestCase):
         session = self.manager.create()
         result = self.manager.stop(session["id"])
         self.assertEqual(result["status"], "exited")
+
+    def test_multiple_sessions_are_independent_and_limited(self):
+        first = self.manager.create(title="Proyecto")
+        second = self.manager.create(title="Pruebas")
+        third = self.manager.create(title="Servidor")
+        self.assertEqual(len([s for s in self.manager.list_sessions()["sessions"] if s["status"] == "running"]), 3)
+        with self.assertRaises(TerminalError):
+            self.manager.create()
+        self.manager.stop(second["id"])
+        fourth = self.manager.create(title="Otra")
+        self.assertEqual(fourth["status"], "running")
+        self.assertEqual(self.manager.read(first["id"])["id"], first["id"])
+        self.assertEqual(self.manager.read(third["id"])["id"], third["id"])
+
+    def test_rename_close_and_private_metadata_recovery(self):
+        session = self.manager.create(title="Inicial")
+        renamed = self.manager.rename(session["id"], "Sesión de trabajo")
+        self.assertEqual(renamed["title"], "Sesión de trabajo")
+        closed = self.manager.close(session["id"])
+        self.assertEqual(closed["status"], "closed")
+        self.assertEqual(self.manager.list_sessions()["sessions"][0]["title"], "Sesión de trabajo")
+        metadata = self.state / "sessions.json"
+        self.assertTrue(metadata.is_file())
+        self.assertEqual(metadata.stat().st_mode & 0o777, 0o600)
+        restored = TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        self.assertEqual(restored.list_sessions()["sessions"][0]["status"], "closed")
+        restored.close_all()
+
+    def test_running_session_is_marked_interrupted_after_restart(self):
+        session = self.manager.create(title="Recuperar")
+        restored = TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        rows = restored.list_sessions()["sessions"]
+        found = next(item for item in rows if item["id"] == session["id"])
+        self.assertEqual(found["status"], "interrupted")
+        restored.close_all()
 
 
 if __name__ == "__main__":
