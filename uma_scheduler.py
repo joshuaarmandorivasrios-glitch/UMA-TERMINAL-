@@ -173,8 +173,12 @@ class LocalScheduler:
             # If audit fails midway, no schedule is claimed and no job is dispatched.
             for schedule_id, _, _ in candidates:
                 self.runtime.audit.append({"type": "schedule.triggered", "id": schedule_id})
+            snapshots = {}
             for schedule_id, title, steps in candidates:
                 item = self.items[schedule_id]
+                snapshots[schedule_id] = {
+                    key: item.get(key) for key in ("next_run", "last_run", "last_state", "last_error")
+                }
                 item["next_run"] = now + item["interval_seconds"]
                 item["last_run"] = now
                 item["last_state"] = "dispatching"
@@ -185,11 +189,8 @@ class LocalScheduler:
                     self._save()
                 except OSError:
                     # Roll back the in-memory claims. No runtime job has been submitted.
-                    for schedule_id, _, _ in due:
-                        item = self.items[schedule_id]
-                        item["next_run"] = item["last_run"] - item["interval_seconds"]
-                        item["last_run"] = None
-                        item["last_state"] = "scheduled"
+                    for schedule_id, snapshot in snapshots.items():
+                        self.items[schedule_id].update(snapshot)
                     raise
         dispatched = []
         for schedule_id, title, steps in due:
