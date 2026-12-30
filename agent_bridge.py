@@ -68,6 +68,16 @@ def make_handler(runtime, approval_hash):
                 if path.path == "/health":
                     return self.reply(200, {"name": "UMA Agent Bridge", "version": "4",
                                             "status": "ready", "project": str(runtime.root)})
+                if path.path == "/v1/workspace/list":
+                    q = parse_qs(path.query)
+                    relative = q.get("path", ["."])[0]
+                    return self.reply(200, runtime.workspace_list(relative))
+                if path.path == "/v1/workspace/read":
+                    q = parse_qs(path.query)
+                    relative = q.get("path", [""])[0]
+                    if not relative:
+                        raise AgentError("Falta la ruta del archivo")
+                    return self.reply(200, runtime.workspace_read(relative))
                 if path.path == "/v1/jobs":
                     q = parse_qs(path.query)
                     limit = int(q.get("limit", ["50"])[0])
