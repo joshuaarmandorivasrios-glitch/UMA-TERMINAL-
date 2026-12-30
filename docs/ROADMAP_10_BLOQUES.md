@@ -34,3 +34,13 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - POSIX cubre Termux/Android y Linux. Windows requiere un backend ConPTY propio en el bloque 10.
 - La shell ejecuta con los permisos de la cuenta local. No es un sandbox; no expongas la consola a Internet ni a una LAN.
 - La terminal es para el operador local. Los agentes seguirán pasando por trabajos validados y aprobación humana.
+
+
+## Entrega del bloque 2 — Gestor de sesiones
+- Hasta tres pseudo-terminales PTY activas e independientes en paralelo.
+- Pestañas para cambiar de sesión sin detener los procesos de las demás.
+- Crear, renombrar, detener y cerrar sesiones desde la consola local.
+- Historial de comandos ↑/↓ aislado por sesión durante la vida de la vista; no se guarda en disco para evitar persistir posibles secretos.
+- Metadatos mínimos persistentes en `~/.uma/terminal/sessions.json`: identificador, nombre, fechas y estado. Directorio `0700`, archivo `0600`, escritura atómica.
+- Al reiniciar la consola, las sesiones que estaban activas se recuperan como `interrupted`; los procesos PTY no se restauran ni se simula que siguen vivos.
+- Se conserva el límite de buffer de salida por sesión y el máximo de tres procesos activos.
