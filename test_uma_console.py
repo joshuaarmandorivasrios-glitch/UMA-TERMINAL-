@@ -60,7 +60,7 @@ class ConsoleTests(unittest.TestCase):
         self.project_root.mkdir()
         (self.project_root / "main.py").write_text("print('real project')", encoding="utf-8")
         (self.project_root / ".env").write_text("SECRET=hidden", encoding="utf-8")
-        (self.project_root / ".gitignore").write_text(".env\\n", encoding="utf-8")
+        (self.project_root / ".gitignore").write_text(".env\n", encoding="utf-8")
         subprocess.run(["git", "init", "-b", "main"], cwd=self.project_root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         subprocess.run(["git", "config", "user.name", "UMA Console Tests"], cwd=self.project_root, check=True)
         subprocess.run(["git", "config", "user.email", "uma-console@example.invalid"], cwd=self.project_root, check=True)
