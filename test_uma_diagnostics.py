@@ -1,0 +1,43 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from uma_diagnostics import DiagnosticStore, sanitize
+
+
+class DiagnosticTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = DiagnosticStore(Path(self.tmp.name) / "state")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_report_has_copyable_stable_identifier_and_is_persistent(self):
+        item = self.store.report({"source":"browser","kind":"TypeError","message":"Cannot read property","stack":"at app.js:4","route":"/agents"})
+        self.assertRegex(item["id"], r"^UMA-\\d{8}-[A-F0-9]{6}$")
+        self.assertEqual(self.store.list_reports()["reports"][0]["id"], item["id"])
+        second = DiagnosticStore(Path(self.tmp.name) / "state")
+        self.assertEqual(second.list_reports()["total"], 1)
+
+    def test_secrets_are_redacted(self):
+        item = self.store.report({"message":"Authorization: Bearer abcdef123456 token=supersecret https://user:pass@example.com"})
+        encoded = json.dumps(item)
+        for secret in ("abcdef123456", "supersecret", "user:pass"):
+            self.assertNotIn(secret, encoded)
+
+    def test_report_sizes_and_history_are_bounded(self):
+        for i in range(205):
+            self.store.report({"message":"error " + str(i)})
+        result = self.store.list_reports(100)
+        self.assertEqual(len(result["reports"]), 100)
+        self.assertEqual(result["total"], 200)
+
+    def test_invalid_source_is_normalized(self):
+        item = self.store.report({"source":"remote attacker","message":"bad"})
+        self.assertEqual(item["source"], "browser")
+
+
+if __name__ == "__main__":
+    unittest.main()
