@@ -95,7 +95,9 @@ def handle_message(message, bridge_call):
     if not isinstance(method, str) or not method:
         return {"jsonrpc": "2.0", "id": request_id,
                 "error": {"code": -32600, "message": "Invalid Request"}}
-    params = message.get("params") or {}
+    params = message.get("params", {})
+    if params is None:
+        params = {}
     if not isinstance(params, dict):
         return {"jsonrpc": "2.0", "id": request_id,
                 "error": {"code": -32602, "message": "Invalid params"}}
