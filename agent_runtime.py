@@ -340,20 +340,20 @@ class AgentRuntime:
                 result = self._execute(step, job_id=job_id)
                 with self.lock:
                     job = self.jobs[job_id]
+                    job["results"].append({"index": index, "op": step["op"], "result": result})
+                    job["cursor"] += 1
+                    job["updated"] = time.time()
+                    self._save()
+                    self._event(job_id, "step.completed", {"index": index, "op": step["op"], "result": result})
                     if job_id in self.cancel_requested or job.get("cancel_requested"):
                         job["status"] = "cancelled"
                         job["cancel_requested"] = False
                         self.cancel_requested.discard(job_id)
-                        job["updated"] = time.time()
                         self._save()
-                        self._event(job_id, "job.cancelled", {"cursor": index})
+                        self._event(job_id, "job.cancelled", {"cursor": job["cursor"], "completed_step": index})
                         return
-                    job["results"].append({"index": index, "op": step["op"], "result": result})
-                    job["cursor"] += 1
                     job["status"] = "queued"
-                    job["updated"] = time.time()
                     self._save()
-                    self._event(job_id, "step.completed", {"index": index, "op": step["op"], "result": result})
             except Exception as exc:
                 with self.lock:
                     job = self.jobs[job_id]
