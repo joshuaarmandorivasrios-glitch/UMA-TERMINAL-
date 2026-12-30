@@ -50,6 +50,9 @@ class McpAdapterTests(unittest.TestCase):
         call = handle_message({"jsonrpc": "2.0", "id": 8, "method": "tools/call",
                                "params": "malformed"}, self.bridge)
         self.assertEqual(call["error"]["code"], -32602)
+        empty_array = handle_message({"jsonrpc": "2.0", "id": 9, "method": "initialize",
+                                      "params": []}, self.bridge)
+        self.assertEqual(empty_array["error"]["code"], -32602)
         self.assertEqual(self.calls, [])
 
     def test_notifications_have_no_response(self):
