@@ -106,6 +106,8 @@ class TerminalManager:
             "id": session["id"], "title": session["title"],
             "created": session["created"], "updated": session["updated"],
             "status": self.describe(session)["status"],
+            "project_id": session.get("project_id"),
+            "project_name": session.get("project_name"),
         }
 
     def _upsert_record(self, record):
