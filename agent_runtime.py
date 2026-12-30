@@ -257,6 +257,53 @@ class AgentRuntime:
                     self._event(job_id, "step.failed", {"index": index, "error": job["error"]})
                 return
 
+    def workspace_list(self, relative="."):
+        """Lista metadatos de una carpeta autorizada, sin seguir enlaces simbólicos."""
+        base = self.path(relative)
+        if not base.is_dir():
+            raise AgentError("La ruta no es un directorio")
+        entries = []
+        for item in base.iterdir():
+            if self._protected_name(item.name) or item.is_symlink():
+                continue
+            rel = str(item.relative_to(self.root))
+            try:
+                safe = self.path(rel)
+                info = safe.stat()
+            except (OSError, AgentError):
+                continue
+            is_dir = safe.is_dir()
+            is_file = safe.is_file()
+            if not (is_dir or is_file):
+                continue
+            entries.append({
+                "name": item.name,
+                "type": "directory" if is_dir else "file",
+                "size": info.st_size if is_file else None,
+                "modified": info.st_mtime,
+                "readable": bool(is_file and info.st_size <= 262144),
+            })
+        entries.sort(key=lambda row: (row["type"] != "directory", row["name"].lower()))
+        return {"path": "." if str(base) == str(self.root) else str(base.relative_to(self.root)),
+                "entries": entries[:300]}
+
+    def workspace_read(self, relative):
+        """Lee únicamente archivos de texto pequeños dentro del proyecto."""
+        target = self.path(relative)
+        if not target.is_file() or target.is_symlink():
+            raise AgentError("La ruta no es un archivo regular")
+        if target.stat().st_size > 262144:
+            raise AgentError("El archivo supera el límite de lectura de 256 KiB")
+        data = target.read_bytes()
+        if b"\\0" in data:
+            raise AgentError("No se permite leer archivos binarios")
+        try:
+            content = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise AgentError("El archivo no contiene texto UTF-8 válido") from None
+        return {"path": str(target.relative_to(self.root)), "content": content,
+                "size": len(data), "sha256": sha256(data)}
+
     def _execute(self, step):
         op = step["op"]
         if op == "list":
