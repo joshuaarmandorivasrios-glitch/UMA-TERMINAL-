@@ -58,3 +58,16 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - La selección de proyecto es local y same-origin. El navegador no tiene endpoints para crear o eliminar proyectos ni para escribir archivos.
 - GitHub Actions run 125: matriz completa Python 3.9/3.11/3.14 aprobada; Web Console Build run 113 aprobado.
 - Pendiente: sincronización y prueba manual del bloque 3 en Termux/Brave.
+
+
+## Bloque 4 — Git/GitHub: implementación inicial
+
+- Se añadió `uma_git.py`: detecta repositorios Git cuya raíz coincide exactamente con un proyecto registrado. No permite que una carpeta registrada acceda al repositorio padre.
+- Consultas disponibles: estado de rama/árbol de trabajo, conteo adelante/detrás del upstream, ramas locales/remotas, historial reciente y diff de una ruta concreta.
+- La consulta de diffs bloquea rutas sensibles (`.env*`, credenciales, claves privadas, carpetas de configuración y secretos). Los resultados están limitados por tamaño.
+- La consola web incorpora una vista Git de solo lectura. No ejecuta stage, commit, switch, pull ni push desde el navegador.
+- Las operaciones que modifican el repositorio están disponibles desde el CLI local y requieren confirmación interactiva exacta: `STAGE`, `COMMIT`, `BRANCH`, `PULL` o `PUSH`. Pull exige árbol limpio y fast-forward; push exige árbol limpio y que no existan commits remotos pendientes.
+- El gestor no crea repositorios ni remotos automáticamente, no muestra URLs de remotos y no gestiona credenciales Git.
+- Se corrigió el supervisor de servicios en `uma.sh`: ya no confía solo en `kill -0`; valida que el PID siga ejecutando el script esperado y elimina PID obsoletos. Se añadieron `console-start` y `console-stop` para administrar la consola local en segundo plano.
+- CI incorpora pruebas Git en Python 3.9, 3.11 y 3.14, además de las pruebas de API Git de solo lectura.
+- Validación Android/Termux pendiente: la reparación del supervisor y el nuevo gestor deben probarse en el dispositivo antes de declarar el bloque aceptado.
