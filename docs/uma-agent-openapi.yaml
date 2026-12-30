@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: UMA Agent Bridge
-  version: 1.0.0
-  description: Local project agent job API. Human approvals require a second credential.
+  version: 1.1.0
+  description: Local project agent job API, audit verification, safety controls and approval-gated local schedules.
 servers:
   - url: https://YOUR-APPROVED-HTTPS-ENDPOINT
 security:
@@ -15,6 +15,130 @@ paths:
       responses:
         "200":
           description: Service status
+  /v1/capabilities:
+    get:
+      operationId: umaCapabilities
+      summary: Report actual host capabilities
+      responses:
+        "200":
+          description: Host capability report; planned backends are not reported as supported
+  /v1/audit/verify:
+    get:
+      operationId: umaVerifyAudit
+      summary: Verify the local SHA-256 audit chain
+      responses:
+        "200":
+          description: Audit chain integrity report
+        "503":
+          description: Audit chain is damaged or unavailable
+  /v1/safety:
+    get:
+      operationId: umaSafetyStatus
+      summary: Read local kill switch status
+      responses:
+        "200":
+          description: Kill switch state
+  /v1/safety/kill:
+    post:
+      operationId: umaEngageKillSwitch
+      summary: Engage the local emergency stop
+      parameters:
+        - name: X-UMA-Approval
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Kill switch engaged; active processes receive termination requests
+        "403":
+          description: Human approval credential missing or invalid
+  /v1/safety/release:
+    post:
+      operationId: umaReleaseKillSwitch
+      summary: Release the kill switch after audit verification
+      parameters:
+        - name: X-UMA-Approval
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Kill switch released
+        "403":
+          description: Human approval credential missing or invalid
+        "400":
+          description: Audit chain or local state cannot be verified
+  /v1/schedules:
+    get:
+      operationId: umaListSchedules
+      summary: List local interval automations without their step payloads
+      responses:
+        "200":
+          description: Automation metadata
+    post:
+      operationId: umaCreateSchedule
+      summary: Create a disabled local interval automation
+      description: Requires the agent token and the separate human approval credential. The created schedule starts disabled.
+      parameters:
+        - name: X-UMA-Approval
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, interval_seconds, steps]
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                interval_seconds:
+                  type: integer
+                  minimum: 60
+                  maximum: 2592000
+                steps:
+                  type: array
+                  minItems: 1
+                  maxItems: 32
+                  items:
+                    type: object
+      responses:
+        "201":
+          description: Schedule created disabled
+        "403":
+          description: Human approval credential missing or invalid
+  /v1/schedules/{schedule_id}/{action}:
+    post:
+      operationId: umaManageSchedule
+      summary: Enable, disable or remove a local automation
+      parameters:
+        - name: schedule_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: action
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [enable, disable, remove]
+        - name: X-UMA-Approval
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Schedule updated or removed
+        "403":
+          description: Human approval credential missing or invalid
   /v1/jobs:
     post:
       operationId: umaCreateJob
