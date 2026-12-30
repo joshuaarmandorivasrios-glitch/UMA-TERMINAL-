@@ -7,3 +7,20 @@
 @media(max-width:760px){.sidebar{transform:translateX(-100%);transition:transform .28s cubic-bezier(.2,.8,.2,1);width:275px}.sidebar.open{transform:translateX(0)}.scrim{display:block;position:fixed;inset:0;border:0;background:#02090bbd;z-index:4;backdrop-filter:blur(3px)}.mobile-close{display:grid;margin-left:auto}.menu-toggle{display:grid}.main{margin-left:0}.topbar{height:56px;padding:0 13px}.top-actions{gap:8px}.connection{font-size:7px}.clock{display:none}.content{padding:22px 13px 18px}.page-heading{align-items:flex-start;flex-direction:column;gap:13px}.page-heading .primary-btn{align-self:flex-start}.eyebrow{font-size:7px}.stats-grid{gap:8px}.stat-card{padding:10px;gap:8px;min-height:82px}.stat-icon{width:30px;height:30px}.stat-copy>span{font-size:8px}.stat-copy strong{font-size:17px}.stat-copy small{font-size:7px}.panel{padding:14px}.project-row{gap:8px}.status-pill{font-size:7px;padding:4px 5px}.notice-banner{align-items:flex-start}.notice-banner span{line-height:1.5}.notice-banner .icon-btn{margin-left:auto}.agent-card{align-items:flex-start;flex-wrap:wrap}.offline-label{margin-left:55px}.capability-grid{grid-template-columns:1fr}.event-row{grid-template-columns:55px 7px minmax(0,1fr);gap:8px}.event-origin{display:none}.event-row span{line-height:1.5}.security-row{font-size:9px;align-items:flex-start}.security-row b{font-size:7px;max-width:110px}.terminal-page-head{align-items:flex-start;gap:10px;flex-direction:column}.ide-shell{min-height:620px}.ide-toolbar{padding:0 8px}.ide-breadcrumb{font-size:8px;gap:5px}.ide-actions{gap:1px}.readonly-pill{font-size:6px}.file-tree{width:145px;padding:10px 5px}.tree-title{font-size:7px}.file-item{font-size:8px;padding-left:14px;gap:5px}.code-view{font-size:8px;line-height:1.8}.line-numbers{padding:0 8px}.code-view pre{padding:0 10px}.editor-tab{padding:0 8px;font-size:8px}.editor-status{gap:8px;font-size:6px}.ide-disclaimer{align-items:flex-start;font-size:7px}.terminal-preview{font-size:8px}.terminal-window{min-height:310px}footer{font-size:7px;flex-direction:column}}
 @media(max-width:390px){.stats-grid{grid-template-columns:1fr 1fr}.stat-card{gap:6px}.stat-icon{width:27px;height:27px}.stat-copy strong{font-size:15px}.connection{display:none}.project-info code{max-width:135px}.file-tree{width:126px}.readonly-pill{max-width:135px;overflow:hidden;white-space:nowrap}.ide-breadcrumb strong{max-width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* UMA local live bridge status and read-only activity */
+.connection.connected{color:#8ce2c3}
+.pulse-dot.live{background:#62d6a8;box-shadow:0 0 10px #62d6a866;animation:pulse 1.8s ease-in-out infinite}
+.node-footer .online,.online-label{color:#75ddb4}
+.online-label{font:8px 'DM Mono';letter-spacing:.3px}
+.live-job-list{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.live-job-list h3{font:600 11px 'Space Grotesk';color:#dceeea;margin:0 0 8px}
+.live-job-list>p{font-size:9px;color:#809b9e}
+.live-job{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 2px;border-top:1px solid var(--line)}
+.live-job>div{display:grid;gap:4px;min-width:0}
+.live-job strong{font-size:9px;color:#d5e8e4;overflow:hidden;text-overflow:ellipsis}
+.live-job small{font:8px 'DM Mono';color:#789598}
+.job-status,.job-waiting{font:7px 'DM Mono';text-align:right;white-space:nowrap}
+.job-status{color:#83d9bb}
+.job-waiting{color:#e8bf78}
