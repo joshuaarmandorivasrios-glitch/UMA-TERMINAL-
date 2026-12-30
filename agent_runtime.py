@@ -289,6 +289,9 @@ class AgentRuntime:
 
     def workspace_read(self, relative):
         """Lee únicamente archivos de texto pequeños dentro del proyecto."""
+        lexical_target = self.root / relative
+        if lexical_target.is_symlink():
+            raise AgentError("No se permite leer enlaces simbólicos")
         target = self.path(relative)
         if not target.is_file() or target.is_symlink():
             raise AgentError("La ruta no es un archivo regular")
