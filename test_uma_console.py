@@ -9,6 +9,7 @@ from pathlib import Path
 
 from uma_console import BridgeClient, make_handler, safe_events, safe_jobs, validate_bridge_url
 from uma_terminal import TerminalManager
+from uma_projects import ProjectRegistry
 
 
 class FakeBridge:
@@ -52,10 +53,17 @@ class ConsoleTests(unittest.TestCase):
         self.dist = self.root / "dist"
         self.dist.mkdir()
         (self.dist / "index.html").write_text("<!doctype html><title>UMA</title>", encoding="utf-8")
-        self.terminal = TerminalManager(self.root, state_dir=self.root / "state")
+        self.state = self.root / "state"
+        self.projects = ProjectRegistry(self.state)
+        self.project_root = self.root / "real-project"
+        self.project_root.mkdir()
+        (self.project_root / "main.py").write_text("print('real project')", encoding="utf-8")
+        (self.project_root / ".env").write_text("SECRET=hidden", encoding="utf-8")
+        self.project = self.projects.add("Proyecto real", str(self.project_root))
+        self.terminal = TerminalManager(self.root, state_dir=self.state / "terminal", project_registry=self.projects)
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            make_handler(self.dist, FakeBridge(), self.terminal)
+            make_handler(self.dist, FakeBridge(), self.terminal, self.projects)
         )
         self.server.daemon_threads = True
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -177,6 +185,46 @@ class ConsoleTests(unittest.TestCase):
                                  {"Content-Type": "application/json"}, {"title": "No permitido"})
         self.assertEqual(status, 403)
 
+
+    def test_projects_api_and_workspace_are_local_and_minimized(self):
+        status, raw = self.request("/api/projects")
+        self.assertEqual(status, 200)
+        payload = json.loads(raw)
+        self.assertEqual(payload["active_id"], self.project["id"])
+        self.assertNotIn(str(self.project_root), raw.decode("utf-8"))
+        query = "?project_id=" + self.project["id"]
+        status, raw = self.request("/api/workspace/list" + query)
+        self.assertEqual(status, 200)
+        listing = json.loads(raw)
+        names = [item["name"] for item in listing["entries"]]
+        self.assertIn("main.py", names)
+        self.assertNotIn(".env", names)
+        status, raw = self.request("/api/workspace/read" + query + "&path=main.py")
+        self.assertEqual(status, 200)
+        self.assertIn("real project", json.loads(raw)["content"])
+
+    def test_project_switch_requires_same_local_origin(self):
+        second_root = self.root / "second-project"
+        second_root.mkdir()
+        second = self.projects.add("Segundo proyecto", str(second_root))
+        status, _ = self.request("/api/projects/active", "POST",
+                                 {"Content-Type": "application/json"}, {"project_id": second["id"]})
+        self.assertEqual(status, 403)
+        status, raw = self.request("/api/projects/active", "POST",
+                                   {"Origin": self.url, "Content-Type": "application/json"},
+                                   {"project_id": second["id"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["id"], second["id"])
+        self.assertEqual(self.projects.active_id, second["id"])
+
+    def test_terminal_session_uses_registered_project_context(self):
+        status, raw = self.request("/api/terminal/sessions", "POST",
+                                   {"Origin": self.url, "Content-Type": "application/json"},
+                                   {"project_id": self.project["id"]})
+        self.assertEqual(status, 201)
+        session = json.loads(raw)
+        self.assertEqual(session["project_id"], self.project["id"])
+        self.assertEqual(session["project_name"], "Proyecto real")
 
 if __name__ == "__main__":
     unittest.main()
