@@ -65,6 +65,7 @@ class AgentRuntime:
         self.events_file = self.state / "agent-events.jsonl"
         self.audit = HashChainAuditLog(self.state / "agent-audit.jsonl")
         self.kill_switch_file = self.state / "KILL_SWITCH"
+        self.kill_switch_engaged = self.kill_switch_file.exists()
         self.lock = threading.RLock()
         self.max_workers = max(1, min(int(max_workers), 4))
         self.pool = threading.BoundedSemaphore(self.max_workers)
@@ -221,15 +222,22 @@ class AgentRuntime:
                     "max_active": 100, "max_workers": self.max_workers}
 
     def kill_switch_active(self):
-        return self.kill_switch_file.exists()
+        return bool(self.kill_switch_engaged or self.kill_switch_file.exists())
 
     def engage_kill_switch(self):
-        """Block new jobs and terminate active processes even if audit is damaged."""
-        payload = json.dumps({"engaged": True, "time": time.time()}) + "\n"
-        tmp = self.kill_switch_file.with_suffix(".tmp")
-        tmp.write_text(payload, encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.kill_switch_file)
+        """Block new jobs and terminate active processes even if disk/audit fails."""
+        self.kill_switch_engaged = True
+        persisted = False
+        try:
+            payload = json.dumps({"engaged": True, "time": time.time()}) + "\n"
+            tmp = self.kill_switch_file.with_suffix(".tmp")
+            tmp.write_text(payload, encoding="utf-8")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, self.kill_switch_file)
+            persisted = True
+        except OSError:
+            # The in-memory switch remains engaged for this process lifetime.
+            pass
         with self.lock:
             active = [(key, item) for key, item in self.jobs.items()
                       if item.get("status") in {"queued", "running", "approval_required"}]
@@ -246,9 +254,12 @@ class AgentRuntime:
                     self.cancel_requested.add(job_id)
                     job["cancel_requested"] = True
                     job["updated"] = time.time()
-            self._save()
-        # Termination is deliberately independent of audit writes: the emergency stop
-        # must still work when the audit chain is full or corrupted.
+            try:
+                self._save()
+                state_saved = True
+            except OSError:
+                state_saved = False
+        # Emergency termination is independent of state/audit writes.
         for process in processes:
             if process is not None:
                 try:
@@ -265,15 +276,20 @@ class AgentRuntime:
             audit_ok = True
         except AuditError:
             audit_ok = False
-        return {"active": True, "cancellation_requests": len(active), "audit_recorded": audit_ok}
+        return {"active": True, "cancellation_requests": len(active),
+                "persisted": persisted, "state_saved": state_saved, "audit_recorded": audit_ok}
 
     def release_kill_switch(self):
         """Only the local operator API may call this after human confirmation."""
         if not self.kill_switch_active():
             return {"active": False, "changed": False}
         self.audit.verify()
-        self.kill_switch_file.unlink()
-        self.audit.append({"type": "safety.kill_switch.released"})
+        self.audit.append({"type": "safety.kill_switch.release_authorized"})
+        try:
+            self.kill_switch_file.unlink()
+        except FileNotFoundError:
+            pass
+        self.kill_switch_engaged = False
         return {"active": False, "changed": True}
 
     def cancel(self, job_id):
