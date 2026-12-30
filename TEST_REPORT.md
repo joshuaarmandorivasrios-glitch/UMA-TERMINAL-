@@ -221,3 +221,12 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadió el identificador de errores `UMA-AAAAMMDD-XXXXXX`, captura de errores globales del navegador, almacenamiento local privado, límite de 200 reportes y botón de copiar.
 - Se añadieron pruebas de módulos y API, y se extendió la matriz CI.
 - Estado de aceptación: pendiente de GitHub Actions y prueba manual en Android/Termux/Brave.
+
+
+### Bloque 5 — CI aprobada
+
+- Agent Bridge Tests run 141+1 (`52685128287`): éxito en Python 3.9, 3.11 y 3.14.
+- Web Console Build run 141+1 (`52685128257`): éxito.
+- Validación cubre módulos de agentes/diagnósticos, APIs same-origin, seguridad de origen, consola, PTY, relay y compilación TypeScript/Vite.
+- Último commit de código validado: `1c19f43c1de8507b6e97fbd9640a7686ff37cc2b`.
+- Prueba manual en Android/Termux/Brave: pendiente.
