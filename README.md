@@ -146,3 +146,20 @@ bash uma.sh agent-stop
 ```
 
 El supervisor comprueba que cada PID pertenezca al script esperado y limpia referencias obsoletas. La consola escucha únicamente en loopback.
+
+
+## Centro de agentes y diagnóstico (bloque 5)
+
+UMA ofrece perfiles independientes para su Runtime, NOVA, Claude CLI y Codex CLI. Consulta el catálogo:
+
+```bash
+bash uma.sh agents list
+bash uma.sh agents set nova /ruta/al/ejecutable
+bash uma.sh agents set claude claude
+bash uma.sh agents set codex codex
+bash uma.sh agents remove nova
+```
+
+Configurar un ejecutable solo registra su ruta local y confirma que existe; no inicia sesión, no guarda credenciales y no significa que el agente pueda conversar todavía. La consola web no ejecuta estos adaptadores.
+
+La sección **Diagnóstico** registra errores JavaScript globales y rechazos de promesas, asigna un ID `UMA-AAAAMMDD-XXXXXX`, conserva hasta 200 reportes en `~/.uma/diagnostics.json` y ofrece un botón para copiar mensaje, ruta, traza y huella. Los reportes permanecen en el dispositivo. Revísalos antes de compartirlos: la redacción automática de secretos es preventiva, no una garantía absoluta.
