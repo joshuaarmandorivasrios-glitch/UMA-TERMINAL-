@@ -107,3 +107,42 @@ bash uma.sh projects remove ID_DEL_PROYECTO
 El explorador bloquea `.git`, archivos `.env`, carpetas de credenciales, enlaces simbólicos, binarios y archivos superiores a 256 KiB. El registro se guarda en `~/.uma/projects.json` con permisos privados. La consola no permite añadir rutas ni escribir/borrar archivos.
 
 **Límite importante:** el selector cambia el explorador y la carpeta inicial de las nuevas terminales, pero el Agent Bridge sigue limitado a la raíz que se autorizó al iniciarlo con `bash uma.sh agent-start RUTA`. No amplía automáticamente los permisos de ningún agente.
+
+
+## Git/GitHub multi-repositorio (bloque 4, rama de trabajo)
+
+Registra cada repositorio como proyecto desde Termux con `bash uma.sh projects add "Nombre" "$HOME/ruta/repo"`. La raíz registrada debe ser exactamente la raíz Git; no se permiten repositorios padre ni rutas protegidas.
+
+Consultas:
+
+```bash
+bash uma.sh git status ID_PROYECTO
+bash uma.sh git branches ID_PROYECTO
+bash uma.sh git history ID_PROYECTO
+bash uma.sh git diff ID_PROYECTO README.md
+```
+
+Operaciones locales con confirmación interactiva:
+
+```bash
+bash uma.sh git stage ID_PROYECTO archivo1 archivo2
+bash uma.sh git commit ID_PROYECTO "Mensaje del commit"
+bash uma.sh git switch ID_PROYECTO nombre-rama
+bash uma.sh git create-branch ID_PROYECTO nueva-rama
+bash uma.sh git pull ID_PROYECTO
+bash uma.sh git push ID_PROYECTO
+```
+
+Cada operación solicita escribir una palabra de confirmación exacta. Pull solo permite fast-forward y exige árbol limpio; push exige árbol limpio y no estar detrás del remoto. La consola web solo consulta estado, ramas, historial y diffs; no modifica repositorios ni transmite credenciales.
+
+### Supervisor local de servicios
+
+```bash
+bash uma.sh agent-start "$PWD" 8766
+bash uma.sh console-start
+bash uma.sh status
+bash uma.sh console-stop
+bash uma.sh agent-stop
+```
+
+El supervisor comprueba que cada PID pertenezca al script esperado y limpia referencias obsoletas. La consola escucha únicamente en loopback.
