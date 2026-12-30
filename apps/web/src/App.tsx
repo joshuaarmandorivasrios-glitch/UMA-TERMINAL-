@@ -63,22 +63,67 @@ export default function App() {
   const [noticeVisible, setNoticeVisible] = useState(true);
 
   useEffect(() => {
-    const report = (source: string, kind: string, message: string, stack: string) => {
-      void fetch("/api/diagnostics/report", {
+    const rawFetch = window.fetch.bind(window);
+    const report = (source: string, kind: string, message: string, stack = "", route = window.location.pathname) => {
+      void rawFetch("/api/diagnostics/report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source, kind, message, stack, route: window.location.pathname })
+        body: JSON.stringify({ source, kind, message, stack, route })
       }).catch(() => undefined);
     };
-    const onError = (event: ErrorEvent) => report("browser", event.error?.name || "Error", event.message || "Error no identificado", event.error?.stack || "");
+    const trackedFetch: typeof window.fetch = async (input, init) => {
+      const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = (init?.method || (typeof input !== "string" && !(input instanceof URL) ? input.method : "GET")).toUpperCase();
+      const isAppApi = rawUrl.startsWith("/api/") || rawUrl.startsWith(window.location.origin + "/api/");
+      const isReport = rawUrl.includes("/api/diagnostics/report");
+      const route = rawUrl.startsWith("http") ? new URL(rawUrl).pathname : rawUrl.split("?")[0];
+      try {
+        const response = await rawFetch(input, init);
+        if (isAppApi && !isReport && !response.ok) {
+          report("api", "HTTP_" + response.status, "Solicitud API fallida: " + method + " " + route + " · HTTP " + response.status, "");
+        }
+        return response;
+      } catch (error) {
+        if (isAppApi && !isReport) {
+          report("api", "NetworkError", "No se pudo completar " + method + " " + route + ": " + (error instanceof Error ? error.message : String(error)), error instanceof Error ? error.stack || "" : "");
+        }
+        throw error;
+      }
+    };
+    const onError = (event: Event) => {
+      if (event instanceof ErrorEvent) {
+        const target = event.target;
+        if (target && target !== window && target instanceof Element) {
+          const element = target as HTMLImageElement | HTMLScriptElement | HTMLLinkElement;
+          const sourceUrl = "src" in element ? String(element.src || "") : "href" in element ? String(element.href || "") : "";
+          const resourcePath = sourceUrl ? new URL(sourceUrl, window.location.href).pathname : window.location.pathname;
+          report("resource", "ResourceLoadError", "No se pudo cargar un recurso de la interfaz: " + resourcePath, "");
+          return;
+        }
+        report("browser", event.error?.name || "Error", event.message || "Error JavaScript no identificado", event.error?.stack || "");
+      }
+    };
     const onRejection = (event: PromiseRejectionEvent) => {
       const reason = event.reason;
       report("browser", reason instanceof Error ? reason.name : "UnhandledRejection",
         reason instanceof Error ? reason.message : String(reason), reason instanceof Error ? reason.stack || "" : "");
     };
-    window.addEventListener("error", onError);
+    const originalConsoleError = console.error.bind(console);
+    const onConsoleError = (...args: unknown[]) => {
+      originalConsoleError(...args);
+      const error = args.find((value): value is Error => value instanceof Error);
+      if (error) report("console", error.name || "ConsoleError", error.message || "Error registrado en consola", error.stack || "");
+    };
+    window.fetch = trackedFetch;
+    console.error = onConsoleError;
+    window.addEventListener("error", onError, true);
     window.addEventListener("unhandledrejection", onRejection);
-    return () => { window.removeEventListener("error", onError); window.removeEventListener("unhandledrejection", onRejection); };
+    return () => {
+      if (window.fetch === trackedFetch) window.fetch = rawFetch;
+      if (console.error === onConsoleError) console.error = originalConsoleError;
+      window.removeEventListener("error", onError, true);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
   }, []);
 
   useEffect(() => {
