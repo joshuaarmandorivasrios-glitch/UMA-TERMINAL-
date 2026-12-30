@@ -190,6 +190,11 @@ class ProjectRegistry:
         return {"id": item["id"], "name": item["name"], "location": display,
                 "created": item["created"], "active": item["id"] == self.active_id}
 
+    def refresh(self):
+        """Recarga el registro para reflejar altas/bajas hechas por el CLI en otro proceso."""
+        self._load()
+        return self.list_projects()
+
     def list_projects(self):
         return {"projects": [self.public_record(p) for p in self.projects],
                 "active_id": self.active_id, "limit": MAX_PROJECTS}
