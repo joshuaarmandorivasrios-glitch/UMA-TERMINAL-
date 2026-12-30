@@ -103,7 +103,7 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertIn("UMA_OK", result["stdout"])
 
     def test_path_traversal_and_secret_paths_blocked(self):
-        for path in ("../outside", ".env", ".git/config", "id_rsa"):
+        for path in ("../outside", ".env", ".git/config", "id_rsa", "a" * 1025):
             with self.assertRaises(AgentError):
                 self.runtime.path(path)
 
