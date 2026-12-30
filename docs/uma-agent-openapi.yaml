@@ -139,7 +139,57 @@ paths:
           description: Schedule updated or removed
         "403":
           description: Human approval credential missing or invalid
+  /v1/queue:
+    get:
+      operationId: umaQueueStatus
+      summary: Read queue occupancy and worker limits
+      responses:
+        "200":
+          description: Queue counts and configured limits
+  /v1/workspace/list:
+    get:
+      operationId: umaWorkspaceList
+      summary: List permitted entries in the authorized project workspace
+      parameters:
+        - name: path
+          in: query
+          schema:
+            type: string
+            default: "."
+      responses:
+        "200":
+          description: Relative workspace entry list
+  /v1/workspace/read:
+    get:
+      operationId: umaWorkspaceRead
+      summary: Read a bounded UTF-8 file from the authorized workspace
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 1024
+      responses:
+        "200":
+          description: File content and SHA-256
+        "400":
+          description: Path is protected, invalid, or outside the workspace
   /v1/jobs:
+    get:
+      operationId: umaListJobs
+      summary: List recent jobs for the authorized project
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Recent jobs
     post:
       operationId: umaCreateJob
       summary: Submit a bounded multi-step project job
@@ -179,6 +229,39 @@ paths:
       responses:
         "200":
           description: Job state
+  /v1/jobs/{job_id}/cancel:
+    post:
+      operationId: umaCancelJob
+      summary: Request cancellation of a job
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cancellation requested
+  /v1/jobs/{job_id}/resume:
+    post:
+      operationId: umaResumeJob
+      summary: Resume a failed or cancelled job after human approval
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: X-UMA-Approval
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Job resumed
+        "403":
+          description: Human approval credential missing or invalid
   /v1/events:
     get:
       operationId: umaGetEvents
