@@ -125,3 +125,16 @@ En las tres versiones pasaron compilación, pruebas del núcleo, MCP existente, 
 **Estado:** implementación publicada en la rama \`feat/uma-hybrid-platform-foundation\`. La validación GitHub Actions y la prueba real Android/Termux quedan pendientes de resultado; no considerar esta integración aprobada hasta que ambas se revisen.
 
 **Límites explícitos:** la consola consulta estado/trabajos/eventos reales del Agent Bridge local cuando está encendido. El explorador de código todavía muestra fragmentos de referencia, no archivos reales. No hay PTY web, edición de archivos, relay público, HTTPS remoto ni conexión ChatGPT. El Agent Bridge sigue sin ser un sandbox.
+
+
+## Real Workspace v1 — implementación publicada en rama de trabajo (2026-12-29)
+
+- Rama: `feat/uma-real-workspace-v1` (separada de la rama híbrida anterior; `main` no se modifica).
+- Agent Runtime: listado de metadatos y lectura de texto UTF-8 dentro de la raíz autorizada.
+- Seguridad: rutas protegidas, escapes fuera de raíz, enlaces simbólicos directos, binarios y archivos superiores a 256 KiB rechazados; listados limitados a 300 entradas.
+- Agent Bridge: nuevas rutas GET autenticadas para listado y lectura; sin nuevas rutas de escritura o aprobación.
+- Consola local: API same-origin de solo lectura y proyección validada de respuestas.
+- Web: explorador conectado al proyecto autorizado cuando el Agent Bridge está activo; modo demostración claramente separado cuando está desconectado.
+- CI: workflows de agente y build web habilitados para esta rama.
+
+**Validación pendiente:** GitHub Actions y prueba Android/Termux de esta rama. No considerar el bloque aprobado hasta revisar ambos resultados. No hay escritura web, terminal PTY, ejecución desde navegador ni relay público.
