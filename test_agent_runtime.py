@@ -177,5 +177,13 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertTrue(any(row["type"] == "step.started" for row in final["logs"]))
 
 
+    def test_exec_output_limit_fails_without_retaining_unbounded_output(self):
+        job = self.runtime.submit("salida excesiva", [{
+            "op": "exec", "argv": [sys.executable, "-c", "print('x' * 2100000)"], "timeout": 10
+        }])
+        final = self.wait_status(job["id"], "failed")
+        self.assertIn("límite combinado de salida", final["error"])
+
+
 if __name__ == "__main__":
     unittest.main()
