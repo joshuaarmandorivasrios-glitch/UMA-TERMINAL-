@@ -42,6 +42,10 @@ Se generan dos credenciales privadas: `agent.token` para el agente y `agent-appr
 `127.0.0.1`; no publiques el puerto ni el token. Para detenerlo: `bash uma.sh agent-stop`.
 Consulta `docs/AGENT_BRIDGE_V4.md` para rutas, operaciones y limitaciones.
 
+### Explorador real de proyecto v1 (rama experimental)
+
+La rama `feat/uma-real-workspace-v1` añade navegación y lectura de archivos de texto del proyecto autorizado. El explorador rechaza rutas protegidas, enlaces simbólicos directos, binarios y archivos superiores a 256 KiB. La web sigue siendo de solo lectura: no puede guardar, borrar, ejecutar comandos ni aprobar trabajos. Esta ampliación debe pasar CI y validación en Termux antes de integrarse.
+
 ### Consola web local conectada (solo lectura)
 
 Después de compilar `apps/web` con `npm install && npm run build`, inicia el puente con `bash uma.sh agent-start "$PWD" 8766` y la consola con `bash uma.sh console`. Abre `http://127.0.0.1:4174`. La consola consulta estado, trabajos y eventos minimizados; no recibe tokens, no aprueba y no ejecuta comandos. Guía y límites: `docs/LOCAL_CONSOLE_API_V1.md`.
