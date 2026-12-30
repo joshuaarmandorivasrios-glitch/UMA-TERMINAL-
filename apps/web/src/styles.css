@@ -77,3 +77,10 @@
  .terminal-tab-select{max-width:112px;font-size:8px}
  .terminal-tab-close{padding:4px}
 }
+
+/* Bloque 3 — selector de proyectos registrados */
+.project-select{border:1px solid #3b8177;background:#173b39;color:#baf2e5;border-radius:6px;padding:7px 10px;font:8px 'DM Mono';white-space:nowrap}
+.project-select:hover{background:#20534c;color:#e2fff7}
+.project-row .project-info{min-width:0}
+.project-row .project-info code{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){.project-select{font-size:7px;padding:6px 7px}.project-row.expanded{align-items:center}}
