@@ -1,0 +1,99 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from uma_projects import ProjectRegistry, ProjectError
+
+
+class ProjectRegistryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.state = self.base / "state"
+        self.root = self.base / "project-a"
+        self.root.mkdir()
+        (self.root / "src").mkdir()
+        (self.root / "src" / "main.py").write_text("print('UMA')\n", encoding="utf-8")
+        (self.root / ".env").write_text("SECRET=never", encoding="utf-8")
+        (self.root / ".git").mkdir()
+        (self.root / ".git" / "config").write_text("secret", encoding="utf-8")
+        (self.root / "large.txt").write_bytes(b"x" * (256 * 1024 + 1))
+        self.registry = ProjectRegistry(self.state)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_add_activate_and_persist_private_registry(self):
+        first = self.registry.add("Proyecto Alfa", str(self.root))
+        second_root = self.base / "project-b"
+        second_root.mkdir()
+        second = self.registry.add("Proyecto Beta", str(second_root))
+        self.assertTrue(first["active"])
+        self.assertFalse(second["active"])
+        active = self.registry.activate(second["id"])
+        self.assertTrue(active["active"])
+        restored = ProjectRegistry(self.state)
+        self.assertEqual(restored.active_id, second["id"])
+        self.assertEqual(len(restored.projects), 2)
+        self.assertEqual((self.state / "projects.json").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
+
+    def test_duplicate_names_and_overlapping_roots_are_rejected(self):
+        self.registry.add("Proyecto Alfa", str(self.root))
+        with self.assertRaises(ProjectError):
+            self.registry.add("proyecto alfa", str(self.base / "project-a"))
+        child = self.root / "src"
+        with self.assertRaises(ProjectError):
+            self.registry.add("Proyecto Hijo", str(child))
+        with self.assertRaises(ProjectError):
+            self.registry.add("Proyecto Padre", str(self.base))
+
+    def test_workspace_list_and_read_filter_secrets_and_large_files(self):
+        project = self.registry.add("Proyecto Alfa", str(self.root))
+        listing = self.registry.workspace_list(project["id"], ".")
+        names = [entry["name"] for entry in listing["entries"]]
+        self.assertIn("src", names)
+        self.assertNotIn(".env", names)
+        self.assertNotIn(".git", names)
+        large = next(entry for entry in listing["entries"] if entry["name"] == "large.txt")
+        self.assertFalse(large["readable"])
+        data = self.registry.workspace_read(project["id"], "src/main.py")
+        self.assertEqual(data["content"], "print('UMA')\n")
+        self.assertEqual(len(data["sha256"]), 64)
+
+    def test_rejects_traversal_protected_paths_and_symlinks(self):
+        project = self.registry.add("Proyecto Alfa", str(self.root))
+        for path in ("../state/projects.json", ".env", ".git/config", "/etc/passwd"):
+            with self.subTest(path=path):
+                with self.assertRaises(ProjectError):
+                    self.registry.workspace_read(project["id"], path)
+        outside = self.base / "outside.txt"
+        outside.write_text("outside", encoding="utf-8")
+        link = self.root / "escape.txt"
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("El entorno no permite enlaces simbólicos")
+        with self.assertRaises(ProjectError):
+            self.registry.workspace_read(project["id"], "escape.txt")
+
+    def test_remove_active_project_selects_next(self):
+        first = self.registry.add("Proyecto Alfa", str(self.root))
+        second_root = self.base / "project-b"
+        second_root.mkdir()
+        second = self.registry.add("Proyecto Beta", str(second_root))
+        self.registry.activate(second["id"])
+        result = self.registry.remove(second["id"])
+        self.assertEqual(result["active_id"], first["id"])
+        self.assertEqual(len(self.registry.list_projects()["projects"]), 1)
+
+    def test_public_listing_does_not_expose_absolute_paths(self):
+        self.registry.add("Proyecto Alfa", str(self.root))
+        payload = json.dumps(self.registry.list_projects())
+        self.assertNotIn(str(self.base), payload)
+
+
+if __name__ == "__main__":
+    unittest.main()
