@@ -88,8 +88,16 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - CLI: `bash uma.sh agents list`, `agents set nova /ruta/al/ejecutable`, `agents set claude claude`, `agents set codex codex`, `agents remove ID`.
 - La vista Agentes muestra catálogo, capacidades y límites. La consola no ejecuta adaptadores ni comparte credenciales; la ejecución conversacional y el enrutamiento multiagente quedan para una etapa posterior con contratos de entrada/salida y permisos por adaptador.
 - Se añadió `uma_diagnostics.py`: identificadores `UMA-AAAAMMDD-XXXXXX`, registro persistente local con máximo 200 reportes, deduplicación, límites de tamaño y redacción de patrones de tokens/contraseñas, URLs con credenciales y parámetros sensibles.
-- La vista Diagnóstico captura errores JavaScript globales y promesas rechazadas, permite generar un reporte manual, ver la traza y copiar un reporte completo mediante un botón. El reporte se conserva en `~/.uma/diagnostics.json` con permisos privados; solo se expone mediante API same-origin/loopback.
+- La vista Diagnóstico captura errores JavaScript globales, promesas rechazadas, errores de renderizado React y excepciones no controladas del servidor local; permite generar un reporte manual, ver la traza y copiar un reporte completo mediante un botón. El reporte se conserva en `~/.uma/diagnostics.json` con permisos privados; solo se expone mediante API same-origin/loopback.
 - El identificador es temporal de desarrollo. El reporte debe revisarse antes de compartirlo; la redacción reduce exposición accidental pero no garantiza eliminar todo dato privado de cualquier stack trace.
 - API: `GET /api/agents`, `GET /api/diagnostics`, `POST /api/diagnostics/report` con validación de origen local. No se añade endpoint de aprobación ni de ejecución de agentes.
 - CI añade pruebas específicas para registro de agentes, almacenamiento/redacción de diagnósticos y API.
 - Validación Android/Termux/Brave y GitHub Actions pendiente; no declarar aceptado hasta comprobar ambos.
+
+
+### Bloque 5 — CI aprobada
+
+- Agent Bridge Tests run 141+1 (ID `52685128287`): **success** en Python 3.9, 3.11 y 3.14. Compilación, módulos base, runtime, bridge, proyectos, Git, adaptadores, diagnósticos, consola, PTY, relay y shell syntax aprobados.
+- Web Console Build run 141+1 (ID `52685128257`): **success**; TypeScript y Vite.
+- El último commit probado es `1c19f43c1de8507b6e97fbd9640a7686ff37cc2b`.
+- Pendiente: sincronización y validación manual en Android/Termux/Brave.
