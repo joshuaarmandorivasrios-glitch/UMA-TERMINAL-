@@ -120,6 +120,7 @@ case "$c" in
   projects) python uma_projects.py --state "$S" "$@" ;;
   git) python uma_git.py --state "$S" "$@" ;;
   agents) python uma_agents.py --state "$S" "$@" ;;
+  agentctl) python agentctl.py --state "$S" "$@" ;;
   backup)
     f="$HOME/uma-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
     (umask 077; tar czf "$f" -C "$S" .) && sha256sum "$f" > "$f.sha256" && echo "$f"
