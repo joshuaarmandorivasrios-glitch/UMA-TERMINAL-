@@ -230,3 +230,16 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Validación cubre módulos de agentes/diagnósticos, APIs same-origin, seguridad de origen, consola, PTY, relay y compilación TypeScript/Vite.
 - Último commit de código validado: `1c19f43c1de8507b6e97fbd9640a7686ff37cc2b`.
 - Prueba manual en Android/Termux/Brave: pendiente.
+
+## Bloque 6 — Motor de trabajos y diagnóstico ampliado (implementación publicada en rama)
+
+- Cola acotada a 100 trabajos activos; 2 trabajadores por defecto; historial de hasta 500 trabajos.
+- Logs por trabajo limitados a 200 eventos; log global limitado a 5 MB; salida de procesos limitada a 2 MB combinados y respuesta a 64 KiB por canal.
+- Cancelación cooperativa de trabajos y procesos; reanudación desde el paso pendiente con invalidación de aprobaciones previas.
+- API de cola, cancelación same-origin en consola y reanudación protegida por token humano desde CLI.
+- Vista Trabajos con métricas, progreso, eventos recientes y cancelación local.
+- Se añadió recarga del registro de proyectos desde el disco para reflejar cambios hechos por el CLI mientras la consola permanece encendida.
+- Diagnóstico captura fallos HTTP/API/red, recursos, `console.error` con Error, errores React y fallos backend 5xx con ID.
+- Pruebas nuevas cubren reanudación, cancelación, límite de salida, endpoints de cola y control humano, diagnóstico backend y refresco de proyectos.
+
+**Estado:** código publicado en `feat/uma-real-workspace-v1`. GitHub Actions y validación manual Android/Termux/Brave pendientes; no declarar aceptación hasta revisar sus resultados.
