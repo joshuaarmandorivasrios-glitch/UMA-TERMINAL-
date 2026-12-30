@@ -219,10 +219,10 @@ def main():
         token = token_file.read_text(encoding="utf-8").strip()
     if not token:
         token = secrets.token_urlsafe(36)
-        token_file.write_text(token + "\n", encoding="utf-8")
         print("Token de agente creado en archivo privado:", token_file, file=sys.stderr)
-    if token_file.exists():
-        os.chmod(token_file, 0o600)
+    if not token_file.exists():
+        token_file.write_text(token + "\n", encoding="utf-8")
+    os.chmod(token_file, 0o600)
 
     approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else Path(args.state) / "agent-approval.token"
     approval_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
