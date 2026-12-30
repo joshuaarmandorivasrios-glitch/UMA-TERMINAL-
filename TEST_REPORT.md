@@ -212,3 +212,12 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - UMA Web Console Build, run 129 (ID `52682806467`): **success**; TypeScript y Vite build.
 - Se corrigió también la prueba PTY del proyecto para enviar Enter real (`\\r` como carácter de retorno, no una barra invertida literal).
 - Validación manual Android/Termux/Brave: pendiente. CI Linux no certifica el arranque real en el teléfono.
+
+
+## Bloque 5 — agentes y diagnóstico (implementación publicada)
+
+- Se añadieron los perfiles UMA Runtime, NOVA, Claude CLI y Codex CLI con registro local de ejecutables, sin almacenar credenciales.
+- Se añadieron API y vista de catálogo; los adaptadores detectados no se presentan falsamente como sesiones conectadas.
+- Se añadió el identificador de errores `UMA-AAAAMMDD-XXXXXX`, captura de errores globales del navegador, almacenamiento local privado, límite de 200 reportes y botón de copiar.
+- Se añadieron pruebas de módulos y API, y se extendió la matriz CI.
+- Estado de aceptación: pendiente de GitHub Actions y prueba manual en Android/Termux/Brave.
