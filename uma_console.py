@@ -11,6 +11,7 @@ import json
 import mimetypes
 import os
 import posixpath
+import re
 import sys
 import traceback
 import urllib.error
@@ -64,16 +65,23 @@ class BridgeClient:
         return token
 
     def get(self, path: str):
+        return self._request("GET", path)
+
+    def post(self, path: str, payload):
+        return self._request("POST", path, payload)
+
+    def _request(self, method: str, path: str, payload=None):
         if not path.startswith("/") or ".." in path.split("/"):
             raise RuntimeError("Ruta interna no válida")
-        request = urllib.request.Request(
-            self.url + path,
-            headers={"Authorization": "Bearer " + self._token(), "Accept": "application/json"},
-            method="GET",
-        )
+        headers = {"Authorization": "Bearer " + self._token(), "Accept": "application/json"}
+        raw_body = None
+        if payload is not None:
+            raw_body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(self.url + path, data=raw_body, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=3) as response:
-                if response.status != 200:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                if response.status not in (200, 202):
                     raise RuntimeError("Agent Bridge no disponible")
                 raw = response.read(1_000_001)
                 if len(raw) > 1_000_000:
@@ -82,6 +90,8 @@ class BridgeClient:
                 if not isinstance(value, dict):
                     raise RuntimeError("Respuesta del Agent Bridge no válida")
                 return value
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError("Agent Bridge rechazó la operación (HTTP %s)" % exc.code) from None
         except (OSError, urllib.error.URLError, ValueError, UnicodeError):
             raise RuntimeError("No se pudo consultar el Agent Bridge local") from None
 
@@ -110,6 +120,16 @@ def safe_jobs(value):
             "approval_required": job.get("status") == "approval_required",
         })
     return result
+
+
+def safe_queue(value):
+    raw = value.get("counts", {}) if isinstance(value, dict) else {}
+    allowed = ("queued", "running", "approval_required", "completed", "failed", "cancelled")
+    counts = {key: max(0, min(int(raw.get(key, 0)), 100000)) if isinstance(raw, dict) and type(raw.get(key, 0)) is int else 0 for key in allowed}
+    active = sum(counts[key] for key in ("queued", "running", "approval_required"))
+    return {"counts": counts, "active": active,
+            "max_active": max(1, min(int(value.get("max_active", 100)), 1000)) if type(value.get("max_active", 100)) is int else 100,
+            "max_workers": max(1, min(int(value.get("max_workers", 2)), 4)) if type(value.get("max_workers", 2)) is int else 2}
 
 
 def safe_events(value):
@@ -293,6 +313,11 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(200, {"jobs": safe_jobs(value)})
                 except (RuntimeError, ValueError):
                     return self._json(503, {"error": "No se pudieron consultar los trabajos"})
+            if parsed.path == "/api/queue":
+                try:
+                    return self._json(200, safe_queue(bridge.get("/v1/queue")))
+                except RuntimeError:
+                    return self._json(503, {"error": "No se pudo consultar la cola local"})
             if parsed.path == "/api/diagnostics":
                 query = urllib.parse.parse_qs(parsed.query)
                 try:
@@ -389,7 +414,8 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             if self.command != "POST":
                 return self._json(405, {"error": "consola de solo lectura; método no permitido"})
             parsed = urllib.parse.urlsplit(self.path)
-            if parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active" or parsed.path == "/api/diagnostics/report":
+            cancel_match = re.fullmatch(r"/api/jobs/([a-f0-9]{24})/cancel", parsed.path)
+            if parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active" or parsed.path == "/api/diagnostics/report" or cancel_match:
                 origin = self.headers.get("Origin", "")
                 host = self.headers.get("Host", "")
                 try:
@@ -417,6 +443,10 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                         item = diagnostics.report(data)
                         return self._json(201, {"id": item["id"], "time": item["time"], "source": item["source"],
                                                 "kind": item["kind"], "message": item["message"], "route": item["route"]})
+                    if cancel_match:
+                        result = bridge.post("/v1/jobs/" + cancel_match.group(1) + "/cancel", {})
+                        job = result.get("job", {})
+                        return self._json(200, {"job_id": cancel_match.group(1), "status": str(job.get("status", "unknown"))[:32]})
                     if parsed.path == "/api/terminal/sessions":
                         return self._json(201, terminal.create(data.get("rows", 28), data.get("cols", 100), data.get("title"), data.get("project_id")))
                     if parsed.path == "/api/terminal/input":
