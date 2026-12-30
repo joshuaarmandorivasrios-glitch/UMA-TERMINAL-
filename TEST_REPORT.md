@@ -147,3 +147,15 @@ Commit de código validado: `e1ad53ac32974adf182267c705a961d5517a7308`.
 - UMA Agent Bridge Tests, run 73 (`52655606066`): **success** en Python 3.9, 3.11 y 3.14; compilación, pruebas del núcleo, MCP, runtime, bridge, consola, relay, relay node y sintaxis Bash completadas.
 - Validación Android/Termux aún pendiente.
 - Vercel no se desplegó: el estado separado de Vercel reportó límite de builds del plan; no afecta el resultado de GitHub Actions.
+
+
+## Bloque 1 — Terminal inmersiva (implementación inicial)
+
+- Añadido gestor PTY POSIX local con máximo de 3 sesiones activas, buffer de salida limitado, entrada acotada, redimensionamiento de PTY y parada de grupos de procesos.
+- API de terminal añadida exclusivamente a la consola loopback; exige origen local coincidente para operaciones POST.
+- No se añade endpoint de terminal al Agent Bridge: los agentes no pueden usar la shell interactiva del operador.
+- Nueva vista de terminal de pantalla completa; oculta navegación y dashboard mientras está abierta.
+- Pruebas nuevas: ejecución real de un comando en PTY, límites de entrada, rechazo de ID inválido y parada de sesión.
+- Cobertura CI actualizada para Python 3.9, 3.11 y 3.14.
+- Compatibilidad declarada: Termux/Android y Linux POSIX. Windows requiere backend ConPTY en el bloque 10.
+- Pendiente de validación manual del usuario en Termux/Brave; no declarar el bloque aceptado hasta completar esa prueba.
