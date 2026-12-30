@@ -163,8 +163,8 @@ class AgentRuntime:
         return low in SECRET_PARTS or low.startswith(".env") or any(low.endswith(x) for x in SECRET_NAMES)
 
     def path(self, relative):
-        if not isinstance(relative, str) or not relative or "\0" in relative:
-            raise AgentError("Ruta no válida")
+        if not isinstance(relative, str) or not relative or len(relative) > 1024 or "\\0" in relative:
+            raise AgentError("Ruta no válida o demasiado larga")
         supplied = Path(relative)
         if supplied.is_absolute() or ".." in supplied.parts:
             raise AgentError("Ruta fuera del proyecto")
