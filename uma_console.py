@@ -324,7 +324,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             if not self._local_request():
                 return
             if self.path.startswith("/api/"):
-                self._json(405, {"error": "método no permitido"})
+                self._json(405, {"error": "consola de solo lectura; método no permitido"})
                 return
             return super().do_HEAD()
 
