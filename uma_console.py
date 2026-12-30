@@ -348,13 +348,17 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     if not isinstance(data, dict):
                         raise ValueError("cuerpo no válido")
                     if parsed.path == "/api/terminal/sessions":
-                        return self._json(201, terminal.create(data.get("rows", 28), data.get("cols", 100)))
+                        return self._json(201, terminal.create(data.get("rows", 28), data.get("cols", 100), data.get("title")))
                     if parsed.path == "/api/terminal/input":
                         return self._json(200, terminal.write(data.get("id"), data.get("data")))
                     if parsed.path == "/api/terminal/resize":
                         return self._json(200, terminal.resize(data.get("id"), data.get("rows", 28), data.get("cols", 100)))
                     if parsed.path == "/api/terminal/stop":
                         return self._json(200, terminal.stop(data.get("id")))
+                    if parsed.path == "/api/terminal/rename":
+                        return self._json(200, terminal.rename(data.get("id"), data.get("title")))
+                    if parsed.path == "/api/terminal/close":
+                        return self._json(200, terminal.close(data.get("id")))
                     return self._json(404, {"error": "ruta terminal no encontrada"})
                 except (TerminalError, ValueError, TypeError, UnicodeError):
                     return self._json(400, {"error": "Operación de terminal no válida"})
@@ -395,7 +399,7 @@ def main():
         bridge = BridgeClient(args.agent_url, Path(args.state).expanduser() / "agent.token")
     except ValueError as exc:
         parser.error(str(exc))
-    terminal = TerminalManager(Path(__file__).resolve().parent)
+    terminal = TerminalManager(Path(__file__).resolve().parent, state_dir=Path(args.state).expanduser() / "terminal")
     server = ThreadingHTTPServer((args.host, args.port), make_handler(dist, bridge, terminal))
     server.daemon_threads = True
     print("UMA Console local: http://%s:%d" % (args.host, args.port), flush=True)
