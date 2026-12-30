@@ -19,6 +19,12 @@ from uma_audit import AuditError
 from uma_platform import capabilities_dict
 
 
+def validate_bind_host(host):
+    if host != "127.0.0.1":
+        raise ValueError("Por seguridad, Agent Bridge solo puede escuchar en 127.0.0.1")
+    return host
+
+
 def make_handler(runtime, approval_hash, scheduler=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "UMA-Agent/4"
@@ -198,6 +204,10 @@ def main():
     parser.add_argument("--token-file", default=os.environ.get("UMA_AGENT_TOKEN_FILE", ""))
     parser.add_argument("--approval-token-file", default=os.environ.get("UMA_APPROVAL_TOKEN_FILE", ""))
     args = parser.parse_args()
+    try:
+        args.host = validate_bind_host(args.host)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     token = os.environ.get("UMA_AGENT_TOKEN", "")
     token_file = Path(args.token_file).expanduser() if args.token_file else Path(args.state) / "agent.token"
@@ -227,8 +237,6 @@ def main():
     scheduler = LocalScheduler(runtime, args.state)
     scheduler_thread = threading.Thread(target=scheduler.run_forever, daemon=True)
     scheduler_thread.start()
-    if args.host not in ("127.0.0.1", "::1", "localhost"):
-        print("ADVERTENCIA: enlace no local. Usa únicamente detrás de HTTPS + autenticación.", file=sys.stderr)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(runtime, approval_hash, scheduler))
     print("UMA Agent Bridge escuchando en http://%s:%d" % (args.host, args.port), flush=True)
     try:
