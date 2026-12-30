@@ -40,6 +40,14 @@ class LocalScheduler:
         self.lock = threading.RLock()
         self.stop_event = threading.Event()
         self.items = self._load()
+        recovered = False
+        for item in self.items.values():
+            if item.get("last_state") == "dispatching":
+                item["last_state"] = "dispatch_interrupted"
+                item["last_error"] = "El servicio se reinició durante el despacho; no se repitió la ejecución."
+                recovered = True
+        if recovered:
+            self._save()
 
     def _load(self):
         if not self.path.exists():
@@ -136,6 +144,8 @@ class LocalScheduler:
             item = self.items.get(schedule_id)
             if not item:
                 raise SchedulerError("Automatización no encontrada")
+            if item.get("last_state") == "dispatching":
+                raise SchedulerError("El despacho está en curso; espera a que termine antes de eliminar")
             job_id = item.get("last_job_id")
             if job_id:
                 try:
