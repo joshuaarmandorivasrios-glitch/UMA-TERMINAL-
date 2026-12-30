@@ -15,16 +15,16 @@ MAX_REPORTS = 200
 MAX_MESSAGE = 4000
 MAX_STACK = 9000
 _SECRET_PATTERNS = [
-    (re.compile(r"(?i)(authorization\\s*[:=]\\s*bearer\\s+)\\S+"), r"\\1[REDACTED]"),
-    (re.compile(r"(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|secret)\\s*[:=]\\s*)[^\\s,;]+"), r"\\1[REDACTED]"),
-    (re.compile(r"(?i)(https?://)[^/@\\s]+:[^/@\\s]+@"), r"\\1[REDACTED]@"),
-    (re.compile(r"(?i)([?&](?:key|token|password|secret)=)[^&\\s]+"), r"\\1[REDACTED]"),
+    (re.compile(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|secret)\s*[:=]\s*)[^\s,;]+"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@"), r"\1[REDACTED]@"),
+    (re.compile(r"(?i)([?&](?:key|token|password|secret)=)[^&\s]+"), r"\1[REDACTED]"),
 ]
 
 
 def sanitize(value, limit):
     text = str(value or "")[:limit]
-    text = text.replace("\\x00", "")
+    text = text.replace("\x00", "")
     for pattern, replacement in _SECRET_PATTERNS:
         text = pattern.sub(replacement, text)
     home = str(Path.home())
