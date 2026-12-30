@@ -4,9 +4,15 @@ on:
     branches:
       - feat/uma-hybrid-platform-foundation
       - feat/uma-real-workspace-v1
+    paths:
+      - "apps/web/**"
+      - ".github/workflows/uma-web-build.yml"
   pull_request:
     branches:
       - main
+    paths:
+      - "apps/web/**"
+      - ".github/workflows/uma-web-build.yml"
 permissions:
   contents: read
 jobs:
