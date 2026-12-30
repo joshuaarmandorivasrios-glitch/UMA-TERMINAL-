@@ -635,8 +635,15 @@ function DiagnosticsPanel() {
       await load();
     } catch(reason) {setMessage(reason instanceof Error?reason.message:"No se pudo crear el reporte.");}
   };
+  const selfTest = () => {
+    const error = new Error("Prueba controlada del capturador de errores de UMA. No representa un fallo real.");
+    error.name = "UMADiagnosticSelfTest";
+    window.dispatchEvent(new ErrorEvent("error", {message:error.message,error}));
+    setMessage("Prueba de captura enviada. El identificador aparecerá en el registro local.");
+    window.setTimeout(()=>void load(),300);
+  };
   return <section className="panel full-panel">
-    <div className="panel-head"><div><h2>Identificador de errores</h2><p>Registro temporal local para compartir fallos y corregirlos sin adivinar.</p></div><div className="diagnostic-actions"><button className="text-btn" onClick={()=>void manual()}><Plus size={14}/> Reportar problema</button><button className="text-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div></div>
+    <div className="panel-head"><div><h2>Identificador de errores</h2><p>Registro temporal local para compartir fallos y corregirlos sin adivinar.</p></div><div className="diagnostic-actions"><button className="text-btn" onClick={selfTest}><Bug size={14}/> Probar captura</button><button className="text-btn" onClick={()=>void manual()}><Plus size={14}/> Reportar problema</button><button className="text-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div></div>
     <div className="diagnostic-summary"><div><strong>{total}</strong><span>REPORTES GUARDADOS</span></div><div><strong>200</strong><span>LÍMITE LOCAL</span></div><div><strong>LOCAL</strong><span>NO SE ENVÍA A INTERNET</span></div></div>
     <div className="notice"><Bug size={16}/><span>UMA captura errores JavaScript, promesas rechazadas, fallos HTTP/API y de red, recursos que no cargan, errores React y respuestas backend 5xx. Genera IDs locales, aplica redacción de credenciales y conserva hasta 200 reportes. No registra deliberadamente contraseñas ni contenido de terminal.</span></div>
     {message&&<div className="notice">{message}</div>}
