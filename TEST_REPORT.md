@@ -234,7 +234,7 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 ## Bloque 6 — Motor de trabajos y diagnóstico ampliado (implementación publicada en rama)
 
 - Cola acotada a 100 trabajos activos; 2 trabajadores por defecto; historial de hasta 500 trabajos.
-- Logs por trabajo limitados a 200 eventos; log global limitado a 5 MB; salida de procesos limitada a 2 MB combinados y respuesta a 64 KiB por canal.
+- Logs por trabajo limitados a 200 eventos; log global limitado a 5 MB; salida de procesos limitada en streaming a 2 MB combinados y respuesta a 64 KiB por canal.
 - Cancelación cooperativa de trabajos y procesos; reanudación desde el paso pendiente con invalidación de aprobaciones previas.
 - API de cola, cancelación same-origin en consola y reanudación protegida por token humano desde CLI.
 - Vista Trabajos con métricas, progreso, eventos recientes y cancelación local.
