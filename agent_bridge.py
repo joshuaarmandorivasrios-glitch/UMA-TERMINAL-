@@ -211,25 +211,30 @@ def main():
 
     token = os.environ.get("UMA_AGENT_TOKEN", "")
     token_file = Path(args.token_file).expanduser() if args.token_file else Path(args.state) / "agent.token"
+    token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(token_file.parent, 0o700)
+    if token_file.is_symlink():
+        parser.error("El archivo del token de agente no puede ser un enlace simbólico")
     if not token and token_file.is_file():
         token = token_file.read_text(encoding="utf-8").strip()
     if not token:
         token = secrets.token_urlsafe(36)
-        token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        token_file.write_text(token + "\n", encoding="utf-8")
+        token_file.write_text(token + "\\n", encoding="utf-8")
+        print("Token de agente creado en archivo privado:", token_file, file=sys.stderr)
+    if token_file.exists():
         os.chmod(token_file, 0o600)
-        print("Token del agente guardado en:", token_file, file=sys.stderr)
-        print("TOKEN (cópialo y guárdalo en un gestor seguro):", token, file=sys.stderr)
 
     approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else Path(args.state) / "agent-approval.token"
+    approval_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(approval_file.parent, 0o700)
+    if approval_file.is_symlink():
+        parser.error("El archivo de aprobación no puede ser un enlace simbólico")
     if approval_file.is_file():
         approval_token = approval_file.read_text(encoding="utf-8").strip()
     else:
         approval_token = secrets.token_urlsafe(36)
-        approval_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        approval_file.write_text(approval_token + "\n", encoding="utf-8")
-        os.chmod(approval_file, 0o600)
-        print("TOKEN DE APROBACIÓN HUMANA (no compartir con el agente):", approval_token, file=sys.stderr)
+        approval_file.write_text(approval_token + "\\n", encoding="utf-8")
+    os.chmod(approval_file, 0o600)
 
     import hashlib
     approval_hash = hashlib.sha256(approval_token.encode()).digest()
