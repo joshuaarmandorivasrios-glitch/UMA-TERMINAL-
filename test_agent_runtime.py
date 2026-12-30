@@ -84,6 +84,17 @@ class AgentRuntimeTests(unittest.TestCase):
             with self.assertRaises(AgentError):
                 self.runtime.path(path)
 
+    def test_symlink_inside_project_is_rejected(self):
+        target = self.root / "real"
+        target.mkdir()
+        (target / "safe.txt").write_text("safe", encoding="utf-8")
+        try:
+            os.symlink(target, self.root / "alias")
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AgentError):
+            self.runtime.path("alias/safe.txt")
+
     def test_listing_hides_protected_names(self):
         (self.root / ".env").write_text("hidden")
         (self.root / ".git").mkdir()
