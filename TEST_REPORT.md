@@ -159,3 +159,13 @@ Commit de código validado: `e1ad53ac32974adf182267c705a961d5517a7308`.
 - Cobertura CI actualizada para Python 3.9, 3.11 y 3.14.
 - Compatibilidad declarada: Termux/Android y Linux POSIX. Windows requiere backend ConPTY en el bloque 10.
 - Pendiente de validación manual del usuario en Termux/Brave; no declarar el bloque aceptado hasta completar esa prueba.
+
+
+## Bloque 2 — Gestor de sesiones PTY (implementación)
+- Se amplió el gestor local para mantener hasta tres shells PTY independientes.
+- La consola permite crear, seleccionar, renombrar, detener y cerrar terminales mediante pestañas.
+- La salida y el cursor se mantienen separados por sesión en la interfaz; cada sesión conserva su propio historial de comandos en memoria mientras la vista permanece abierta.
+- Se guardan únicamente metadatos mínimos de sesión en `~/.uma/terminal/sessions.json`, con permisos privados y reemplazo atómico. No se persisten comandos, salida, tokens ni variables de entorno.
+- Las sesiones que estaban activas cuando se reinicia la consola se marcan `interrupted`. El PTY no es persistente entre reinicios y debe crearse una sesión nueva.
+- Se añadieron pruebas de límite de concurrencia, aislamiento, renombrado, cierre, permisos del archivo de metadatos, recuperación de estado y API same-origin.
+- La validación CI y la prueba manual en Termux/Brave quedan pendientes hasta que finalicen.
