@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/uma-hybrid-platform-foundation
+      - feat/uma-real-workspace-v1
   pull_request:
     branches:
       - main
