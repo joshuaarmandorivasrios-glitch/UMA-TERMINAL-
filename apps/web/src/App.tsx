@@ -9,13 +9,14 @@ import {
   PanelBottomClose, Sparkles, Clock3, Zap, LockKeyhole, Code2
 } from "lucide-react";
 
-type Section = "overview" | "workspace" | "projects" | "git" | "agents" | "terminal" | "activity" | "security" | "diagnostics";
+type Section = "overview" | "workspace" | "projects" | "git" | "agents" | "jobs" | "terminal" | "activity" | "security" | "diagnostics";
 const nav: { id: Section; label: string; icon: typeof LayoutDashboard; group: string }[] = [
   { id: "overview", label: "Resumen", icon: LayoutDashboard, group: "PLATAFORMA" },
   { id: "workspace", label: "Espacio de código", icon: Code2, group: "PLATAFORMA" },
   { id: "projects", label: "Proyectos", icon: FolderGit2, group: "PLATAFORMA" },
   { id: "git", label: "Git / GitHub", icon: GitBranch, group: "PLATAFORMA" },
   { id: "agents", label: "Agentes", icon: Bot, group: "AUTOMATIZACIÓN" },
+  { id: "jobs", label: "Trabajos", icon: Boxes, group: "AUTOMATIZACIÓN" },
   { id: "terminal", label: "Terminal", icon: TerminalSquare, group: "AUTOMATIZACIÓN" },
   { id: "activity", label: "Actividad", icon: Activity, group: "SISTEMA" },
   { id: "security", label: "Seguridad", icon: ShieldCheck, group: "SISTEMA" },
@@ -379,6 +380,7 @@ export default function App() {
           </section>}          {section === "git" && <GitPanel projectId={activeProjectId} projectName={activeProject?.name || ""} refreshKey={refreshKey}/>}
 
           {section === "agents" && <AgentsPanel bridgeConnected={bridgeStatus.connected} liveJobs={liveJobs} bridgeError={bridgeError}/>}
+          {section === "jobs" && <JobsPanel/>}
           {section === "diagnostics" && <DiagnosticsPanel/>}
 
           {section === "terminal" && <TerminalView projectId={activeProjectId || undefined} onExit={() => openSection("overview")}/>}
@@ -401,6 +403,7 @@ const descriptions: Record<Section, string> = {
   projects: "Registra y cambia entre espacios de trabajo locales independientes.",
   git: "Consulta ramas, cambios, diferencias e historial de tus repositorios locales.",
   agents: "Consulta las capacidades del motor local y sus límites de seguridad.",
+  jobs: "Cola de ejecución, estados, registros y controles de cancelación/reanudación.",
   terminal: "Terminal local interactiva a pantalla completa. Los comandos se ejecutan en este dispositivo.",
   activity: "Historial de validaciones, operaciones y eventos de la plataforma.",
   security: "Permisos, aprobaciones y protección de tus dispositivos.",
@@ -529,6 +532,75 @@ function AgentsPanel({bridgeConnected,liveJobs,bridgeError}:{bridgeConnected:boo
     <div className="notice"><TerminalSquare size={16}/><span>Configurar desde Termux: <code>bash uma.sh agents list</code> · <code>bash uma.sh agents set nova /ruta/al/ejecutable</code> · <code>bash uma.sh agents set claude claude</code> · <code>bash uma.sh agents set codex codex</code> · <code>bash uma.sh agents remove ID</code>.</span></div>
     <div className="capability-grid"><Capability icon={<FileText/>} title="Archivos" text="Operaciones del Runtime local con rutas protegidas."/><Capability icon={<TerminalSquare/>} title="Procesos" text="Procesos acotados; no se considera un sandbox."/><Capability icon={<ShieldCheck/>} title="Aprobaciones" text="Solo el operador local puede aprobar acciones sensibles."/></div>
     <div className="live-job-list"><h3>Trabajos recientes del dispositivo</h3>{bridgeConnected&&liveJobs.length?liveJobs.map(job=><div className="live-job" key={job.id}><div><strong>{job.title}</strong><small>{job.completed_count}/{job.step_count} pasos · {job.id.slice(0,10)}</small></div><span className={job.approval_required?"job-waiting":"job-status"}>{job.approval_required?"REQUIERE APROBACIÓN":job.status.toUpperCase()}</span></div>):<p>{bridgeConnected?"No hay trabajos recientes.":bridgeError}</p>}</div>
+  </section>;
+}
+
+
+type QueueInfo = {counts:Record<string,number>;active:number;max_active:number;max_workers:number};
+function JobsPanel() {
+  const [jobs,setJobs] = useState<LiveJob[]>([]);
+  const [events,setEvents] = useState<LiveEvent[]>([]);
+  const [queue,setQueue] = useState<QueueInfo>({counts:{},active:0,max_active:100,max_workers:2});
+  const [loading,setLoading] = useState(true);
+  const [error,setError] = useState("");
+  const [busy,setBusy] = useState("");
+  const load = async () => {
+    try {
+      const [jobsResponse,queueResponse,eventsResponse] = await Promise.all([
+        fetch("/api/jobs?limit=50",{cache:"no-store"}),
+        fetch("/api/queue",{cache:"no-store"}),
+        fetch("/api/events?limit=100",{cache:"no-store"})
+      ]);
+      if(!jobsResponse.ok || !queueResponse.ok || !eventsResponse.ok) throw new Error("No se pudo consultar el motor local de trabajos.");
+      const [jobsData,queueData,eventData] = await Promise.all([jobsResponse.json(),queueResponse.json(),eventsResponse.json()]);
+      setJobs(Array.isArray(jobsData.jobs)?jobsData.jobs:[]);
+      setQueue(queueData);
+      setEvents(Array.isArray(eventData.events)?eventData.events:[]);
+      setError("");
+    } catch(reason) {
+      setError(reason instanceof Error?reason.message:"Error al consultar trabajos.");
+    } finally { setLoading(false); }
+  };
+  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),5000);return()=>window.clearInterval(timer);},[]);
+  const cancel = async (job:LiveJob) => {
+    if(!window.confirm("¿Cancelar el trabajo «"+job.title+"»?")) return;
+    setBusy(job.id);
+    try {
+      const response=await fetch("/api/jobs/"+encodeURIComponent(job.id)+"/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+      if(!response.ok) throw new Error("El motor no pudo cancelar el trabajo.");
+      await load();
+    } catch(reason) {setError(reason instanceof Error?reason.message:"No se pudo cancelar el trabajo.");}
+    finally {setBusy("");}
+  };
+  const count=(key:string)=>queue.counts[key]||0;
+  const label=(status:string)=>status==="approval_required"?"REQUIERE APROBACIÓN":status==="completed"?"COMPLETADO":status==="running"?"EN EJECUCIÓN":status==="queued"?"EN COLA":status==="failed"?"FALLÓ":status==="cancelled"?"CANCELADO":status.toUpperCase();
+  return <section className="panel full-panel">
+    <div className="panel-head"><div><h2>Motor de trabajos</h2><p>Cola acotada, ejecución concurrente, registros por trabajo y controles del operador.</p></div><button className="text-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div>
+    <div className="job-queue-stats">
+      <div><strong>{count("queued")}</strong><span>EN COLA</span></div>
+      <div><strong>{count("running")}</strong><span>EJECUTANDO</span></div>
+      <div><strong>{count("approval_required")}</strong><span>APROBACIÓN</span></div>
+      <div><strong>{queue.active}/{queue.max_active}</strong><span>CAPACIDAD ACTIVA</span></div>
+      <div><strong>{queue.max_workers}</strong><span>TRABAJADORES MÁX.</span></div>
+    </div>
+    {error&&<div className="workspace-error">{error}</div>}
+    {loading&&!jobs.length?<div className="empty-state">Consultando trabajos locales…</div>:jobs.length?jobs.map(job=>{
+      const logs=events.filter(event=>event.job_id===job.id).slice(-4).reverse();
+      const canCancel=["queued","running","approval_required"].includes(job.status);
+      const canResume=["failed","cancelled"].includes(job.status);
+      return <article className="job-card" key={job.id}>
+        <div className="job-card-head"><div><strong>{job.title}</strong><small>{job.id} · {job.completed_count}/{job.step_count} pasos · {job.updated?new Date(job.updated*1000).toLocaleString("es-HN"):"—"}</small></div><span className={"job-state "+job.status}>{label(job.status)}</span></div>
+        <div className="job-progress"><i style={{width:Math.min(100,job.step_count?job.completed_count/job.step_count*100:0)+"%"}}/></div>
+        <div className="job-card-actions">
+          {canCancel&&<button className="text-btn" disabled={busy===job.id} onClick={()=>void cancel(job)}>{busy===job.id?"Cancelando…":"Cancelar trabajo"}</button>}
+          {canResume&&<span className="job-resume-hint">Reanudar desde Termux: <code>bash uma.sh agentctl resume {job.id}</code></span>}
+          {job.approval_required&&<span className="job-resume-hint">La aprobación exacta solo se realiza en Termux.</span>}
+        </div>
+        {logs.length>0&&<div className="job-log-list">{logs.map((event,index)=><div key={event.type+"-"+event.time+"-"+index}><time>{event.time?new Date(event.time*1000).toLocaleTimeString("es-HN"):"—"}</time><span>{event.type}</span><small>{event.detail.op||""}{typeof event.detail.index==="number"?" · paso "+(event.detail.index+1):""}</small></div>)}</div>}
+      </article>;
+    }):<div className="empty-state">No hay trabajos recientes en el motor local.</div>}
+    <div className="notice"><ShieldCheck size={16}/><span>La consola puede solicitar cancelación desde este dispositivo. Reanudar un trabajo requiere confirmación y token humano en Termux; cualquier paso de escritura, borrado o ejecución vuelve a exigir aprobación exacta.</span></div>
+    <div className="notice"><TerminalSquare size={16}/><span>CLI: <code>bash uma.sh agentctl list</code> · <code>queue</code> · <code>show ID</code> · <code>events</code> · <code>cancel ID</code> · <code>resume ID</code> · <code>approve ID</code>.</span></div>
   </section>;
 }
 
