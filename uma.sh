@@ -1,35 +1,140 @@
 #!/usr/bin/env bash
-# bash uma.sh setup | start RUTA [nombre=RUTA] | agent-start RUTA [PUERTO] | agent-stop | projects list|add|activate|remove | console | stop | restart | status | backup | restore COPIA | test
-cd "$(dirname "$0")"; S="${UMA_STATE:-$HOME/.uma}"; mkdir -p -m 700 "$S"
-running() { [ -f "$S/server.pid" ] && kill -0 "$(cat "$S/server.pid")" 2>/dev/null; }
-start() { running && { echo "Ya está encendido"; return; }
+# UMA local services and operator tools. State is private to this Termux user.
+cd "$(dirname "$0")" || exit 1
+S="${UMA_STATE:-$HOME/.uma}"
+mkdir -p -m 700 "$S"
+
+pid_matches() {
+  local file="$1" script="$2" pid args
+  [ -f "$file" ] || return 1
+  pid="$(cat "$file" 2>/dev/null)"
+  [[ "$pid" =~ ^[0-9]+$ ]] || { rm -f "$file"; return 1; }
+  if [ -r "/proc/$pid/cmdline" ]; then
+    args="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)"
+  else
+    args="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+  fi
+  case "$args" in
+    *"$script"*) return 0 ;;
+    *) rm -f "$file"; return 1 ;;
+  esac
+}
+
+stop_pid() {
+  local file="$1" script="$2" pid
+  if pid_matches "$file" "$script"; then
+    pid="$(cat "$file")"
+    kill "$pid" 2>/dev/null || true
+    for _ in 1 2 3 4 5; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.2
+    done
+  fi
+  rm -f "$file"
+}
+
+running() { pid_matches "$S/server.pid" "server.py"; }
+agent_running() { pid_matches "$S/agent.pid" "agent_bridge.py"; }
+console_running() { pid_matches "$S/console.pid" "uma_console.py"; }
+
+start() {
+  running && { echo "Servidor UMA ya está encendido"; return 0; }
   [ $# -gt 0 ] || { echo "Indica la carpeta del proyecto"; return 1; }
-  printf '%s\n' "$@" > "$S/args"; nohup python server.py "$@" > "$S/server.log" 2>&1 & echo $! > "$S/server.pid"; sleep 1; cat "$S/server.log"; }
-stop() { running && kill "$(cat "$S/server.pid")"; rm -f "$S/server.pid"; echo "Servidor UMA detenido"; }
-agent_running() { [ -f "$S/agent.pid" ] && kill -0 "$(cat "$S/agent.pid")" 2>/dev/null; }
+  printf '%s\n' "$@" > "$S/args"
+  nohup env UMA_STATE="$S" python server.py "$@" > "$S/server.log" 2>&1 &
+  echo $! > "$S/server.pid"
+  sleep 1
+  if running; then echo "Servidor UMA iniciado"; else rm -f "$S/server.pid"; tail -30 "$S/server.log"; return 1; fi
+}
+
+stop() {
+  stop_pid "$S/server.pid" "server.py"
+  echo "Servidor UMA detenido"
+}
+
 agent_start() {
   [ $# -ge 1 ] || { echo "Indica la carpeta del proyecto"; return 1; }
-  agent_running && { echo "Agente UMA ya está encendido"; return 0; }
+  agent_running && { echo "Agent Bridge ya está encendido"; return 0; }
   nohup env UMA_STATE="$S" python agent_bridge.py "$1" --state "$S" --port "${2:-8766}" > "$S/agent.log" 2>&1 &
-  echo $! > "$S/agent.pid"; sleep 1; cat "$S/agent.log"
+  echo $! > "$S/agent.pid"
+  sleep 1
+  if agent_running; then
+    echo "Agent Bridge iniciado en 127.0.0.1:${2:-8766}"
+  else
+    rm -f "$S/agent.pid"
+    echo "No se pudo iniciar Agent Bridge:"
+    tail -40 "$S/agent.log" 2>/dev/null || true
+    return 1
+  fi
 }
-agent_stop() { agent_running && kill "$(cat "$S/agent.pid")"; rm -f "$S/agent.pid"; echo "Puente del agente detenido"; }
-c="$1"; shift
+
+agent_stop() {
+  stop_pid "$S/agent.pid" "agent_bridge.py"
+  echo "Agent Bridge detenido"
+}
+
+console_start() {
+  console_running && { echo "Consola UMA ya está encendida"; return 0; }
+  nohup env UMA_STATE="$S" python uma_console.py > "$S/console.log" 2>&1 &
+  echo $! > "$S/console.pid"
+  sleep 1
+  if console_running; then
+    echo "Consola UMA iniciada en http://127.0.0.1:4174"
+  else
+    rm -f "$S/console.pid"
+    echo "No se pudo iniciar la consola:"
+    tail -40 "$S/console.log" 2>/dev/null || true
+    return 1
+  fi
+}
+
+console_stop() {
+  stop_pid "$S/console.pid" "uma_console.py"
+  echo "Consola UMA detenida"
+}
+
+c="$1"; shift || true
 case "$c" in
- setup) command -v python >/dev/null && command -v git >/dev/null || { echo "Falta python o git"; exit 1; }
-   [ -f "$S/clients.json" ] && { echo "Ya configurado; no cambio las claves"; exit 0; }
-   for a in "chatgpt 2" "claude 2" "nova 0"; do echo "$a"; python admin.py add $a; done; python admin.py panel;;
- start) start "$@";;
- stop) stop;;
- restart) stop; mapfile -t A < "$S/args"; sleep 1; start "${A[@]}";;
- agent-start) agent_start "$@";;
- agent-stop) agent_stop;;
- status) running && echo "Servidor UMA: encendido" || echo "Servidor UMA: apagado"
-   agent_running && echo "Puente del agente: encendido" || echo "Puente del agente: apagado";;
- backup) f="$HOME/uma-backup-$(date +%Y%m%d-%H%M%S).tar.gz"; (umask 077; tar czf "$f" -C "$S" .) && sha256sum "$f" > "$f.sha256" && echo "$f";;
- restore) running && { echo "Primero: bash uma.sh stop"; exit 1; }; sha256sum -c "$1.sha256" && tar xzf "$1" -C "$S";;
- projects) python uma_projects.py --state "$S" "$@";;
- console) python uma_console.py;;
- test) python -m py_compile uma_console.py uma_terminal.py uma_projects.py test_uma_console.py test_uma_terminal.py test_uma_projects.py relay/uma_relay.py relay_node.py && python test_core.py && python test_mcp.py && python test_agent_runtime.py && python test_agent_bridge.py && python test_uma_projects.py && python test_uma_console.py && python test_uma_terminal.py && python -m unittest discover -s relay -p 'test_uma_relay.py' -v && python test_relay_node.py;;
- *) sed -n 2p uma.sh;;
+  setup)
+    command -v python >/dev/null && command -v git >/dev/null || { echo "Falta python o git"; exit 1; }
+    [ -f "$S/clients.json" ] && { echo "Ya configurado; no cambio las claves"; exit 0; }
+    for a in "chatgpt 2" "claude 2" "nova 0"; do echo "$a"; python admin.py add $a; done
+    python admin.py panel
+    ;;
+  start) start "$@" ;;
+  stop) stop ;;
+  restart)
+    stop
+    if [ -f "$S/args" ]; then mapfile -t A < "$S/args"; start "${A[@]}"; else echo "No hay argumentos guardados para reiniciar"; exit 1; fi
+    ;;
+  agent-start) agent_start "$@" ;;
+  agent-stop) agent_stop ;;
+  console) python uma_console.py ;;
+  console-start) console_start ;;
+  console-stop) console_stop ;;
+  status)
+    running && echo "Servidor UMA: encendido" || echo "Servidor UMA: apagado"
+    agent_running && echo "Puente del agente: encendido" || echo "Puente del agente: apagado"
+    console_running && echo "Consola web: encendida" || echo "Consola web: apagada"
+    ;;
+  projects) python uma_projects.py --state "$S" "$@" ;;
+  git) python uma_git.py --state "$S" "$@" ;;
+  backup)
+    f="$HOME/uma-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+    (umask 077; tar czf "$f" -C "$S" .) && sha256sum "$f" > "$f.sha256" && echo "$f"
+    ;;
+  restore)
+    running && { echo "Primero: bash uma.sh stop"; exit 1; }
+    console_running && { echo "Primero: bash uma.sh console-stop"; exit 1; }
+    agent_running && { echo "Primero: bash uma.sh agent-stop"; exit 1; }
+    sha256sum -c "$1.sha256" && tar xzf "$1" -C "$S"
+    ;;
+  test)
+    python -m py_compile uma_console.py uma_terminal.py uma_projects.py uma_git.py test_uma_console.py test_uma_terminal.py test_uma_projects.py test_uma_git.py relay/uma_relay.py relay_node.py &&
+    python test_core.py && python test_mcp.py && python test_agent_runtime.py &&
+    python test_agent_bridge.py && python test_uma_projects.py && python test_uma_git.py &&
+    python test_uma_console.py && python test_uma_terminal.py &&
+    python -m unittest discover -s relay -p 'test_uma_relay.py' -v && python test_relay_node.py
+    ;;
+  *) sed -n '2p' uma.sh ;;
 esac
