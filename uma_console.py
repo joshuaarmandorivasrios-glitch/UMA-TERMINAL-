@@ -344,7 +344,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             if parsed.path == "/api/projects":
                 if projects is None:
                     return self._json(503, {"error": "Registro de proyectos no disponible"})
-                return self._json(200, projects.list_projects())
+                return self._json(200, projects.refresh())
             if parsed.path == "/api/workspace/list":
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
@@ -352,6 +352,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     project_id = query.get("project_id", [None])[0]
                     if projects is None:
                         return self._json(503, {"error": "Registro de proyectos no disponible"})
+                    projects.refresh()
                     return self._json(200, projects.workspace_list(project_id, relative))
                 except ProjectError:
                     return self._json(400, {"error": "No se pudo listar esa carpeta"})
@@ -362,6 +363,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     project_id = query.get("project_id", [None])[0]
                     if projects is None:
                         return self._json(503, {"error": "Registro de proyectos no disponible"})
+                    projects.refresh()
                     return self._json(200, projects.workspace_read(project_id, relative))
                 except ProjectError:
                     return self._json(400, {"error": "No se pudo leer el archivo; revisa ruta y tamaño"})
@@ -371,6 +373,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
                     project_id = query.get("project_id", [None])[0]
+                    projects.refresh()
                     project = projects.get(project_id)
                     git = GitWorkspace(project["path"])
                     if parsed.path == "/api/git/status":
@@ -448,6 +451,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     if parsed.path == "/api/projects/active":
                         if projects is None:
                             return self._json(503, {"error": "Registro de proyectos no disponible"})
+                        projects.refresh()
                         return self._json(200, projects.activate(data.get("project_id")))
                     if parsed.path == "/api/diagnostics/report":
                         item = diagnostics.report(data)
@@ -461,6 +465,8 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                         job = result.get("job", {})
                         return self._json(200, {"job_id": cancel_match.group(1), "status": str(job.get("status", "unknown"))[:32]})
                     if parsed.path == "/api/terminal/sessions":
+                        if projects is not None:
+                            projects.refresh()
                         return self._json(201, terminal.create(data.get("rows", 28), data.get("cols", 100), data.get("title"), data.get("project_id")))
                     if parsed.path == "/api/terminal/input":
                         return self._json(200, terminal.write(data.get("id"), data.get("data")))
