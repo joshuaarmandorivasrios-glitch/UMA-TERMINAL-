@@ -34,8 +34,9 @@ class TerminalError(Exception):
 
 
 class TerminalManager:
-    def __init__(self, workspace, max_sessions=MAX_SESSIONS, state_dir=None):
+    def __init__(self, workspace, max_sessions=MAX_SESSIONS, state_dir=None, project_registry=None):
         self.workspace = Path(workspace).expanduser().resolve()
+        self.project_registry = project_registry
         if not self.workspace.is_dir():
             raise ValueError("El espacio de trabajo de la terminal no existe")
         self.max_sessions = max(1, min(int(max_sessions), MAX_SESSIONS))
@@ -66,6 +67,8 @@ class TerminalManager:
                 "created": item.get("created") if isinstance(item.get("created"), (int, float)) else time.time(),
                 "updated": item.get("updated") if isinstance(item.get("updated"), (int, float)) else time.time(),
                 "status": "interrupted" if item.get("status") == "running" else str(item.get("status", "closed"))[:16],
+                "project_id": item.get("project_id") if isinstance(item.get("project_id"), str) else None,
+                "project_name": item.get("project_name")[:48] if isinstance(item.get("project_name"), str) else None,
             })
         return clean[-MAX_HISTORY:]
 
@@ -117,7 +120,16 @@ class TerminalManager:
             raise TerminalError("No se encontró una shell local compatible")
         return candidate
 
-    def create(self, rows=24, cols=80, title=None):
+    def create(self, rows=24, cols=80, title=None, project_id=None):
+        project = None
+        if project_id is not None:
+            if self.project_registry is None:
+                raise TerminalError("El registro de proyectos no está disponible")
+            try:
+                project = self.project_registry.get(project_id)
+            except Exception as exc:
+                raise TerminalError(str(exc)) from None
+        cwd = Path(project["path"]) if project else self.workspace
         with self.lock:
             if self.closed:
                 raise TerminalError("La terminal está cerrada")
@@ -139,7 +151,7 @@ class TerminalManager:
             env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor"})
             try:
                 proc = subprocess.Popen(
-                    [shell, "-i"], cwd=str(self.workspace), env=env,
+                    [shell, "-i"], cwd=str(cwd), env=env,
                     stdin=slave, stdout=slave, stderr=slave,
                     close_fds=True, start_new_session=True,
                 )
@@ -155,6 +167,8 @@ class TerminalManager:
                 "id": sid, "title": title, "process": proc, "fd": master,
                 "buffer": bytearray(), "base": 0, "created": now,
                 "updated": now, "status": "running", "reader": None,
+                "project_id": project["id"] if project else None,
+                "project_name": project["name"] if project else None,
             }
             self.sessions[sid] = session
             self._upsert_record(self._record(session))
@@ -222,6 +236,8 @@ class TerminalManager:
             "id": session["id"], "title": session["title"],
             "status": "running" if proc.poll() is None else "exited",
             "created": session["created"], "updated": session["updated"],
+            "project_id": session.get("project_id"),
+            "project_name": session.get("project_name"),
         }
 
     def list_sessions(self):
