@@ -180,6 +180,25 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertTrue(any(row["type"] == "step.started" for row in final["logs"]))
 
 
+    def test_kill_switch_cancels_running_process_and_blocks_new_jobs(self):
+        job = self.runtime.submit("proceso que se detiene", [{
+            "op": "exec", "argv": [sys.executable, "-c", "import time; time.sleep(30)"], "timeout": 60
+        }])
+        job = self.wait_status(job["id"], "approval_required")
+        pending = self.runtime.pending_approval(job["id"])
+        self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        self.wait_status(job["id"], "running")
+        result = self.runtime.engage_kill_switch()
+        self.assertTrue(result["active"])
+        final = self.wait_status(job["id"], "cancelled")
+        self.assertEqual(final["status"], "cancelled")
+        with self.assertRaises(AgentError):
+            self.runtime.submit("bloqueado", [{"op": "list", "path": "."}])
+        released = self.runtime.release_kill_switch()
+        self.assertFalse(released["active"])
+        next_job = self.runtime.submit("después del stop", [{"op": "list", "path": "."}])
+        self.assertEqual(self.wait_status(next_job["id"], "completed")["status"], "completed")
+
     def test_exec_output_limit_fails_without_retaining_unbounded_output(self):
         job = self.runtime.submit("salida excesiva", [{
             "op": "exec", "argv": [sys.executable, "-c", "print('x' * 2100000)"], "timeout": 10
