@@ -1,6 +1,7 @@
 """Catálogo local de agentes y adaptadores CLI explícitos; nunca almacena credenciales."""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -79,3 +80,34 @@ class AgentRegistry:
 
     def list_agents(self, runtime_connected=False):
         return {"agents": [self.get(key, runtime_connected) for key in PROFILES]}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="UMA independent agent adapter registry")
+    parser.add_argument("--state", default=str(Path.home() / ".uma"))
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("list", help="list agent profiles and adapter readiness")
+    configure = sub.add_parser("set", help="configure a local executable adapter")
+    configure.add_argument("agent_id", choices=("nova", "claude", "codex"))
+    configure.add_argument("executable")
+    remove = sub.add_parser("remove", help="remove a local executable adapter")
+    remove.add_argument("agent_id", choices=("nova", "claude", "codex"))
+    args = parser.parse_args()
+    registry = AgentRegistry(args.state)
+    try:
+        if args.action == "list":
+            for row in registry.list_agents()["agents"]:
+                print("%-12s %-20s %s" % (row["id"], row["status"], row["name"]))
+        elif args.action == "set":
+            row = registry.configure(args.agent_id, args.executable)
+            print("Adaptador configurado: %s (%s)" % (row["name"], row["status"]))
+            print("Nota: ejecutable detectado; todavía no se inicia una conversación.")
+        elif args.action == "remove":
+            registry.remove(args.agent_id)
+            print("Adaptador eliminado: %s" % args.agent_id)
+    except ValueError as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
