@@ -106,6 +106,23 @@ class AgentRuntimeTests(unittest.TestCase):
             ])
         self.assertEqual(self.runtime.jobs, {})
 
+    def test_restart_persists_compacted_logs_and_results(self):
+        job = self.runtime.submit("lectura acotada", [{"op": "list", "path": "."}])
+        job = self.wait_status(job["id"], "completed")
+        data = json.loads(self.runtime.jobs_file.read_text(encoding="utf-8"))
+        data[job["id"]]["logs"] = [
+            {"time": time.time(), "job_id": job["id"], "type": "test", "detail": "x" * 5000}
+            for _ in range(60)
+        ]
+        self.runtime.jobs_file.write_text(json.dumps(data), encoding="utf-8")
+        restarted = AgentRuntime(self.root, self.state, self.token)
+        recovered = restarted.get(job["id"])
+        self.assertEqual(len(recovered["logs"]), 50)
+        self.assertLessEqual(len(recovered["logs"][0]["detail"]), 1024)
+        persisted = json.loads(restarted.jobs_file.read_text(encoding="utf-8"))
+        self.assertEqual(len(persisted[job["id"]]["logs"]), 50)
+        self.assertLessEqual(len(persisted[job["id"]]["logs"][0]["detail"]), 1024)
+
     def test_authentication_constant_interface(self):
         self.assertTrue(self.runtime.authenticate(self.token))
         self.assertFalse(self.runtime.authenticate("wrong-token"))

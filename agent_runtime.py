@@ -185,9 +185,11 @@ class AgentRuntime:
                     or not isinstance(job.get("results"), list) or len(job["results"]) > MAX_STEPS
                     or not isinstance(job.get("logs"), list)):
                 raise AgentError("El registro local contiene un trabajo mal formado")
-            job["results"] = [_compact_result(item) for item in job["results"]]
+            old_results = job["results"]
+            old_logs = job["logs"]
+            job["results"] = [_compact_result(item) for item in old_results]
             clean_logs = []
-            for item in job["logs"][-MAX_JOB_LOGS:]:
+            for item in old_logs[-MAX_JOB_LOGS:]:
                 if isinstance(item, dict):
                     event_time = item.get("time")
                     clean_logs.append({
@@ -197,6 +199,13 @@ class AgentRuntime:
                         "detail": redact(str(item.get("detail", "")))[:MAX_AUDIT_DETAIL],
                     })
             job["logs"] = clean_logs
+            if job["results"] != old_results or job["logs"] != old_logs:
+                self._recovery_count += 1
+            if job.get("error") is not None:
+                cleaned_error = redact(str(job["error"]))[:2048]
+                if cleaned_error != job["error"]:
+                    job["error"] = cleaned_error
+                    self._recovery_count += 1
             if type(job.get("cancel_requested")) is not bool:
                 job["cancel_requested"] = False
             invalid_step = False
