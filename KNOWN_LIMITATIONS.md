@@ -1,13 +1,33 @@
-# Limitaciones y pendiente
-- ChatGPT: su conector admite OAuth o sin autenticación; UMA exige cabecera Bearer y no tiene OAuth,
-  así que **ChatGPT no puede conectarse directamente** a esta versión.
-- MCP escrito a mano: sin recursos, prompts, sesiones ni cancelación; no probado con el SDK oficial
-  (no estaba disponible). Claude Code no probado.
-- Sin API de GitHub, cambio de rama, stash, remotos ni resolución de conflictos.
-- Sin delegación entre agentes, notificaciones, reintentos, edición o fechas en tareas.
-- Sin PTY: no hay shell, programas interactivos, Ctrl/Alt/Shift ni señal de interrupción
-  (Ctrl+C del panel mata el proceso).
-- Editor sin números de línea, resaltado ni buscar/reemplazar. Sin árbol ni paneles redimensionables.
-- NOVA: solo listado de archivos y ejecución aprobada; probado sin el repositorio real.
-- Sin exportar/importar configuración. Sin probar en Android, Termux, ARM64 ni Windows.
-- Las tareas programadas se guardan en el proyecto `principal` y solo corren con el servidor encendido.
+# Limitaciones y alcance verificado
+
+## Conectividad y agentes
+- ChatGPT no puede conectarse directamente a esta instalación local: el Agent Bridge exige Bearer local y no implementa OAuth para un conector remoto.
+- El servidor MCP usa stdio y un protocolo JSON-RPC implementado en el proyecto. Está cubierto por pruebas propias, pero aún no se ha validado con el SDK oficial ni con un cliente MCP real.
+- MCP no ofrece todavía recursos, prompts, cancelación de solicitudes ni sesiones persistentes.
+- No existe todavía identidad criptográfica independiente por agente ni política granular de scopes/cuotas por identidad. Cada Agent Bridge tiene un token de agente asociado a su proyecto autorizado; el runtime aplica límites compartidos por instancia (100 trabajos activos, hasta 4 workers configurables; el valor predeterminado es 2).
+- No hay delegación real entre agentes ni adaptadores externos conectados. Los perfiles de agentes son configuración/descubrimiento, no sesiones ejecutables.
+
+## Seguridad
+- UMA no es un sandbox del sistema operativo. Un comando aprobado hereda los permisos del usuario y puede acceder a otros recursos del dispositivo.
+- La validación de rutas rechaza symlinks, pero no sustituye aislamiento del sistema operativo ni elimina todas las carreras TOCTOU.
+- La auditoría encadenada por hash detecta modificaciones del registro; no impide que alguien con control del dispositivo reescriba tanto el registro como otros archivos locales.
+- Los respaldos se verifican con SHA-256 y la restauración rechaza rutas traversal, enlaces y archivos especiales. No están cifrados y el checksum no acredita autenticidad si un atacante puede reemplazar tanto el archivo como su checksum.
+
+## Terminal y plataformas
+- La terminal POSIX PTY está implementada y fue probada manualmente en Termux/Android con Brave para comandos habituales.
+- No es todavía una terminal ANSI/TUI completa: algunas aplicaciones interactivas, secuencias de control y atajos pueden no comportarse como en xterm.
+- Windows ConPTY está identificado como adaptador planeado; no existe backend Windows funcional ni prueba en Windows.
+- No existe todavía una aplicación Android nativa independiente ni un paquete desktop. La consola web local sigue siendo la interfaz funcional actual.
+- El diseño visual definitivo permanece pendiente de la referencia visual que aportará el usuario.
+
+## Automatizaciones
+- El scheduler actual admite intervalos fijos de 60 segundos a 30 días, no expresiones cron ni horarios de calendario con zona horaria/DST.
+- Las automatizaciones están desactivadas al crearse y solo se ejecutan mientras el Agent Bridge está activo.
+- La recuperación es conservadora y evita reejecutar un despacho reclamado; si el proceso cae entre reclamar el intervalo y enviar el trabajo, puede saltarse esa ejecución.
+- No hay webhooks remotos ni notificaciones externas.
+
+## Git y workspace
+- La vista Git de la consola es de solo lectura. Las operaciones stage/commit/pull/push están disponibles por CLI; no hay UI para ramas, stash ni resolución de conflictos.
+- El explorador de workspace del Agent Bridge es de solo lectura; las escrituras y eliminaciones se presentan como trabajos con aprobación.
+- NOVA-ALERT-1 no se incorpora ni modifica como parte de UMA. Su registro y ejecución requieren una decisión explícita posterior.
+- No se ha validado todavía el conjunto completo de funciones en una sesión prolongada de Android/Termux ni en equipos Windows.
