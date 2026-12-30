@@ -54,3 +54,26 @@
 .terminal-full-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#6f8e91;font:7px 'DM Mono';padding:2px 4px}.terminal-error{padding:9px 12px;border:1px solid #80534a;background:#3c2725;color:#f3b7a9;border-radius:8px;font-size:9px}
 .terminal-expanded{position:fixed;z-index:30;inset:0;min-height:100dvh;background:#081318;padding:10px;overflow:auto}.terminal-expanded .terminal-screen{min-height:calc(100dvh - 150px)}
 @media(max-width:760px){.terminal-mode .content{padding:7px}.terminal-full{gap:7px}.terminal-full-head{padding:9px}.terminal-controls{width:100%;justify-content:flex-start}.terminal-live,.terminal-offline{padding-left:0}.terminal-context{gap:6px 9px;padding:7px}.terminal-context span{font-size:6px}.terminal-context code{font-size:7px}.terminal-screen-bar{height:32px}.terminal-output-live{padding:12px 10px;font-size:10px}.terminal-full-foot{font-size:6px}.terminal-expanded{padding:6px}}
+
+
+/* Bloque 2 — pestañas y administración de sesiones PTY */
+.terminal-tabs{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 9px;background:#0c1c22;border:1px solid var(--line);border-radius:9px}
+.terminal-tabs-scroll{display:flex;align-items:center;gap:6px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:thin}
+.terminal-tab{display:flex;align-items:center;gap:3px;flex:none;max-width:190px;border:1px solid #28434a;background:#10262d;border-radius:7px;padding:3px 4px 3px 8px}
+.terminal-tab.selected{border-color:#4b9c91;background:#183a3b;box-shadow:inset 0 -2px #5bd4c2}
+.terminal-tab-select{display:flex;align-items:center;gap:7px;min-width:0;max-width:150px;border:0;background:transparent;color:#91aaa9;padding:5px 3px;font:9px 'DM Mono'}
+.terminal-tab-select span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.terminal-tab.selected .terminal-tab-select{color:#d7f2ec}
+.terminal-tab-select svg{flex:none}
+.terminal-tab-select .tab-running{color:#69d9b6;fill:#69d9b633}
+.terminal-tab-select .tab-stopped{color:#789094}
+.terminal-tab-close,.terminal-refresh{display:grid;place-items:center;flex:none;border:0;border-radius:5px;background:transparent;color:#78989a;padding:5px}
+.terminal-tab-close:hover,.terminal-refresh:hover{background:#29454b;color:#e1f3ef}
+.terminal-tab-close:disabled,.terminal-refresh:disabled{opacity:.45}
+.terminal-refresh{border:1px solid #29464d;background:#132b32}
+@media(max-width:760px){
+ .terminal-tabs{padding:6px;gap:5px}
+ .terminal-tab{max-width:155px}
+ .terminal-tab-select{max-width:112px;font-size:8px}
+ .terminal-tab-close{padding:4px}
+}
