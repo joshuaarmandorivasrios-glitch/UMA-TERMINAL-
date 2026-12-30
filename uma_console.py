@@ -155,7 +155,6 @@ def make_handler(dist: Path, bridge: BridgeClient):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(raw)
@@ -199,6 +198,10 @@ def make_handler(dist: Path, bridge: BridgeClient):
             except ValueError:
                 return str(root / "__not_found__")
             return str(candidate)
+
+        def list_directory(self, path):
+            self.send_error(404, "Directory listing disabled")
+            return None
 
         def do_GET(self):
             if not self._local_request():
@@ -260,6 +263,7 @@ def make_handler(dist: Path, bridge: BridgeClient):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
             super().end_headers()
 
     return Handler
