@@ -511,7 +511,7 @@ function AgentsPanel({bridgeConnected,liveJobs,bridgeError}:{bridgeConnected:boo
     setLoading(true);
     try {
       const response = await fetch("/api/agents",{cache:"no-store"});
-      if(!response.ok) throw new Error("No se pudo consultar el catálogo local de agentes.");
+      if(!response.ok) { const failure=await response.clone().json().catch(()=>({})) as {diagnostic_id?:string}; throw new Error("No se pudo consultar el catálogo local de agentes (HTTP "+response.status+")"+(failure.diagnostic_id?" · "+failure.diagnostic_id:"")+"."); }
       const data = await response.json();
       setAgents(Array.isArray(data.agents)?data.agents:[]);
       setError("");
