@@ -169,3 +169,53 @@ La sección **Diagnóstico** registra errores JavaScript globales y rechazos de 
 El motor local limita la cola a 100 trabajos activos y ejecuta hasta 2 trabajadores en paralelo por defecto. Conserva registros acotados, limita la salida de procesos y permite cancelar tareas. Los trabajos fallidos/cancelados pueden reanudarse desde el paso pendiente mediante `bash uma.sh agentctl resume ID`; esta acción exige confirmación local y token humano. Cualquier escritura, borrado o ejecución vuelve a requerir aprobación exacta. La consola incluye una vista de trabajos y solo permite cancelar desde el mismo dispositivo.
 
 El registro de proyectos se recarga en cada consulta de workspace para reflejar cambios hechos por el CLI sin reiniciar el proceso. Para actualizar el Agent Bridge conservando su raíz y puerto originales: `bash uma.sh agent-restart`; el comando consulta el Agent Bridge y se niega a reiniciarlo si detecta trabajos activos. El diagnóstico local captura errores de API/red, JavaScript, recursos, React y respuestas backend 5xx, con IDs `UMA-AAAAMMDD-XXXXXX` y redacción ampliada. Los reportes no se envían automáticamente a Internet. El panel incluye una prueba controlada para verificar el capturador sin provocar un fallo real.
+
+
+## Seguridad, MCP y automatizaciones locales — bloques 7–9 (en integración)
+
+La auditoría del Agent Runtime usa una cadena local SHA-256 en `~/.uma/agent-audit.jsonl`. Verifícala con:
+
+```bash
+bash uma.sh agentctl audit
+```
+
+El kill switch local bloquea nuevos trabajos y solicita terminar los activos:
+
+```bash
+bash uma.sh agentctl safety status
+bash uma.sh agentctl safety stop
+bash uma.sh agentctl safety start
+```
+
+Liberar el kill switch exige el token humano y que la auditoría sea verificable. Si la auditoría está dañada, la liberación se rechaza.
+
+El adaptador MCP local por stdio se inicia con:
+
+```bash
+bash uma.sh mcp
+```
+
+Expone estado, capacidades reales del host, cola, trabajos, lectura segura del workspace y envío de propuestas. Nunca expone el token humano ni la terminal interactiva. No conecta por sí solo ChatGPT remoto con Termux; para eso se necesita un transporte HTTPS/relay compatible y auditado.
+
+El scheduler local admite intervalos de 60 segundos a 30 días, con máximo de 50 automatizaciones. Cada automatización se crea desactivada y su administración requiere aprobación humana:
+
+```bash
+bash uma.sh agentctl schedule list
+bash uma.sh agentctl schedule add spec.json
+bash uma.sh agentctl schedule enable ID
+bash uma.sh agentctl schedule disable ID
+bash uma.sh agentctl schedule remove ID
+```
+
+El archivo JSON de creación debe contener `title`, `interval_seconds` y `steps`. Los pasos sensibles siguen pasando por las aprobaciones normales del motor. El scheduler prioriza no duplicar acciones tras un reinicio: puede omitir un intervalo si el proceso cae justo después de reclamarlo y antes de enviarlo.
+
+## Arquitectura de plataforma — bloque 10 (base inicial)
+
+`uma_platform.py` informa las capacidades reales del host. Termux/Linux usa el backend POSIX PTY existente. Windows se identifica como adaptador planificado; ConPTY aún no está implementado ni validado. No se declara compatibilidad nativa hasta disponer de pruebas en Windows real.
+
+Consulta:
+- `docs/IMPLEMENTATION_BLOCKS_7_10.md`
+- `docs/MCP_LOCAL.md`
+- `docs/SCHEDULER_LOCAL.md`
+
+La interfaz actual sigue siendo funcional y provisional. El diseño definitivo se realizará después de recibir la demostración visual del usuario.
