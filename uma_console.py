@@ -454,7 +454,10 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                         return self._json(201, {"id": item["id"], "time": item["time"], "source": item["source"],
                                                 "kind": item["kind"], "message": item["message"], "route": item["route"]})
                     if cancel_match:
-                        result = bridge.post("/v1/jobs/" + cancel_match.group(1) + "/cancel", {})
+                        try:
+                            result = bridge.post("/v1/jobs/" + cancel_match.group(1) + "/cancel", {})
+                        except RuntimeError:
+                            return self._json(503, {"error": "No se pudo cancelar el trabajo en el Agent Bridge"})
                         job = result.get("job", {})
                         return self._json(200, {"job_id": cancel_match.group(1), "status": str(job.get("status", "unknown"))[:32]})
                     if parsed.path == "/api/terminal/sessions":
