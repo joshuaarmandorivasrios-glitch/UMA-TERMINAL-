@@ -19,3 +19,10 @@ Pruebas: las esperas fijas se sustituyen por sondeo con límite; la prueba de UR
 - Added control/device credential separation and argv-only command validation.
 - Relay is loopback-only and not deployed to the public Internet; Vercel integration and node polling client remain pending.
 - Added relay HTTP integration tests to the test suite.
+
+## 0.2.1-preview — Bloque 6
+
+- Motor de trabajos con cola acotada, concurrencia limitada, logs acotados, cancelación y reanudación protegida.
+- Vista de Trabajos con métricas de cola, progreso, eventos y cancelación local.
+- Diagnóstico ampliado para fallos API/red, recursos, React, consola y backend, con redacción reforzada.
+- Refresco del registro de proyectos para sincronizar cambios CLI con la consola ya iniciada.
