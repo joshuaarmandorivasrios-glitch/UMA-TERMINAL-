@@ -239,7 +239,7 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - API de cola, cancelación same-origin en consola y reanudación protegida por token humano desde CLI.
 - Vista Trabajos con métricas, progreso, eventos recientes y cancelación local.
 - Se añadió recarga del registro de proyectos desde el disco para reflejar cambios hechos por el CLI mientras la consola permanece encendida.
-- Diagnóstico captura fallos HTTP/API/red, recursos, `console.error` con Error, errores React y fallos backend 5xx con ID.
+- Diagnóstico captura fallos HTTP/API/red, recursos, `console.error` con Error, errores React y fallos backend 5xx con ID. El panel incluye una autoprueba controlada del evento JavaScript para comprobar la captura sin provocar un fallo real.
 - Pruebas nuevas cubren reanudación, cancelación, límite de salida, endpoints de cola y control humano, diagnóstico backend y refresco de proyectos.
 
 **Estado:** código publicado en `feat/uma-real-workspace-v1`. GitHub Actions y validación manual Android/Termux/Brave pendientes; no declarar aceptación hasta revisar sus resultados.
