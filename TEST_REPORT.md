@@ -109,3 +109,19 @@ En las tres versiones pasaron compilación, pruebas del núcleo, MCP existente, 
 **Pendiente de validación:** GitHub Actions type-check/build, y revisión visual manual en Android/Chrome. Esta entrega no añade ejecución de comandos web ni edición de archivos del dispositivo.
 
 - Corrección posterior: se repararon los delimitadores de template literals JSX detectados por el primer build. GitHub no devolvió una nueva ejecución de Actions para el HEAD corregido; el build queda PENDIENTE de repetición desde un push normal o validación local. No considerar el build aprobado.
+
+
+## Consola local conectada v1 — implementación (2026-12-29)
+
+- Se añadió \`uma_console.py\`, servidor local que sirve el build de Vite y consulta el Agent Bridge en loopback.
+- La web consume \`/api/status\`, \`/api/jobs\` y \`/api/events\` en el mismo origen.
+- La interfaz actualiza estado del nodo, trabajos pendientes y actividad del Agent Bridge.
+- La API devuelve proyecciones minimizadas: omite rutas, pasos, contenido de archivos, resultados, stdout/stderr y texto libre de eventos.
+- La consola no entrega tokens al navegador y rechaza POST/PUT/DELETE. No implementa aprobación ni ejecución desde web.
+- Se restringe bind a loopback, Host/Origin, destino del puente, listado de directorios y rutas estáticas; se agregan cabeceras de seguridad.
+- Se añadió \`test_uma_console.py\` con pruebas de URL loopback, minimización de datos, métodos de solo lectura, Host/Origin y servicio estático.
+- Se integró la prueba al workflow Python 3.9/3.11/3.14 y a \`bash uma.sh test\`. Se añadió \`bash uma.sh console\`.
+
+**Estado:** implementación publicada en la rama \`feat/uma-hybrid-platform-foundation\`. La validación GitHub Actions y la prueba real Android/Termux quedan pendientes de resultado; no considerar esta integración aprobada hasta que ambas se revisen.
+
+**Límites explícitos:** la consola consulta estado/trabajos/eventos reales del Agent Bridge local cuando está encendido. El explorador de código todavía muestra fragmentos de referencia, no archivos reales. No hay PTY web, edición de archivos, relay público, HTTPS remoto ni conexión ChatGPT. El Agent Bridge sigue sin ser un sandbox.
