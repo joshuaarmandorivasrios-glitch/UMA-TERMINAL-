@@ -119,6 +119,7 @@ case "$c" in
     ;;
   projects) python uma_projects.py --state "$S" "$@" ;;
   git) python uma_git.py --state "$S" "$@" ;;
+  agents) python uma_agents.py --state "$S" "$@" ;;
   backup)
     f="$HOME/uma-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
     (umask 077; tar czf "$f" -C "$S" .) && sha256sum "$f" > "$f.sha256" && echo "$f"
@@ -130,9 +131,9 @@ case "$c" in
     sha256sum -c "$1.sha256" && tar xzf "$1" -C "$S"
     ;;
   test)
-    python -m py_compile uma_console.py uma_terminal.py uma_projects.py uma_git.py test_uma_console.py test_uma_terminal.py test_uma_projects.py test_uma_git.py relay/uma_relay.py relay_node.py &&
+    python -m py_compile uma_console.py uma_terminal.py uma_projects.py uma_git.py uma_agents.py uma_diagnostics.py test_uma_agents.py test_uma_diagnostics.py test_uma_console.py test_uma_terminal.py test_uma_projects.py test_uma_git.py relay/uma_relay.py relay_node.py &&
     python test_core.py && python test_mcp.py && python test_agent_runtime.py &&
-    python test_agent_bridge.py && python test_uma_projects.py && python test_uma_git.py &&
+    python test_agent_bridge.py && python test_uma_projects.py && python test_uma_git.py && python test_uma_agents.py && python test_uma_diagnostics.py &&
     python test_uma_console.py && python test_uma_terminal.py &&
     python -m unittest discover -s relay -p 'test_uma_relay.py' -v && python test_relay_node.py
     ;;
