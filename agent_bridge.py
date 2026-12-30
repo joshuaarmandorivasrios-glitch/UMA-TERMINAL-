@@ -219,7 +219,7 @@ def main():
         token = token_file.read_text(encoding="utf-8").strip()
     if not token:
         token = secrets.token_urlsafe(36)
-        token_file.write_text(token + "\\n", encoding="utf-8")
+        token_file.write_text(token + "\n", encoding="utf-8")
         print("Token de agente creado en archivo privado:", token_file, file=sys.stderr)
     if token_file.exists():
         os.chmod(token_file, 0o600)
@@ -233,7 +233,7 @@ def main():
         approval_token = approval_file.read_text(encoding="utf-8").strip()
     else:
         approval_token = secrets.token_urlsafe(36)
-        approval_file.write_text(approval_token + "\\n", encoding="utf-8")
+        approval_file.write_text(approval_token + "\n", encoding="utf-8")
     os.chmod(approval_file, 0o600)
 
     import hashlib
