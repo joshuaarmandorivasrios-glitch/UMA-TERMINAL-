@@ -11,6 +11,8 @@ from pathlib import Path
 from uma_console import BridgeClient, make_handler, safe_events, safe_jobs, validate_bridge_url
 from uma_terminal import TerminalManager
 from uma_projects import ProjectRegistry
+from uma_diagnostics import DiagnosticStore
+from uma_agents import AgentRegistry
 
 
 class FakeBridge:
@@ -70,7 +72,8 @@ class ConsoleTests(unittest.TestCase):
         self.terminal = TerminalManager(self.root, state_dir=self.state / "terminal", project_registry=self.projects)
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            make_handler(self.dist, FakeBridge(), self.terminal, self.projects)
+            make_handler(self.dist, FakeBridge(), self.terminal, self.projects,
+                         DiagnosticStore(self.state / "diagnostics"), AgentRegistry(self.state))
         )
         self.server.daemon_threads = True
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -189,6 +192,31 @@ class ConsoleTests(unittest.TestCase):
         query = "?project_id=" + self.project["id"] + "&path=.env"
         status, _ = self.request("/api/git/diff" + query)
         self.assertEqual(status, 400)
+
+    def test_diagnostics_api_accepts_same_origin_report_and_returns_id(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        status, raw = self.request("/api/diagnostics/report", method="POST", headers=headers,
+                                   body={"source":"browser","kind":"TypeError","message":"UI failed","stack":"at App.tsx:4","route":"/agents"})
+        self.assertEqual(status, 201)
+        item = json.loads(raw)
+        self.assertRegex(item["id"], r"^UMA-\\d{8}-[A-F0-9]{6}$")
+        status, raw = self.request("/api/diagnostics")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["reports"][0]["id"], item["id"])
+
+    def test_diagnostics_api_rejects_cross_origin_report(self):
+        status, _ = self.request("/api/diagnostics/report", method="POST",
+                                 headers={"Origin":"https://attacker.example","Content-Type":"application/json"},
+                                 body={"message":"no"})
+        self.assertEqual(status, 403)
+
+    def test_agents_api_returns_independent_profiles_without_executable_paths(self):
+        status, raw = self.request("/api/agents")
+        self.assertEqual(status, 200)
+        payload = json.loads(raw)
+        ids = {row["id"] for row in payload["agents"]}
+        self.assertEqual(ids, {"uma_runtime","nova","claude","codex"})
+        self.assertNotIn(str(self.root), raw.decode("utf-8"))
 
     def test_terminal_session_api_create_rename_close(self):
         origin = {"Origin": self.url, "Content-Type": "application/json"}
