@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile Python modules
-        run: python -m py_compile core.py server.py admin.py agent_runtime.py agent_bridge.py agentctl.py relay/uma_relay.py relay_node.py test_relay_node.py
+        run: python -m py_compile core.py server.py admin.py agent_runtime.py agent_bridge.py agentctl.py uma_console.py test_uma_console.py relay/uma_relay.py relay_node.py test_relay_node.py
       - name: Run existing core tests
         run: python test_core.py
       - name: Run existing MCP tests
@@ -40,6 +40,8 @@ jobs:
         run: python test_agent_runtime.py
       - name: Run bridge integration tests
         run: python test_agent_bridge.py
+      - name: Run local console gateway tests
+        run: python test_uma_console.py
       - name: Run relay tests
         run: python -m unittest discover -s relay -p 'test_uma_relay.py' -v
       - name: Run relay node tests
