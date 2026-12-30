@@ -120,6 +120,26 @@ class AgentRuntimeTests(unittest.TestCase):
         with self.assertRaises(AgentError):
             self.runtime.submit("pasos excesivos", [{"op": "list"}] * 33)
 
+    def test_workspace_list_and_read_are_bounded_and_protected(self):
+        (self.root / "src").mkdir()
+        (self.root / "src" / "main.py").write_text("print('ok')", encoding="utf-8")
+        (self.root / ".env").write_text("SECRET", encoding="utf-8")
+        listing = self.runtime.workspace_list("src")
+        self.assertEqual(listing["path"], "src")
+        self.assertEqual(listing["entries"][0]["name"], "main.py")
+        data = self.runtime.workspace_read("src/main.py")
+        self.assertEqual(data["content"], "print('ok')")
+        with self.assertRaises(AgentError):
+            self.runtime.workspace_read("../outside")
+        with self.assertRaises(AgentError):
+            self.runtime.workspace_read(".env")
+        (self.root / "large.txt").write_text("x" * 262145, encoding="utf-8")
+        with self.assertRaises(AgentError):
+            self.runtime.workspace_read("large.txt")
+        (self.root / "binary.bin").write_bytes(b"\\x00binary")
+        with self.assertRaises(AgentError):
+            self.runtime.workspace_read("binary.bin")
+
     def test_events_are_persisted(self):
         job = self.runtime.submit("listar", [{"op": "list", "path": "."}])
         self.wait_status(job["id"], "completed")
