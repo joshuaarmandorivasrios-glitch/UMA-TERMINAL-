@@ -4,7 +4,7 @@ import {
   Plus, X, Pencil, RefreshCw, CircleDot
 } from "lucide-react";
 
-type Session = { id: string; title: string; status: string; created: number; updated: number };
+type Session = { id: string; title: string; status: string; created: number; updated: number; project_id?: string | null; project_name?: string | null };
 type SessionList = { sessions: Session[]; active_limit: number };
 
 async function api(path: string, method = "GET", body?: unknown) {
@@ -20,7 +20,7 @@ async function api(path: string, method = "GET", body?: unknown) {
 
 const initialOutput = "UMA Terminal — consola local del operador\nLos comandos se ejecutan en este dispositivo, dentro del proyecto UMA.\n\n";
 
-export default function TerminalView({ onExit }: { onExit: () => void }) {
+export default function TerminalView({ onExit, projectId }: { onExit: () => void; projectId?: string }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [activeId, setActiveId] = useState("");
   const [outputs, setOutputs] = useState<Record<string, string>>({});
@@ -49,7 +49,7 @@ export default function TerminalView({ onExit }: { onExit: () => void }) {
   const createSession = useCallback(async () => {
     setBusy(true);
     try {
-      const next = await api("/api/terminal/sessions", "POST", { rows: 28, cols: 100 }) as Session;
+      const next = await api("/api/terminal/sessions", "POST", { rows: 28, cols: 100, project_id: projectId }) as Session;
       setSessions((current) => [next, ...current.filter((item) => item.id !== next.id)].slice(0, 20));
       setActiveId(next.id);
       setOutputs((current) => ({ ...current, [next.id]: initialOutput }));
@@ -249,7 +249,7 @@ export default function TerminalView({ onExit }: { onExit: () => void }) {
 
   return <section className={"terminal-full " + (expanded ? "terminal-expanded" : "")}>
     <header className="terminal-full-head">
-      <div className="terminal-brand"><TerminalSquare size={18}/><div><strong>UMA TERMINAL</strong><span>{active ? active.title + " · " + active.id.slice(0, 8) : "GESTOR DE SESIONES"}</span></div></div>
+      <div className="terminal-brand"><TerminalSquare size={18}/><div><strong>UMA TERMINAL</strong><span>{active ? active.title + " · " + (active.project_name || "UMA") + " · " + active.id.slice(0, 8) : "GESTOR DE SESIONES"}</span></div></div>
       <div className="terminal-controls">
         <span className={connected ? "terminal-live" : "terminal-offline"}>{connected ? <Wifi size={14}/> : <WifiOff size={14}/>} {connected ? runningCount + " SESIÓN(ES) ACTIVA(S)" : "SIN SESIÓN ACTIVA"}</span>
         <button className="terminal-icon-btn" onClick={() => setExpanded(!expanded)} title={expanded ? "Salir de pantalla completa" : "Ampliar terminal"}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
@@ -272,7 +272,7 @@ export default function TerminalView({ onExit }: { onExit: () => void }) {
       <button className="terminal-refresh" onClick={() => void refreshSessions()} disabled={refreshing} title="Actualizar sesiones"><RefreshCw size={14}/></button>
     </nav>
 
-    <div className="terminal-context"><span>DIRECTORIO</span><code>raíz del proyecto UMA</code><span>PROCESOS</span><code>{runningCount} / 3 activos</code><span>ACCESO</span><code>operador local · no disponible para agentes</code></div>
+    <div className="terminal-context"><span>DIRECTORIO</span><code>{active?.project_name || "raíz del proyecto UMA"}</code><span>PROCESOS</span><code>{runningCount} / 3 activos</code><span>ACCESO</span><code>operador local · no disponible para agentes</code></div>
     {error && <div className="terminal-error">{error}</div>}
     <div className="terminal-screen" onClick={() => inputRef.current?.focus()}>
       <div className="terminal-screen-bar"><span><i/><i/><i/></span><b>{active ? active.title : "sin sesión seleccionada"} · pseudo-terminal POSIX</b><small>{active?.status === "running" ? "EN EJECUCIÓN" : active?.status === "interrupted" ? "INTERRUMPIDA" : active?.status === "closed" ? "CERRADA" : "DETENIDA"}</small></div>
