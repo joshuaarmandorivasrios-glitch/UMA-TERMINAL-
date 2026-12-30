@@ -110,18 +110,68 @@ class AgentRuntime:
         self.pool = threading.BoundedSemaphore(self.max_workers)
         self.cancel_requested = set()
         self.processes = {}
+        self._recovery_count = 0
         self.jobs = self._load()
+        if self._recovery_count:
+            self._save()
+            self.audit.append({"type": "runtime.jobs_recovered", "count": self._recovery_count})
 
     def authenticate(self, token):
         candidate = hashlib.sha256(str(token).encode()).digest()
         return hmac.compare_digest(candidate, self.token_hash)
 
     def _load(self):
+        if not self.jobs_file.exists():
+            return {}
         try:
             data = json.loads(self.jobs_file.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
         except (OSError, ValueError):
-            return {}
+            raise AgentError("El registro local de trabajos está dañado o no se puede leer") from None
+        if not isinstance(data, dict) or len(data) > MAX_JOB_HISTORY:
+            raise AgentError("El registro local de trabajos no tiene una estructura válida")
+        allowed_status = {"queued", "running", "approval_required", "completed", "failed", "cancelled"}
+        loaded = {}
+        for job_id, job in data.items():
+            if (not isinstance(job_id, str) or len(job_id) != 24
+                    or any(ch not in "0123456789abcdef" for ch in job_id)
+                    or not isinstance(job, dict) or job.get("id") != job_id):
+                raise AgentError("El registro local contiene un identificador de trabajo inválido")
+            title = job.get("title")
+            status = job.get("status")
+            steps = job.get("steps")
+            cursor = job.get("cursor")
+            if (not isinstance(title, str) or not title.strip() or len(title) > 200
+                    or status not in allowed_status
+                    or not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS
+                    or type(cursor) is not int or not 0 <= cursor <= len(steps)
+                    or not isinstance(job.get("results"), list)
+                    or not isinstance(job.get("logs"), list)):
+                raise AgentError("El registro local contiene un trabajo mal formado")
+            invalid_step = False
+            for step in steps:
+                try:
+                    self._validate_step(step)
+                except (AgentError, TypeError, ValueError):
+                    invalid_step = True
+                    break
+            if invalid_step:
+                job["status"] = "failed"
+                job["error"] = "Un paso guardado ya no supera la validación de seguridad"
+                job.pop("approved", None)
+                job["updated"] = time.time()
+                self._recovery_count += 1
+            elif status in {"queued", "running"}:
+                # A worker is never resumed automatically after a service restart.
+                job["status"] = "failed"
+                job["error"] = "Trabajo interrumpido por reinicio; requiere revisión y reanudación humana"
+                job["cancel_requested"] = False
+                job.pop("approved", None)
+                job["updated"] = time.time()
+                self._recovery_count += 1
+            elif status != "approval_required":
+                job.pop("approved", None)
+            loaded[job_id] = job
+        return loaded
 
     def _save(self):
         tmp = self.jobs_file.with_suffix(".tmp")
