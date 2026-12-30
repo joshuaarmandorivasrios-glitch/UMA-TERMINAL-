@@ -35,6 +35,11 @@ def main():
     parser.add_argument("--state", default=str(Path.home() / ".uma"))
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="listar trabajos recientes")
+    sub.add_parser("queue", help="ver ocupación y límites de la cola")
+    cancel = sub.add_parser("cancel", help="cancelar un trabajo")
+    cancel.add_argument("job_id")
+    resume = sub.add_parser("resume", help="reanudar un trabajo fallido/cancelado; exige confirmación humana")
+    resume.add_argument("job_id")
     show = sub.add_parser("show", help="ver un trabajo")
     show.add_argument("job_id")
     events = sub.add_parser("events", help="ver eventos")
@@ -48,6 +53,21 @@ def main():
         agent_token = (state / "agent.token").read_text(encoding="utf-8").strip()
         if args.command == "list":
             result = request(args.url, agent_token, "/v1/jobs")
+        elif args.command == "queue":
+            result = request(args.url, agent_token, "/v1/queue")
+        elif args.command == "cancel":
+            answer = input("¿Cancelar el trabajo " + args.job_id + "? Escribe CANCELAR: ").strip()
+            if answer != "CANCELAR":
+                print("No se canceló.")
+                return 0
+            result = request(args.url, agent_token, "/v1/jobs/" + args.job_id + "/cancel", {})
+        elif args.command == "resume":
+            answer = input("Reanudar puede repetir el paso pendiente. ¿Continuar? Escribe REANUDAR: ").strip()
+            if answer != "REANUDAR":
+                print("No se reanudó.")
+                return 0
+            human_token = (state / "agent-approval.token").read_text(encoding="utf-8").strip()
+            result = request(args.url, agent_token, "/v1/jobs/" + args.job_id + "/resume", {}, approval_token=human_token)
         elif args.command == "show":
             result = request(args.url, agent_token, "/v1/jobs/" + args.job_id)
         elif args.command == "events":
