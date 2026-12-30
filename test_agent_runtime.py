@@ -136,7 +136,7 @@ class AgentRuntimeTests(unittest.TestCase):
         (self.root / "large.txt").write_text("x" * 262145, encoding="utf-8")
         with self.assertRaises(AgentError):
             self.runtime.workspace_read("large.txt")
-        (self.root / "binary.bin").write_bytes(b"\\x00binary")
+        (self.root / "binary.bin").write_bytes(b"\x00binary")
         with self.assertRaises(AgentError):
             self.runtime.workspace_read("binary.bin")
 
