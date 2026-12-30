@@ -4,6 +4,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+import subprocess
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -59,6 +60,11 @@ class ConsoleTests(unittest.TestCase):
         self.project_root.mkdir()
         (self.project_root / "main.py").write_text("print('real project')", encoding="utf-8")
         (self.project_root / ".env").write_text("SECRET=hidden", encoding="utf-8")
+        subprocess.run(["git", "init", "-b", "main"], cwd=self.project_root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        subprocess.run(["git", "config", "user.name", "UMA Console Tests"], cwd=self.project_root, check=True)
+        subprocess.run(["git", "config", "user.email", "uma-console@example.invalid"], cwd=self.project_root, check=True)
+        subprocess.run(["git", "add", "main.py"], cwd=self.project_root, check=True)
+        subprocess.run(["git", "commit", "-m", "initial"], cwd=self.project_root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.project = self.projects.add("Proyecto real", str(self.project_root))
         self.terminal = TerminalManager(self.root, state_dir=self.state / "terminal", project_registry=self.projects)
         self.server = ThreadingHTTPServer(
@@ -163,6 +169,25 @@ class ConsoleTests(unittest.TestCase):
         status, raw = self.request("/")
         self.assertEqual(status, 200)
         self.assertIn(b"<title>UMA</title>", raw)
+
+    def test_git_read_only_api_returns_real_repository_metadata(self):
+        query = "?project_id=" + self.project["id"]
+        status, raw = self.request("/api/git/status" + query)
+        self.assertEqual(status, 200)
+        payload = json.loads(raw)
+        self.assertEqual(payload["branch"], "main")
+        self.assertTrue(payload["clean"])
+        status, raw = self.request("/api/git/branches" + query)
+        self.assertEqual(status, 200)
+        self.assertIn("main", json.loads(raw)["local"])
+        status, raw = self.request("/api/git/history" + query)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["commits"][0]["message"], "initial")
+
+    def test_git_api_rejects_secret_diff_paths(self):
+        query = "?project_id=" + self.project["id"] + "&path=.env"
+        status, _ = self.request("/api/git/diff" + query)
+        self.assertEqual(status, 400)
 
     def test_terminal_session_api_create_rename_close(self):
         origin = {"Origin": self.url, "Content-Type": "application/json"}
