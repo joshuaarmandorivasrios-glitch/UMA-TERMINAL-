@@ -55,7 +55,7 @@ def call_tool(name, arguments, bridge_call):
         raise ValueError("Los argumentos deben ser un objeto")
     if name == "uma_capabilities":
         result = bridge_call("GET", "/v1/capabilities")
-    if name == "uma_status":
+    elif name == "uma_status":
         result = bridge_call("GET", "/health")
     elif name == "uma_queue":
         result = bridge_call("GET", "/v1/queue")
