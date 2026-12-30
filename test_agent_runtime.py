@@ -200,6 +200,30 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(final["results"][-1]["result"]["text"], "ya existe")
         self.assertTrue(any(row["type"] == "job.resumed" for row in final["logs"]))
 
+    def test_exec_cleans_up_background_child_after_parent_exits(self):
+        script = (
+            "import subprocess,sys; "
+            "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(30)']); "
+            "open('child.pid','w').write(str(p.pid))"
+        )
+        job = self.runtime.submit("limpiar proceso hijo", [{
+            "op": "exec", "argv": [sys.executable, "-c", script], "timeout": 10
+        }])
+        job = self.approve(job)
+        self.assertEqual(job["status"], "completed")
+        child_pid = int((self.root / "child.pid").read_text())
+        for _ in range(60):
+            try:
+                os.kill(child_pid, 0)
+                stat_path = Path("/proc") / str(child_pid) / "stat"
+                if stat_path.exists() and stat_path.read_text().split()[2] == "Z":
+                    break
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
+            self.fail("El proceso hijo de exec siguió activo después de terminar el trabajo")
+
     def test_running_exec_can_be_cancelled(self):
         job = self.runtime.submit("proceso largo", [{
             "op": "exec", "argv": [sys.executable, "-c", "import time; time.sleep(30)"], "timeout": 60
