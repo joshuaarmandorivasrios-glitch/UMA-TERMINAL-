@@ -95,3 +95,15 @@ En las tres versiones pasaron compilación, pruebas del núcleo, MCP existente, 
 - Python matrix run 43: 3.9, 3.11 y 3.14 — todos `success`.
 - Web build run 32 — `success`.
 - No se desplegó el relay en la nube; la consola web sigue siendo una vista de demostración.
+
+
+## Consola Web Workspace 0.2 — implementación de interfaz (2026-12-29)
+
+- Nueva identidad visual azul petróleo/turquesa/índigo, tipografías diferenciadas y animaciones suaves con soporte de reducción de movimiento.
+- Layout más amplio con navegación agrupada y responsive.
+- Nuevo Espacio de código con árbol de archivos de referencia, pestañas, visor de código de solo lectura y panel terminal informativo.
+- Búsqueda local de proyectos, panel de capacidades del agente, actividad documental y resumen de estado.
+- Los fragmentos y eventos se identifican como demostrativos; no se simula una conexión real con el teléfono.
+- No se expone token de control en el navegador. La integración real del relay queda bloqueada hasta disponer de una API BFF autenticada y persistencia cloud.
+
+**Pendiente de validación:** GitHub Actions type-check/build, y revisión visual manual en Android/Chrome. Esta entrega no añade ejecución de comandos web ni edición de archivos del dispositivo.
