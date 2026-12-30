@@ -26,6 +26,14 @@ class FakeBridge:
                 "results": [{"result": "PRIVATE-OUTPUT"}],
                 "error": "PRIVATE-ERROR"
             }]}
+        if path.startswith("/v1/workspace/list"):
+            return {"path": "src", "entries": [
+                {"name": "main.py", "type": "file", "size": 42, "modified": 100.0, "readable": True},
+                {"name": "sub", "type": "directory", "size": None, "modified": 99.0, "readable": False},
+                {"name": "../escape", "type": "file", "size": 1, "modified": 1.0, "readable": True}
+            ]}
+        if path.startswith("/v1/workspace/read"):
+            return {"path": "src/main.py", "content": "print('UMA')", "sha256": "a" * 64}
         if path.startswith("/v1/events"):
             return {"events": [{
                 "time": 102.0,
@@ -104,6 +112,23 @@ class ConsoleTests(unittest.TestCase):
         status, raw = self.request("/api/events")
         self.assertEqual(status, 200)
         self.assertNotIn("PRIVATE", raw.decode("utf-8"))
+
+    def test_workspace_projection_filters_unsafe_entries(self):
+        from uma_console import safe_workspace_list, safe_workspace_file
+        result = safe_workspace_list(FakeBridge().get("/v1/workspace/list"))
+        self.assertEqual([x["name"] for x in result["entries"]], ["main.py", "sub"])
+        self.assertEqual(result["path"], "src")
+        file_data = safe_workspace_file(FakeBridge().get("/v1/workspace/read"))
+        self.assertEqual(file_data["content"], "print('UMA')")
+        self.assertNotIn("PRIVATE", json.dumps(file_data))
+
+    def test_workspace_read_api_returns_only_bounded_text(self):
+        status, raw = self.request("/api/workspace/list?path=src")
+        self.assertEqual(status, 200)
+        self.assertNotIn("../escape", raw.decode("utf-8"))
+        status, raw = self.request("/api/workspace/read?path=src%2Fmain.py")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["content"], "print('UMA')")
 
     def test_browser_cannot_mutate_or_approve(self):
         for method in ("POST", "PUT", "DELETE"):
