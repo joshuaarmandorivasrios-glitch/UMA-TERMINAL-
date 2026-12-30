@@ -108,7 +108,7 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - Cada trabajo mantiene un registro acotado de hasta 200 eventos; el registro global JSONL se rota al superar 5 MB y conserva una ventana reciente.
 - Se añadieron cancelación de trabajos en cola/en espera y cancelación cooperativa de procesos activos. Los procesos se terminan y se fuerza su cierre si no responden.
 - Se añadió reanudación de trabajos fallidos/cancelados desde el paso pendiente. Las aprobaciones anteriores se invalidan: cualquier operación sensible vuelve a requerir la aprobación humana exacta.
-- La salida de procesos se redirige a archivos temporales y se limita a 2 MB combinados; el resultado devuelto conserva solo la cola de hasta 64 KiB por canal. Se mantiene `shell=False`, argv y timeout máximo.
+- La salida de procesos se drena en streaming y se corta al superar 2 MB combinados; el resultado devuelto conserva solo la cola de hasta 64 KiB por canal. Se mantiene `shell=False`, argv y timeout máximo.
 - Agent Bridge expone métricas de cola, cancelación autenticada y reanudación protegida por el token de aprobación humana. CLI: `bash uma.sh agentctl list|queue|show|events|cancel|resume|approve`.
 - La consola local añade una vista Trabajos con estado de cola, progreso, eventos recientes y cancelación same-origin. La web no puede reanudar ni aprobar operaciones.
 - Se corrigió una causa de «Sin proyecto activo»: la consola mantenía una copia del registro cargada al arrancar y no veía altas/activaciones realizadas luego desde Termux. Ahora refresca el registro local antes de listar, abrir workspace, consultar Git o crear una terminal.
