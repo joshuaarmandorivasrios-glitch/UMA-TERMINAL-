@@ -84,3 +84,30 @@
 .project-row .project-info{min-width:0}
 .project-row .project-info code{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:760px){.project-select{font-size:7px;padding:6px 7px}.project-row.expanded{align-items:center}}
+
+
+/* Bloque 5 — centro de agentes y diagnósticos */
+.agent-adapter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.agent-adapter-card{min-width:0;border:1px solid var(--line);background:var(--panel-soft);border-radius:11px;padding:14px;display:flex;flex-direction:column;gap:9px}
+.agent-adapter-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.agent-adapter-card>strong{font-size:13px;color:var(--text)}
+.agent-adapter-card>p{margin:0;color:var(--muted);font-size:11px;line-height:1.5}
+.agent-adapter-card>small{color:var(--muted);font-size:9px;line-height:1.5}
+.agent-adapter-card .tag-row{display:flex;flex-wrap:wrap;gap:5px}
+.agent-adapter-card .tag-row i{font-style:normal;font:7px 'DM Mono';padding:4px 6px;border:1px solid var(--line);border-radius:5px;color:var(--muted)}
+.diagnostic-actions{display:flex;gap:7px;flex-wrap:wrap}
+.diagnostic-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
+.diagnostic-summary>div{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel-soft)}
+.diagnostic-summary strong{font:700 19px 'DM Mono';color:var(--text)}
+.diagnostic-summary span{font:8px 'DM Mono';color:var(--muted)}
+.diagnostic-card{border:1px solid var(--line);border-radius:10px;background:var(--panel-soft);padding:13px;margin:10px 0;min-width:0}
+.diagnostic-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.diagnostic-card-head>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.diagnostic-card-head strong{font:700 11px 'DM Mono';color:#e5b77d}
+.diagnostic-card-head span,.diagnostic-card small{font-size:9px;color:var(--muted)}
+.diagnostic-card p{font-size:11px;color:var(--text);overflow-wrap:anywhere;margin:10px 0 6px}
+.diagnostic-card details{margin-top:9px}
+.diagnostic-card summary{cursor:pointer;color:var(--muted);font-size:9px}
+.diagnostic-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:10px;background:#08161a;border-radius:7px;color:#a9c6c3;font:9px 'DM Mono'}
+.copy-diagnostic{border-color:#397c70}
+@media(max-width:760px){.agent-adapter-grid{grid-template-columns:1fr}.diagnostic-summary{gap:5px}.diagnostic-summary>div{padding:8px}.diagnostic-summary strong{font-size:15px}.diagnostic-summary span{font-size:6px}.diagnostic-card-head{align-items:flex-start}.diagnostic-actions{width:100%}.diagnostic-actions button{flex:1}}
