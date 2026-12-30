@@ -21,6 +21,8 @@ from pathlib import Path
 from uma_terminal import TerminalManager, TerminalError
 from uma_projects import ProjectRegistry, ProjectError
 from uma_git import GitWorkspace, GitError
+from uma_diagnostics import DiagnosticStore
+from uma_agents import AgentRegistry
 
 
 def is_loopback_host(host: str) -> bool:
@@ -178,9 +180,11 @@ def safe_workspace_file(value):
     return {"path": path, "content": content, "size": len(content.encode("utf-8")), "sha256": digest}
 
 
-def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | None = None, projects: ProjectRegistry | None = None):
+def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | None = None, projects: ProjectRegistry | None = None, diagnostics: DiagnosticStore | None = None, agents: AgentRegistry | None = None):
     root = dist.resolve()
     terminal = terminal or TerminalManager(Path(__file__).resolve().parent)
+    diagnostics = diagnostics or DiagnosticStore(Path.home() / ".uma")
+    agents = agents or AgentRegistry(Path.home() / ".uma")
 
     class Handler(SimpleHTTPRequestHandler):
         server_version = "UMA-Console/1"
@@ -272,6 +276,19 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(200, {"jobs": safe_jobs(value)})
                 except (RuntimeError, ValueError):
                     return self._json(503, {"error": "No se pudieron consultar los trabajos"})
+            if parsed.path == "/api/diagnostics":
+                query = urllib.parse.parse_qs(parsed.query)
+                try:
+                    limit = max(1, min(int(query.get("limit", ["30"])[0]), 100))
+                    return self._json(200, diagnostics.list_reports(limit))
+                except ValueError:
+                    return self._json(400, {"error": "Límite de diagnósticos no válido"})
+            if parsed.path == "/api/agents":
+                try:
+                    connected = bridge.get("/health").get("status") == "ready"
+                except RuntimeError:
+                    connected = False
+                return self._json(200, agents.list_agents(connected))
             if parsed.path == "/api/projects":
                 if projects is None:
                     return self._json(503, {"error": "Registro de proyectos no disponible"})
@@ -355,7 +372,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             if self.command != "POST":
                 return self._json(405, {"error": "consola de solo lectura; método no permitido"})
             parsed = urllib.parse.urlsplit(self.path)
-            if parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active":
+            if parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active" or parsed.path == "/api/diagnostics/report":
                 origin = self.headers.get("Origin", "")
                 host = self.headers.get("Host", "")
                 try:
@@ -379,6 +396,10 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                         if projects is None:
                             return self._json(503, {"error": "Registro de proyectos no disponible"})
                         return self._json(200, projects.activate(data.get("project_id")))
+                    if parsed.path == "/api/diagnostics/report":
+                        item = diagnostics.report(data)
+                        return self._json(201, {"id": item["id"], "time": item["time"], "source": item["source"],
+                                                "kind": item["kind"], "message": item["message"], "route": item["route"]})
                     if parsed.path == "/api/terminal/sessions":
                         return self._json(201, terminal.create(data.get("rows", 28), data.get("cols", 100), data.get("title"), data.get("project_id")))
                     if parsed.path == "/api/terminal/input":
@@ -432,8 +453,10 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     projects = ProjectRegistry(Path(args.state).expanduser())
+    diagnostics = DiagnosticStore(Path(args.state).expanduser())
+    agents = AgentRegistry(Path(args.state).expanduser())
     terminal = TerminalManager(Path(__file__).resolve().parent, state_dir=Path(args.state).expanduser() / "terminal", project_registry=projects)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(dist, bridge, terminal, projects))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(dist, bridge, terminal, projects, diagnostics, agents))
     server.daemon_threads = True
     print("UMA Console local: http://%s:%d" % (args.host, args.port), flush=True)
     print("Modo: solo lectura; aprobaciones únicamente con agentctl.py en Termux.", flush=True)
