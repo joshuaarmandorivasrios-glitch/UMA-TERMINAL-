@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from uma_terminal import TerminalManager, TerminalError
+from uma_projects import ProjectRegistry
 
 
 class TerminalManagerTests(unittest.TestCase):
@@ -86,6 +87,31 @@ class TerminalManagerTests(unittest.TestCase):
         self.assertEqual(found["status"], "interrupted")
         restored.close_all()
 
+
+    def test_session_starts_inside_selected_registered_project(self):
+        project_root = Path(self.tmp.name) / "selected-project"
+        project_root.mkdir()
+        registry = ProjectRegistry(Path(self.tmp.name) / "project-state")
+        project = registry.add("Proyecto seleccionado", str(project_root))
+        manager = TerminalManager(Path(self.tmp.name), state_dir=Path(self.tmp.name) / "term-state",
+                                  project_registry=registry)
+        try:
+            session = manager.create(project_id=project["id"])
+            self.assertEqual(session["project_id"], project["id"])
+            manager.write(session["id"], "pwd\\r")
+            cursor = 0
+            output = b""
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                result = manager.read(session["id"], cursor)
+                output += base64.b64decode(result["data"])
+                cursor = result["offset"]
+                if str(project_root).encode() in output:
+                    break
+                time.sleep(0.05)
+            self.assertIn(str(project_root).encode(), output)
+        finally:
+            manager.close_all()
 
 if __name__ == "__main__":
     unittest.main()
