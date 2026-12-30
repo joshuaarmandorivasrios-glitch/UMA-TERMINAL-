@@ -179,7 +179,7 @@ def make_handler(runtime, approval_hash, scheduler=None):
                     pending = runtime.pending_approval(parts[2])
                     return self.reply(200, {"job": job, "pending_approval": pending})
                 return self.reply(404, {"error": "ruta no encontrada"})
-            except (AgentError, SchedulerError, AuditError, ValueError, TypeError) as exc:
+            except (AgentError, SchedulerError, AuditError, ValueError, TypeError, OSError) as exc:
                 return self.reply(400, {"error": str(exc)})
 
         def do_OPTIONS(self):
