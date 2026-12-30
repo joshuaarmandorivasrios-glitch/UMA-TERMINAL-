@@ -16,7 +16,7 @@ class DiagnosticTests(unittest.TestCase):
 
     def test_report_has_copyable_stable_identifier_and_is_persistent(self):
         item = self.store.report({"source":"browser","kind":"TypeError","message":"Cannot read property","stack":"at app.js:4","route":"/agents"})
-        self.assertRegex(item["id"], r"^UMA-\\d{8}-[A-F0-9]{6}$")
+        self.assertRegex(item["id"], r"^UMA-\d{8}-[A-F0-9]{6}$")
         self.assertEqual(self.store.list_reports()["reports"][0]["id"], item["id"])
         second = DiagnosticStore(Path(self.tmp.name) / "state")
         self.assertEqual(second.list_reports()["total"], 1)
