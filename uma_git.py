@@ -30,7 +30,7 @@ def safe_relative(value: str) -> str:
     if path.is_absolute() or any(part in ("", ".", "..") for part in value.replace("\\", "/").split("/")):
         raise GitError("La ruta debe ser relativa al proyecto")
     parts = value.replace("\\", "/").split("/")
-    if any(part.lower() in _PROTECTED or part.lower() in _SECRET_NAMES for part in parts):
+    if any(part.lower() in _PROTECTED or part.lower() in _SECRET_NAMES or part.lower().startswith(".env") for part in parts):
         raise GitError("Ruta protegida; no se permite mostrar ni modificar secretos")
     if any(part.lower().endswith((".pem", ".key", ".p12", ".pfx")) for part in parts):
         raise GitError("Archivo de credenciales protegido")
@@ -68,6 +68,7 @@ class GitWorkspace:
         result.stderr = result.stderr.decode("utf-8", "replace")
         if check and result.returncode:
             message = (result.stderr or result.stdout or "Operación Git fallida").strip()
+            message = re.sub(r"(https?://)[^/@\\s]+:[^/@\\s]+@", r"\\1[credenciales]@", message)
             raise GitError(message[:500])
         return result
 
@@ -153,12 +154,16 @@ class GitWorkspace:
         return self.history()[:1]
 
     def pull(self):
+        if not self.status()["clean"]:
+            raise GitError("Guarda o prepara tus cambios antes de sincronizar con pull")
         self._confirm("PULL")
         self._run(["pull", "--ff-only"], timeout=60)
         return self.status()
 
     def push(self):
         state = self.status()
+        if not state["clean"]:
+            raise GitError("Guarda o prepara tus cambios antes de publicar con push")
         if state["behind"]:
             raise GitError("Primero integra los cambios remotos con pull --ff-only")
         self._confirm("PUSH")
