@@ -82,6 +82,8 @@ def make_handler(runtime, approval_hash):
                     q = parse_qs(path.query)
                     limit = int(q.get("limit", ["50"])[0])
                     return self.reply(200, {"jobs": runtime.list_jobs(limit)})
+                if path.path == "/v1/queue":
+                    return self.reply(200, runtime.queue_stats())
                 if path.path == "/v1/events":
                     q = parse_qs(path.query)
                     after = int(q.get("after", ["0"])[0])
@@ -105,6 +107,20 @@ def make_handler(runtime, approval_hash):
                     job = runtime.submit(data.get("title"), data.get("steps"))
                     pending = runtime.pending_approval(job["id"])
                     return self.reply(202 if pending else 200, {"job": job, "pending_approval": pending})
+                if self.path.startswith("/v1/jobs/") and self.path.endswith("/cancel"):
+                    parts = self.path.strip("/").split("/")
+                    if len(parts) != 4:
+                        return self.reply(404, {"error": "ruta no encontrada"})
+                    job = runtime.cancel(parts[2])
+                    return self.reply(200, {"job": job})
+                if self.path.startswith("/v1/jobs/") and self.path.endswith("/resume"):
+                    if not self.human_approved():
+                        return self.reply(403, {"error": "reanudar un trabajo requiere aprobación humana local"})
+                    parts = self.path.strip("/").split("/")
+                    if len(parts) != 4:
+                        return self.reply(404, {"error": "ruta no encontrada"})
+                    job = runtime.resume(parts[2])
+                    return self.reply(202, {"job": job})
                 if self.path.startswith("/v1/jobs/") and self.path.endswith("/approve"):
                     if not self.human_approved():
                         return self.reply(403, {"error": "se requiere aprobación humana local"})
