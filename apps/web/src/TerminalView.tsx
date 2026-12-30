@@ -70,7 +70,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
         const data = await api("/api/terminal/sessions") as SessionList;
         const rows = data.sessions || [];
         if (rows.some((item) => item.status === "running")) return rows;
-        const next = await api("/api/terminal/sessions", "POST", { rows: 28, cols: 100 }) as Session;
+        const next = await api("/api/terminal/sessions", "POST", { rows: 28, cols: 100, project_id: projectId }) as Session;
         return [next, ...rows.filter((item) => item.id !== next.id)].slice(0, 20);
       })();
     }
