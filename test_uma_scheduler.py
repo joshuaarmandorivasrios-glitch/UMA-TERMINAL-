@@ -68,6 +68,21 @@ class SchedulerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.scheduler.add("inválido", 60, [{"op": "unknown"}])
 
+    def test_interrupted_dispatch_is_marked_and_not_replayed(self):
+        item = self.scheduler.add("recuperar", 60, [{"op": "list", "path": "."}])
+        self.scheduler.set_enabled(item["id"], True)
+        self.scheduler.items[item["id"]]["last_state"] = "dispatching"
+        self.scheduler._save()
+        restored = LocalScheduler(self.runtime, Path(self.tmp.name))
+        self.assertEqual(restored.items[item["id"]]["last_state"], "dispatch_interrupted")
+        self.assertEqual(self.runtime.jobs, [])
+
+    def test_schedule_cannot_be_removed_while_dispatching(self):
+        item = self.scheduler.add("ocupada", 60, [{"op": "list", "path": "."}])
+        self.scheduler.items[item["id"]]["last_state"] = "dispatching"
+        with self.assertRaises(SchedulerError):
+            self.scheduler.remove(item["id"])
+
     def test_corrupted_persisted_schedule_is_rejected(self):
         self.scheduler.add("válida", 60, [{"op": "list", "path": "."}])
         raw = self.scheduler.path.read_text(encoding="utf-8")
