@@ -24,3 +24,11 @@
 .job-status,.job-waiting{font:7px 'DM Mono';text-align:right;white-space:nowrap}
 .job-status{color:#83d9bb}
 .job-waiting{color:#e8bf78}
+
+/* Real project workspace, read-only */
+.tree-title{align-items:center}
+.tree-refresh{display:grid;place-items:center;border:0;background:transparent;color:#86a7a8;padding:3px;border-radius:4px}
+.tree-refresh:hover{background:#24434a;color:#a9e9df}
+.workspace-error{padding:9px 14px;background:#3b2528;color:#ffb6b6;border-bottom:1px solid #704348;font-size:9px}
+.file-item:disabled{opacity:.45;cursor:not-allowed}
+.file-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
