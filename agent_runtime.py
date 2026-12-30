@@ -140,7 +140,21 @@ class AgentRuntime:
     def path(self, relative):
         if not isinstance(relative, str) or not relative or "\0" in relative:
             raise AgentError("Ruta no válida")
-        p = (self.root / relative).resolve()
+        supplied = Path(relative)
+        if supplied.is_absolute() or ".." in supplied.parts:
+            raise AgentError("Ruta fuera del proyecto")
+        # Reject symlinks in every existing path component, not only a final symlink.
+        cursor = self.root
+        for part in supplied.parts:
+            if part in ("", "."):
+                continue
+            cursor = cursor / part
+            try:
+                if cursor.is_symlink():
+                    raise AgentError("No se permiten enlaces simbólicos en rutas del agente")
+            except OSError:
+                raise AgentError("No se pudo verificar la ruta") from None
+        p = (self.root / supplied).resolve()
         try:
             rel = p.relative_to(self.root)
         except ValueError:
