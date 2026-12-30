@@ -40,6 +40,29 @@ class AgentRuntimeTests(unittest.TestCase):
         self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
         return self.wait_status(job["id"], "completed")
 
+    def test_audit_failure_does_not_leave_unlaunched_job_queued(self):
+        audit_path = self.state / "agent-audit.jsonl"
+        audit_path.write_text('{"tampered":true}\\n', encoding="utf-8")
+        with self.assertRaises(AgentError):
+            self.runtime.submit("no debe quedar en cola", [{"op": "list", "path": "."}])
+        self.assertEqual(self.runtime.jobs, {})
+
+    def test_approval_audit_failure_keeps_job_waiting_for_approval(self):
+        job = self.runtime.submit("esperar aprobación", [
+            {"op": "write", "path": "safe.txt", "text": "contenido"}
+        ])
+        job = self.wait_status(job["id"], "approval_required")
+        audit_path = self.state / "agent-audit.jsonl"
+        raw = audit_path.read_text(encoding="utf-8")
+        audit_path.write_text(raw.replace("approval.required", "tampered.approval"), encoding="utf-8")
+        pending = self.runtime.pending_approval(job["id"])
+        with self.assertRaises(AgentError):
+            self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        current = self.runtime.get(job["id"])
+        self.assertEqual(current["status"], "approval_required")
+        self.assertNotIn("approved", current)
+        self.assertFalse((self.root / "safe.txt").exists())
+
     def test_authentication_constant_interface(self):
         self.assertTrue(self.runtime.authenticate(self.token))
         self.assertFalse(self.runtime.authenticate("wrong-token"))
