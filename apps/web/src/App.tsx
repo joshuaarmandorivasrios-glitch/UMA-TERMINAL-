@@ -392,7 +392,7 @@ export default function App() {
 
           {section === "security" && <section className="panel full-panel"><div className="panel-head"><div><h2>Seguridad y permisos</h2><p>Controles obligatorios antes de habilitar operaciones remotas.</p></div><ShieldCheck size={20} className="muted-icon"/></div>{["Credenciales separadas para agente, operador y dispositivo","Aprobación ligada al hash de la operación exacta","Validación de rutas y límites por proyecto","Auditoría de eventos y respaldos recuperables","Revocación de dispositivos y kill switch","Relay local sin puertos entrantes expuestos"].map(x=><div className="security-row" key={x}><CheckCircle2 size={17}/><span>{x}</span><b>IMPLEMENTADO / EN AUDITORÍA</b></div>)}<div className="notice warning"><ShieldCheck size={17}/> El motor no es todavía un sandbox. La aprobación humana no elimina el riesgo de ejecutar código con los permisos del usuario.</div></section>}
 
-          <footer><span>UMA OPERATIONS STUDIO <b>0.2.0-preview</b></span><span>Vista actualizada: {lastSync.toLocaleTimeString("es-HN", {hour:"2-digit",minute:"2-digit",second:"2-digit"})} · SIN TELEMETRÍA EN VIVO</span></footer>
+          <footer><span>UMA OPERATIONS STUDIO <b>0.2.1-preview</b></span><span>Vista actualizada: {lastSync.toLocaleTimeString("es-HN", {hour:"2-digit",minute:"2-digit",second:"2-digit"})} · SIN TELEMETRÍA EN VIVO</span></footer>
         </div>
       </main>
     </div>
@@ -638,7 +638,7 @@ function DiagnosticsPanel() {
   return <section className="panel full-panel">
     <div className="panel-head"><div><h2>Identificador de errores</h2><p>Registro temporal local para compartir fallos y corregirlos sin adivinar.</p></div><div className="diagnostic-actions"><button className="text-btn" onClick={()=>void manual()}><Plus size={14}/> Reportar problema</button><button className="text-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div></div>
     <div className="diagnostic-summary"><div><strong>{total}</strong><span>REPORTES GUARDADOS</span></div><div><strong>200</strong><span>LÍMITE LOCAL</span></div><div><strong>LOCAL</strong><span>NO SE ENVÍA A INTERNET</span></div></div>
-    <div className="notice"><Bug size={16}/><span>UMA captura errores JavaScript no controlados y promesas rechazadas, genera un identificador, oculta patrones de credenciales y conserva un máximo de 200 reportes en el dispositivo. No captura contraseñas ni contenido de terminal deliberadamente.</span></div>
+    <div className="notice"><Bug size={16}/><span>UMA captura errores JavaScript, promesas rechazadas, fallos HTTP/API y de red, recursos que no cargan, errores React y respuestas backend 5xx. Genera IDs locales, aplica redacción de credenciales y conserva hasta 200 reportes. No registra deliberadamente contraseñas ni contenido de terminal.</span></div>
     {message&&<div className="notice">{message}</div>}
     {loading&&!items.length?<div className="empty-state">Cargando diagnósticos…</div>:items.length?items.map(item=><article className="diagnostic-card" key={item.id}>
       <div className="diagnostic-card-head"><div><strong>{item.id}</strong><span>{new Date(item.time*1000).toLocaleString("es-HN")} · {item.source} · {item.kind}</span></div><button className="text-btn copy-diagnostic" onClick={()=>void copy(item)}><Copy size={14}/> Copiar reporte</button></div>
