@@ -514,6 +514,8 @@ class AgentRuntime:
                             process.wait()
                             raise AgentError("El proceso superó el tiempo límite")
                         time.sleep(0.05)
+                    if os.fstat(stdout_file.fileno()).st_size + os.fstat(stderr_file.fileno()).st_size > MAX_PROCESS_OUTPUT:
+                        raise AgentError("El proceso superó el límite combinado de salida")
                     def tail(stream):
                         stream.seek(0, os.SEEK_END)
                         size = stream.tell()
