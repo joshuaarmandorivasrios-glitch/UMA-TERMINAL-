@@ -505,7 +505,7 @@ class AgentRuntime:
                                 process.kill()
                                 process.wait()
                             raise AgentError("Trabajo cancelado por el operador")
-                        if stdout_file.tell() + stderr_file.tell() > MAX_PROCESS_OUTPUT:
+                        if os.fstat(stdout_file.fileno()).st_size + os.fstat(stderr_file.fileno()).st_size > MAX_PROCESS_OUTPUT:
                             process.kill()
                             process.wait()
                             raise AgentError("El proceso superó el límite combinado de salida")
