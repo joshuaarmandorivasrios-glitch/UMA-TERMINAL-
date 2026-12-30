@@ -61,7 +61,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [projectId]);
 
   useEffect(() => {
     let alive = true;
