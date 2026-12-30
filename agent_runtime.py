@@ -59,7 +59,10 @@ class AgentRuntime:
         self.jobs_file = self.state / "agent-jobs.json"
         self.events_file = self.state / "agent-events.jsonl"
         self.lock = threading.RLock()
-        self.pool = threading.BoundedSemaphore(max(1, min(int(max_workers), 4)))
+        self.max_workers = max(1, min(int(max_workers), 4))
+        self.pool = threading.BoundedSemaphore(self.max_workers)
+        self.cancel_requested = set()
+        self.processes = {}
         self.jobs = self._load()
 
     def authenticate(self, token):
@@ -82,6 +85,11 @@ class AgentRuntime:
     def _event(self, job_id, kind, detail):
         item = {"time": time.time(), "job_id": job_id, "type": kind,
                 "detail": redact(json.dumps(detail, ensure_ascii=False) if not isinstance(detail, str) else detail)}
+        job = self.jobs.get(job_id)
+        if job is not None:
+            logs = job.setdefault("logs", [])
+            logs.append(item)
+            del logs[:-200]
         with self.events_file.open("a", encoding="utf-8") as f:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
         return item
@@ -151,9 +159,14 @@ class AgentRuntime:
             clean.append(dict(step))
         job_id = secrets.token_hex(12)
         with self.lock:
+            active = sum(1 for item in self.jobs.values()
+                         if item.get("status") in {"queued", "running", "approval_required"})
+            if active >= 100:
+                raise AgentError("La cola alcanzó su límite de 100 trabajos activos")
             self.jobs[job_id] = {"id": job_id, "title": title.strip(), "status": "queued",
                                  "created": time.time(), "updated": time.time(), "steps": clean,
-                                 "cursor": 0, "results": [], "error": None}
+                                 "cursor": 0, "results": [], "error": None,
+                                 "logs": [], "cancel_requested": False}
             self._save()
             self._event(job_id, "job.created", {"title": title, "steps": len(clean)})
         self._launch(job_id)
@@ -166,6 +179,62 @@ class AgentRuntime:
     def _worker(self, job_id):
         with self.pool:
             self._advance(job_id)
+
+    def queue_stats(self):
+        with self.lock:
+            counts = {key: 0 for key in ("queued", "running", "approval_required", "completed", "failed", "cancelled")}
+            for job in self.jobs.values():
+                status = job.get("status")
+                if status in counts:
+                    counts[status] += 1
+            return {"counts": counts, "active": counts["queued"] + counts["running"] + counts["approval_required"],
+                    "max_active": 100, "max_workers": self.max_workers}
+
+    def cancel(self, job_id):
+        process = None
+        with self.lock:
+            job = self.jobs.get(job_id)
+            if not job:
+                raise AgentError("Trabajo no encontrado")
+            if job.get("status") in {"completed", "failed", "cancelled"}:
+                raise AgentError("El trabajo ya terminó")
+            self.cancel_requested.add(job_id)
+            job["cancel_requested"] = True
+            job["updated"] = time.time()
+            process = self.processes.get(job_id)
+            if job.get("status") in {"queued", "approval_required"}:
+                job["status"] = "cancelled"
+                self._save()
+                self._event(job_id, "job.cancelled", {"cursor": job.get("cursor", 0)})
+            else:
+                self._save()
+                self._event(job_id, "job.cancel_requested", {"cursor": job.get("cursor", 0)})
+        if process is not None:
+            try:
+                process.terminate()
+            except OSError:
+                pass
+        return self.get(job_id)
+
+    def resume(self, job_id):
+        with self.lock:
+            job = self.jobs.get(job_id)
+            if not job:
+                raise AgentError("Trabajo no encontrado")
+            if job.get("status") not in {"failed", "cancelled"}:
+                raise AgentError("Solo se pueden reanudar trabajos fallidos o cancelados")
+            if job.get("cursor", 0) >= len(job.get("steps", [])):
+                raise AgentError("No quedan pasos pendientes")
+            self.cancel_requested.discard(job_id)
+            job["cancel_requested"] = False
+            job["error"] = None
+            job.pop("approved", None)
+            job["status"] = "queued"
+            job["updated"] = time.time()
+            self._save()
+            self._event(job_id, "job.resumed", {"cursor": job["cursor"], "approval_reset": True})
+        self._launch(job_id)
+        return self.get(job_id)
 
     def get(self, job_id):
         with self.lock:
@@ -215,6 +284,14 @@ class AgentRuntime:
                 job = self.jobs[job_id]
                 if job["status"] in {"completed", "failed", "cancelled", "approval_required", "running"}:
                     return
+                if job_id in self.cancel_requested or job.get("cancel_requested"):
+                    job["status"] = "cancelled"
+                    job["cancel_requested"] = False
+                    self.cancel_requested.discard(job_id)
+                    job["updated"] = time.time()
+                    self._save()
+                    self._event(job_id, "job.cancelled", {"cursor": job.get("cursor", 0)})
+                    return
                 if job["cursor"] >= len(job["steps"]):
                     job["status"] = "completed"
                     job["updated"] = time.time()
@@ -238,9 +315,17 @@ class AgentRuntime:
                 self._save()
                 self._event(job_id, "step.started", {"index": index, "op": step["op"]})
             try:
-                result = self._execute(step)
+                result = self._execute(step, job_id=job_id)
                 with self.lock:
                     job = self.jobs[job_id]
+                    if job_id in self.cancel_requested or job.get("cancel_requested"):
+                        job["status"] = "cancelled"
+                        job["cancel_requested"] = False
+                        self.cancel_requested.discard(job_id)
+                        job["updated"] = time.time()
+                        self._save()
+                        self._event(job_id, "job.cancelled", {"cursor": index})
+                        return
                     job["results"].append({"index": index, "op": step["op"], "result": result})
                     job["cursor"] += 1
                     job["status"] = "queued"
@@ -250,11 +335,15 @@ class AgentRuntime:
             except Exception as exc:
                 with self.lock:
                     job = self.jobs[job_id]
-                    job["status"] = "failed"
-                    job["error"] = redact(str(exc))
+                    cancelled = job_id in self.cancel_requested or job.get("cancel_requested")
+                    job["status"] = "cancelled" if cancelled else "failed"
+                    job["cancel_requested"] = False
+                    self.cancel_requested.discard(job_id)
+                    job["error"] = None if cancelled else redact(str(exc))
                     job["updated"] = time.time()
                     self._save()
-                    self._event(job_id, "step.failed", {"index": index, "error": job["error"]})
+                    self._event(job_id, "job.cancelled" if cancelled else "step.failed",
+                                {"index": index, "error": job["error"] or "cancelled"})
                 return
 
     def workspace_list(self, relative="."):
@@ -307,7 +396,7 @@ class AgentRuntime:
         return {"path": str(target.relative_to(self.root)), "content": content,
                 "size": len(data), "sha256": sha256(data)}
 
-    def _execute(self, step):
+    def _execute(self, step, job_id=None):
         op = step["op"]
         if op == "list":
             p = self.path(step.get("path", "."))
@@ -380,7 +469,35 @@ class AgentRuntime:
                 raise AgentError("cwd no es un directorio")
             env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
                    "LANG": os.environ.get("LANG", "C.UTF-8"), "TMPDIR": os.environ.get("TMPDIR", "/tmp")}
-            cp = subprocess.run(step["argv"], cwd=cwd, env=env, shell=False, capture_output=True,
-                                text=True, timeout=step.get("timeout", 60), check=False)
-            return {"exit_code": cp.returncode, "stdout": redact(cp.stdout), "stderr": redact(cp.stderr)}
+            process = subprocess.Popen(step["argv"], cwd=cwd, env=env, shell=False,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            if job_id:
+                with self.lock:
+                    self.processes[job_id] = process
+            deadline = time.monotonic() + step.get("timeout", 60)
+            try:
+                while True:
+                    if job_id and job_id in self.cancel_requested:
+                        process.terminate()
+                        try:
+                            stdout, stderr = process.communicate(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            stdout, stderr = process.communicate()
+                        raise AgentError("Trabajo cancelado por el operador")
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        process.kill()
+                        stdout, stderr = process.communicate()
+                        raise AgentError("El proceso superó el tiempo límite")
+                    try:
+                        stdout, stderr = process.communicate(timeout=min(0.2, remaining))
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+            finally:
+                if job_id:
+                    with self.lock:
+                        self.processes.pop(job_id, None)
+            return {"exit_code": process.returncode, "stdout": redact(stdout), "stderr": redact(stderr)}
         raise AgentError("Operación no implementada")
