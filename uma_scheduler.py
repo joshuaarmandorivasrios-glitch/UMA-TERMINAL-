@@ -163,17 +163,34 @@ class LocalScheduler:
         now = time.time() if now is None else float(now)
         due = []
         with self.lock:
-            for item in self.items.values():
-                if item.get("enabled") and item.get("next_run") is not None and item["next_run"] <= now:
-                    # Audit and claim before dispatch. A crash may skip an interval but cannot duplicate it.
-                    self.runtime.audit.append({"type": "schedule.triggered", "id": item["id"]})
-                    item["next_run"] = now + item["interval_seconds"]
-                    item["last_run"] = now
-                    item["last_state"] = "dispatching"
-                    item["last_error"] = None
-                    due.append((item["id"], item["title"], list(item["steps"])))
+            candidates = [
+                (item["id"], item["title"], list(item["steps"]))
+                for item in self.items.values()
+                if item.get("enabled") and item.get("next_run") is not None
+                and item["next_run"] <= now
+            ]
+            # Audit every due candidate before changing in-memory schedule state.
+            # If audit fails midway, no schedule is claimed and no job is dispatched.
+            for schedule_id, _, _ in candidates:
+                self.runtime.audit.append({"type": "schedule.triggered", "id": schedule_id})
+            for schedule_id, title, steps in candidates:
+                item = self.items[schedule_id]
+                item["next_run"] = now + item["interval_seconds"]
+                item["last_run"] = now
+                item["last_state"] = "dispatching"
+                item["last_error"] = None
+                due.append((schedule_id, title, steps))
             if due:
-                self._save()
+                try:
+                    self._save()
+                except OSError:
+                    # Roll back the in-memory claims. No runtime job has been submitted.
+                    for schedule_id, _, _ in due:
+                        item = self.items[schedule_id]
+                        item["next_run"] = item["last_run"] - item["interval_seconds"]
+                        item["last_run"] = None
+                        item["last_state"] = "scheduled"
+                    raise
         dispatched = []
         for schedule_id, title, steps in due:
             try:
