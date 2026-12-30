@@ -123,6 +123,15 @@ class BridgeTests(unittest.TestCase):
         self.assertIn(created_status, (200, 202))
         job_id = created["job"]["id"]
         end = time.time() + 5
+        while time.time() < end and self.runtime.get(job_id)["status"] != "approval_required":
+            time.sleep(0.02)
+        pending = self.runtime.pending_approval(job_id)
+        self.assertIsNotNone(pending)
+        status, _ = self.request("POST", "/v1/jobs/" + job_id + "/approve", {
+            "step_index": pending["index"], "fingerprint": pending["fingerprint"]
+        }, human=True)
+        self.assertEqual(status, 200)
+        end = time.time() + 5
         while time.time() < end and self.runtime.get(job_id)["status"] != "running":
             time.sleep(0.02)
         status, result = self.request("POST", "/v1/jobs/" + job_id + "/cancel", {})
