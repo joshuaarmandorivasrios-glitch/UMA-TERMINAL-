@@ -91,15 +91,15 @@ export default function App() {
       }
     };
     const onError = (event: Event) => {
+      const target = event.target;
+      if (target && target !== window && target instanceof Element) {
+        const element = target as HTMLImageElement | HTMLScriptElement | HTMLLinkElement;
+        const sourceUrl = "src" in element ? String(element.src || "") : "href" in element ? String(element.href || "") : "";
+        const resourcePath = sourceUrl ? new URL(sourceUrl, window.location.href).pathname : window.location.pathname;
+        report("resource", "ResourceLoadError", "No se pudo cargar un recurso de la interfaz: " + resourcePath, "");
+        return;
+      }
       if (event instanceof ErrorEvent) {
-        const target = event.target;
-        if (target && target !== window && target instanceof Element) {
-          const element = target as HTMLImageElement | HTMLScriptElement | HTMLLinkElement;
-          const sourceUrl = "src" in element ? String(element.src || "") : "href" in element ? String(element.href || "") : "";
-          const resourcePath = sourceUrl ? new URL(sourceUrl, window.location.href).pathname : window.location.pathname;
-          report("resource", "ResourceLoadError", "No se pudo cargar un recurso de la interfaz: " + resourcePath, "");
-          return;
-        }
         report("browser", event.error?.name || "Error", event.message || "Error JavaScript no identificado", event.error?.stack || "");
       }
     };
