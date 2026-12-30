@@ -29,6 +29,6 @@ case "$c" in
  backup) f="$HOME/uma-backup-$(date +%Y%m%d-%H%M%S).tar.gz"; (umask 077; tar czf "$f" -C "$S" .) && sha256sum "$f" > "$f.sha256" && echo "$f";;
  restore) running && { echo "Primero: bash uma.sh stop"; exit 1; }; sha256sum -c "$1.sha256" && tar xzf "$1" -C "$S";;
  console) python uma_console.py;;
- test) python -m py_compile uma_console.py test_uma_console.py relay/uma_relay.py relay_node.py && python test_core.py && python test_mcp.py && python test_agent_runtime.py && python test_agent_bridge.py && python test_uma_console.py && python -m unittest discover -s relay -p 'test_uma_relay.py' -v && python test_relay_node.py;;
+ test) python -m py_compile uma_console.py uma_terminal.py test_uma_console.py test_uma_terminal.py relay/uma_relay.py relay_node.py && python test_core.py && python test_mcp.py && python test_agent_runtime.py && python test_agent_bridge.py && python test_uma_console.py && python test_uma_terminal.py && python -m unittest discover -s relay -p 'test_uma_relay.py' -v && python test_relay_node.py;;
  *) sed -n 2p uma.sh;;
 esac
