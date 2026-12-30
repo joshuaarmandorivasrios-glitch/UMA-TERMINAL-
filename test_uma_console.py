@@ -8,6 +8,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from uma_console import BridgeClient, make_handler, safe_events, safe_jobs, validate_bridge_url
+from uma_terminal import TerminalManager
 
 
 class FakeBridge:
@@ -51,9 +52,10 @@ class ConsoleTests(unittest.TestCase):
         self.dist = self.root / "dist"
         self.dist.mkdir()
         (self.dist / "index.html").write_text("<!doctype html><title>UMA</title>", encoding="utf-8")
+        self.terminal = TerminalManager(self.root, state_dir=self.root / "state")
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            make_handler(self.dist, FakeBridge())
+            make_handler(self.dist, FakeBridge(), self.terminal)
         )
         self.server.daemon_threads = True
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -63,11 +65,13 @@ class ConsoleTests(unittest.TestCase):
     def tearDown(self):
         self.server.shutdown()
         self.server.server_close()
+        self.terminal.close_all()
         self.thread.join(timeout=2)
         self.tmp.cleanup()
 
-    def request(self, path, method="GET", headers=None):
-        req = urllib.request.Request(self.url + path, method=method, headers=headers or {})
+    def request(self, path, method="GET", headers=None, body=None):
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(self.url + path, data=data, method=method, headers=headers or {})
         try:
             with urllib.request.urlopen(req, timeout=3) as response:
                 return response.status, response.read()
@@ -147,6 +151,31 @@ class ConsoleTests(unittest.TestCase):
         status, raw = self.request("/")
         self.assertEqual(status, 200)
         self.assertIn(b"<title>UMA</title>", raw)
+
+    def test_terminal_session_api_create_rename_close(self):
+        origin = {"Origin": self.url, "Content-Type": "application/json"}
+        status, raw = self.request("/api/terminal/sessions", "POST", origin, {"title": "Pruebas"})
+        self.assertEqual(status, 201)
+        session = json.loads(raw)
+        self.assertEqual(session["title"], "Pruebas")
+
+        status, raw = self.request("/api/terminal/sessions")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["sessions"][0]["title"], "Pruebas")
+
+        status, raw = self.request("/api/terminal/rename", "POST", origin,
+                                   {"id": session["id"], "title": "Proyecto UMA"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["title"], "Proyecto UMA")
+
+        status, raw = self.request("/api/terminal/close", "POST", origin, {"id": session["id"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["status"], "closed")
+
+    def test_terminal_mutations_require_exact_local_origin(self):
+        status, _ = self.request("/api/terminal/sessions", "POST",
+                                 {"Content-Type": "application/json"}, {"title": "No permitido"})
+        self.assertEqual(status, 403)
 
 
 if __name__ == "__main__":
