@@ -42,8 +42,27 @@ class LocalScheduler:
         if not isinstance(data, dict) or len(data) > self.MAX_SCHEDULES:
             raise SchedulerError("El registro de automatizaciones no es válido")
         for key, item in data.items():
+            if not isinstance(key, str) or len(key) != 16 or any(ch not in "0123456789abcdef" for ch in key):
+                raise SchedulerError("Identificador de automatización no válido")
             if not isinstance(item, dict) or item.get("id") != key:
                 raise SchedulerError("Entrada de automatización no válida")
+            title = item.get("title")
+            interval = item.get("interval_seconds")
+            steps = item.get("steps")
+            enabled = item.get("enabled")
+            next_run = item.get("next_run")
+            if (not isinstance(title, str) or not title.strip() or len(title) > 200
+                    or type(interval) is not int or not self.MIN_INTERVAL <= interval <= self.MAX_INTERVAL
+                    or not isinstance(steps, list) or not 1 <= len(steps) <= 32
+                    or type(enabled) is not bool
+                    or (next_run is not None and type(next_run) not in (int, float))
+                    or (enabled and next_run is None)):
+                raise SchedulerError("Configuración de automatización no válida")
+            for step in steps:
+                try:
+                    self.runtime._validate_step(step)
+                except Exception:
+                    raise SchedulerError("Un paso guardado ya no supera la validación del runtime") from None
         return data
 
     def _save(self):
@@ -76,6 +95,8 @@ class LocalScheduler:
                 "steps": clean, "enabled": False, "created": time.time(), "next_run": None,
                 "last_run": None, "last_job_id": None, "last_state": "disabled", "last_error": None,
             }
+            self.runtime.audit.append({"type": "schedule.created", "id": schedule_id,
+                                        "title": title.strip(), "interval_seconds": interval_seconds})
             self._save()
             return self._public(self.items[schedule_id])
 
@@ -96,6 +117,7 @@ class LocalScheduler:
             item["next_run"] = time.time() + item["interval_seconds"] if enabled else None
             item["last_state"] = "scheduled" if enabled else "disabled"
             item["last_error"] = None
+            self.runtime.audit.append({"type": "schedule.enabled" if enabled else "schedule.disabled", "id": schedule_id})
             self._save()
             return self._public(item)
 
@@ -109,9 +131,10 @@ class LocalScheduler:
                 try:
                     status = self.runtime.get(job_id).get("status")
                 except Exception:
-                    status = None
+                    raise SchedulerError("No se pudo verificar el último trabajo; no se elimina la automatización") from None
                 if status in {"queued", "running", "approval_required"}:
                     raise SchedulerError("No se puede eliminar mientras su último trabajo siga activo")
+            self.runtime.audit.append({"type": "schedule.removed", "id": schedule_id})
             del self.items[schedule_id]
             self._save()
             return {"removed": schedule_id}
