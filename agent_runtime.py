@@ -21,6 +21,9 @@ from pathlib import Path
 MAX_TEXT = 1_000_000
 MAX_STEPS = 32
 MAX_OUTPUT = 64_000
+MAX_PROCESS_OUTPUT = 2_000_000
+MAX_EVENT_BYTES = 5_000_000
+MAX_JOB_HISTORY = 500
 MAX_TIMEOUT = 300
 SECRET_PARTS = (".git", ".env", ".ssh", ".aws", ".config")
 SECRET_NAMES = ("credentials", "id_rsa", "id_ed25519", ".pem", ".key", ".p12", ".pfx")
@@ -92,6 +95,15 @@ class AgentRuntime:
             del logs[:-200]
         with self.events_file.open("a", encoding="utf-8") as f:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
+        try:
+            if self.events_file.stat().st_size > MAX_EVENT_BYTES:
+                rows = self.events_file.read_text(encoding="utf-8").splitlines()[-20000:]
+                tmp = self.events_file.with_name(".agent-events-%d.tmp" % os.getpid())
+                tmp.write_text("\n".join(rows) + ("\n" if rows else ""), encoding="utf-8")
+                os.chmod(tmp, 0o600)
+                os.replace(tmp, self.events_file)
+        except OSError:
+            pass
         return item
 
     def events(self, after=0, limit=100):
@@ -167,6 +179,13 @@ class AgentRuntime:
                                  "created": time.time(), "updated": time.time(), "steps": clean,
                                  "cursor": 0, "results": [], "error": None,
                                  "logs": [], "cancel_requested": False}
+            if len(self.jobs) > MAX_JOB_HISTORY:
+                terminal = sorted((item for key, item in self.jobs.items()
+                                   if key != job_id and item.get("status") in {"completed", "failed", "cancelled"}),
+                                  key=lambda item: item.get("updated", 0))
+                while len(self.jobs) > MAX_JOB_HISTORY and terminal:
+                    expired = terminal.pop(0)
+                    self.jobs.pop(expired.get("id"), None)
             self._save()
             self._event(job_id, "job.created", {"title": title, "steps": len(clean)})
         self._launch(job_id)
@@ -469,35 +488,42 @@ class AgentRuntime:
                 raise AgentError("cwd no es un directorio")
             env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
                    "LANG": os.environ.get("LANG", "C.UTF-8"), "TMPDIR": os.environ.get("TMPDIR", "/tmp")}
-            process = subprocess.Popen(step["argv"], cwd=cwd, env=env, shell=False,
-                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            if job_id:
-                with self.lock:
-                    self.processes[job_id] = process
-            deadline = time.monotonic() + step.get("timeout", 60)
-            try:
-                while True:
-                    if job_id and job_id in self.cancel_requested:
-                        process.terminate()
-                        try:
-                            stdout, stderr = process.communicate(timeout=2)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            stdout, stderr = process.communicate()
-                        raise AgentError("Trabajo cancelado por el operador")
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        process.kill()
-                        stdout, stderr = process.communicate()
-                        raise AgentError("El proceso superó el tiempo límite")
-                    try:
-                        stdout, stderr = process.communicate(timeout=min(0.2, remaining))
-                        break
-                    except subprocess.TimeoutExpired:
-                        continue
-            finally:
+            with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+                process = subprocess.Popen(step["argv"], cwd=cwd, env=env, shell=False,
+                                           stdout=stdout_file, stderr=stderr_file)
                 if job_id:
                     with self.lock:
-                        self.processes.pop(job_id, None)
+                        self.processes[job_id] = process
+                deadline = time.monotonic() + step.get("timeout", 60)
+                try:
+                    while process.poll() is None:
+                        if job_id and job_id in self.cancel_requested:
+                            process.terminate()
+                            try:
+                                process.wait(timeout=2)
+                            except subprocess.TimeoutExpired:
+                                process.kill()
+                                process.wait()
+                            raise AgentError("Trabajo cancelado por el operador")
+                        if stdout_file.tell() + stderr_file.tell() > MAX_PROCESS_OUTPUT:
+                            process.kill()
+                            process.wait()
+                            raise AgentError("El proceso superó el límite combinado de salida")
+                        if time.monotonic() >= deadline:
+                            process.kill()
+                            process.wait()
+                            raise AgentError("El proceso superó el tiempo límite")
+                        time.sleep(0.05)
+                    def tail(stream):
+                        stream.seek(0, os.SEEK_END)
+                        size = stream.tell()
+                        stream.seek(max(0, size - MAX_OUTPUT))
+                        return stream.read(MAX_OUTPUT).decode("utf-8", "replace")
+                    stdout = tail(stdout_file)
+                    stderr = tail(stderr_file)
+                finally:
+                    if job_id:
+                        with self.lock:
+                            self.processes.pop(job_id, None)
             return {"exit_code": process.returncode, "stdout": redact(stdout), "stderr": redact(stderr)}
         raise AgentError("Operación no implementada")
