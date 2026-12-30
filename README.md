@@ -85,3 +85,25 @@ Los agentes solo ven `principal`; para autorizar otro: `python admin.py add clau
 Copias: `backup` guarda el estado de UMA, no tus proyectos.
 
 Ver SECURITY.md, KNOWN_LIMITATIONS.md, CHANGELOG.md y TEST_REPORT.md.
+
+
+## Workspace multi-proyecto (bloque 3, rama experimental)
+El registro local permite administrar hasta 100 carpetas de trabajo independientes. Las rutas se registran desde Termux; la consola web solo puede seleccionar una carpeta ya registrada y leer archivos de texto dentro de ella.
+
+```bash
+# Registrar una carpeta
+bash uma.sh projects add "Mi proyecto" "$HOME/ruta/mi-proyecto"
+
+# Ver proyectos y el activo (*)
+bash uma.sh projects list
+
+# Cambiar el proyecto activo (usa el ID que muestra list)
+bash uma.sh projects activate ID_DEL_PROYECTO
+
+# Quitar solo del registro (no borra los archivos)
+bash uma.sh projects remove ID_DEL_PROYECTO
+```
+
+El explorador bloquea `.git`, archivos `.env`, carpetas de credenciales, enlaces simbólicos, binarios y archivos superiores a 256 KiB. El registro se guarda en `~/.uma/projects.json` con permisos privados. La consola no permite añadir rutas ni escribir/borrar archivos.
+
+**Límite importante:** el selector cambia el explorador y la carpeta inicial de las nuevas terminales, pero el Agent Bridge sigue limitado a la raíz que se autorizó al iniciarlo con `bash uma.sh agent-start RUTA`. No amplía automáticamente los permisos de ningún agente.
