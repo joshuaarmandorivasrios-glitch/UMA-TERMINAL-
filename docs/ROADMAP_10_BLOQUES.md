@@ -71,3 +71,11 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - Se corrigió el supervisor de servicios en `uma.sh`: ya no confía solo en `kill -0`; valida que el PID siga ejecutando el script esperado y elimina PID obsoletos. Se añadieron `console-start` y `console-stop` para administrar la consola local en segundo plano.
 - CI incorpora pruebas Git en Python 3.9, 3.11 y 3.14, además de las pruebas de API Git de solo lectura.
 - Validación Android/Termux pendiente: la reparación del supervisor y el nuevo gestor deben probarse en el dispositivo antes de declarar el bloque aceptado.
+
+
+### Bloque 4 — CI aprobada
+
+- Commit: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
+- Agent Bridge Tests run 141: éxito en Python 3.9, 3.11 y 3.14; incluye Git, consola, terminal, relay y sintaxis Bash.
+- Web Console Build run 129: éxito; TypeScript y Vite.
+- Falta únicamente validación manual en Android/Termux/Brave para cerrar la aceptación en el dispositivo.
