@@ -1,13 +1,14 @@
-"""PTY local para la terminal interactiva de UMA.
+"""Gestor de pseudo-terminales locales para UMA.
 
-Solo se expone a través de la consola loopback. Los agentes no reciben acceso
-a esta API: la terminal pertenece al operador local.
+Las sesiones PTY pertenecen al operador local. Se guardan metadatos mínimos
+(etiqueta, fechas y estado), nunca comandos, salida, tokens ni variables de entorno.
 """
 from __future__ import annotations
 
 import base64
 import errno
 import fcntl
+import json
 import os
 import pty
 import select
@@ -24,6 +25,8 @@ MAX_SESSIONS = 3
 MAX_BUFFER = 256 * 1024
 MAX_READ = 32 * 1024
 MAX_INPUT = 16 * 1024
+MAX_TITLE = 48
+MAX_HISTORY = 20
 
 
 class TerminalError(Exception):
@@ -31,7 +34,7 @@ class TerminalError(Exception):
 
 
 class TerminalManager:
-    def __init__(self, workspace, max_sessions=MAX_SESSIONS):
+    def __init__(self, workspace, max_sessions=MAX_SESSIONS, state_dir=None):
         self.workspace = Path(workspace).expanduser().resolve()
         if not self.workspace.is_dir():
             raise ValueError("El espacio de trabajo de la terminal no existe")
@@ -39,6 +42,74 @@ class TerminalManager:
         self.sessions = {}
         self.lock = threading.RLock()
         self.closed = False
+        self.state_dir = Path(state_dir).expanduser() if state_dir else Path.home() / ".uma" / "terminal"
+        self.metadata_file = self.state_dir / "sessions.json"
+        self.history = self._load_metadata()
+
+    def _load_metadata(self):
+        try:
+            self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.chmod(self.state_dir, 0o700)
+            raw = json.loads(self.metadata_file.read_text(encoding="utf-8"))
+            rows = raw.get("sessions", []) if isinstance(raw, dict) else []
+        except (OSError, ValueError, TypeError):
+            rows = []
+        clean = []
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            sid, title = item.get("id"), item.get("title")
+            if not isinstance(sid, str) or len(sid) != 32 or not isinstance(title, str):
+                continue
+            clean.append({
+                "id": sid, "title": title[:MAX_TITLE],
+                "created": item.get("created") if isinstance(item.get("created"), (int, float)) else time.time(),
+                "updated": item.get("updated") if isinstance(item.get("updated"), (int, float)) else time.time(),
+                "status": "interrupted" if item.get("status") == "running" else str(item.get("status", "closed"))[:16],
+            })
+        return clean[-MAX_HISTORY:]
+
+    def _save_metadata(self):
+        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(self.state_dir, 0o700)
+        payload = json.dumps({"version": 1, "sessions": self.history[-MAX_HISTORY:]},
+                             ensure_ascii=False, separators=(",", ":"))
+        temp = self.metadata_file.with_suffix(".tmp")
+        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(str(temp), str(self.metadata_file))
+            os.chmod(self.metadata_file, 0o600)
+        finally:
+            try:
+                temp.unlink()
+            except FileNotFoundError:
+                pass
+
+    @staticmethod
+    def _clean_title(value, fallback="Terminal"):
+        if not isinstance(value, str):
+            raise TerminalError("Nombre de sesión no válido")
+        title = " ".join(value.split()).strip()
+        if not title or len(title) > MAX_TITLE or any(ord(ch) < 32 for ch in title):
+            raise TerminalError("El nombre debe tener entre 1 y 48 caracteres")
+        return title
+
+    def _record(self, session):
+        return {
+            "id": session["id"], "title": session["title"],
+            "created": session["created"], "updated": session["updated"],
+            "status": self.describe(session)["status"],
+        }
+
+    def _upsert_record(self, record):
+        self.history = [item for item in self.history if item["id"] != record["id"]]
+        self.history.append(record)
+        self.history = self.history[-MAX_HISTORY:]
+        self._save_metadata()
 
     def _shell(self):
         candidate = os.environ.get("SHELL") or shutil.which("bash") or shutil.which("sh")
@@ -46,16 +117,21 @@ class TerminalManager:
             raise TerminalError("No se encontró una shell local compatible")
         return candidate
 
-    def create(self, rows=24, cols=80):
+    def create(self, rows=24, cols=80, title=None):
         with self.lock:
             if self.closed:
                 raise TerminalError("La terminal está cerrada")
             active = [s for s in self.sessions.values() if s["process"].poll() is None]
             if len(active) >= self.max_sessions:
-                raise TerminalError("Se alcanzó el límite de terminales activas")
-            for sid in list(self.sessions):
-                if self.sessions[sid]["process"].poll() is not None and len(self.sessions) >= 10:
-                    self.sessions.pop(sid, None)
+                raise TerminalError("Límite alcanzado: máximo de 3 terminales activas")
+            if title is None:
+                used = {s["title"] for s in self.sessions.values()}
+                used.update(item["title"] for item in self.history)
+                number = 1
+                while "Terminal %d" % number in used:
+                    number += 1
+                title = "Terminal %d" % number
+            title = self._clean_title(title)
             master, slave = pty.openpty()
             self.resize_fd(slave, rows, cols)
             shell = self._shell()
@@ -67,16 +143,21 @@ class TerminalManager:
                     stdin=slave, stdout=slave, stderr=slave,
                     close_fds=True, start_new_session=True,
                 )
+            except Exception:
+                os.close(master)
+                raise
             finally:
                 os.close(slave)
             os.set_blocking(master, False)
+            now = time.time()
             sid = uuid.uuid4().hex
             session = {
-                "id": sid, "process": proc, "fd": master, "buffer": bytearray(),
-                "base": 0, "created": time.time(), "updated": time.time(),
-                "status": "running", "reader": None,
+                "id": sid, "title": title, "process": proc, "fd": master,
+                "buffer": bytearray(), "base": 0, "created": now,
+                "updated": now, "status": "running", "reader": None,
             }
             self.sessions[sid] = session
+            self._upsert_record(self._record(session))
             reader = threading.Thread(target=self._read_loop, args=(sid,), daemon=True)
             session["reader"] = reader
             reader.start()
@@ -95,8 +176,7 @@ class TerminalManager:
                 session = self.sessions.get(sid)
                 if not session:
                     return
-                fd = session["fd"]
-                proc = session["process"]
+                fd, proc = session["fd"], session["process"]
             try:
                 ready, _, _ = select.select([fd], [], [], 0.2)
                 if ready:
@@ -133,25 +213,31 @@ class TerminalManager:
                     except OSError:
                         pass
                     current["fd"] = -1
+                self._upsert_record(self._record(current))
 
     @staticmethod
     def describe(session):
         proc = session["process"]
-        return {"id": session["id"], "status": "running" if proc.poll() is None else "exited",
-                "created": session["created"], "updated": session["updated"]}
+        return {
+            "id": session["id"], "title": session["title"],
+            "status": "running" if proc.poll() is None else "exited",
+            "created": session["created"], "updated": session["updated"],
+        }
 
     def list_sessions(self):
         with self.lock:
-            return {"sessions": [self.describe(s) for s in sorted(
-                self.sessions.values(), key=lambda x: x["created"], reverse=True
-            )[:10]]}
+            live = {sid: self._record(session) for sid, session in self.sessions.items()}
+            rows = {item["id"]: item for item in self.history}
+            rows.update(live)
+            result = sorted(rows.values(), key=lambda item: item["created"], reverse=True)
+            return {"sessions": result[:MAX_HISTORY], "active_limit": self.max_sessions}
 
     def _get(self, sid):
         if not isinstance(sid, str) or len(sid) != 32:
             raise TerminalError("Sesión no válida")
         session = self.sessions.get(sid)
         if not session:
-            raise TerminalError("Sesión no encontrada")
+            raise TerminalError("Sesión no encontrada o interrumpida")
         return session
 
     def read(self, sid, after=0):
@@ -166,9 +252,11 @@ class TerminalManager:
             cursor = max(cursor, base)
             start = cursor - base
             data = bytes(session["buffer"][start:start + MAX_READ])
-            return {"id": sid, "status": self.describe(session)["status"],
-                    "data": base64.b64encode(data).decode("ascii"),
-                    "offset": cursor + len(data), "truncated": truncated}
+            return {
+                "id": sid, "status": self.describe(session)["status"],
+                "data": base64.b64encode(data).decode("ascii"),
+                "offset": cursor + len(data), "truncated": truncated,
+            }
 
     def write(self, sid, data):
         if not isinstance(data, str) or not data or len(data.encode("utf-8")) > MAX_INPUT:
@@ -192,6 +280,16 @@ class TerminalManager:
             self.resize_fd(session["fd"], rows, cols)
             return self.describe(session)
 
+    def rename(self, sid, title):
+        title = self._clean_title(title)
+        with self.lock:
+            session = self._get(sid)
+            session["title"] = title
+            session["updated"] = time.time()
+            record = self._record(session)
+            self._upsert_record(record)
+            return record
+
     def stop(self, sid):
         with self.lock:
             session = self._get(sid)
@@ -211,7 +309,22 @@ class TerminalManager:
                     proc.wait(timeout=1)
             session["status"] = "exited"
             session["updated"] = time.time()
-            return self.describe(session)
+            if session["fd"] >= 0:
+                try:
+                    os.close(session["fd"])
+                except OSError:
+                    pass
+                session["fd"] = -1
+            self._upsert_record(self._record(session))
+            return self._record(session)
+
+    def close(self, sid):
+        result = self.stop(sid)
+        result["status"] = "closed"
+        with self.lock:
+            self.sessions.pop(sid, None)
+            self._upsert_record(result)
+        return result
 
     def close_all(self):
         with self.lock:
