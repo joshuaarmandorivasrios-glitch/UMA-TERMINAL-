@@ -52,6 +52,7 @@ class ProjectRegistry:
 
     def _load(self):
         try:
+            os.chmod(self.file, 0o600)
             raw = json.loads(self.file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             raw = {}
@@ -194,7 +195,7 @@ class ProjectRegistry:
                 "active_id": self.active_id, "limit": MAX_PROJECTS}
 
     def _safe_path(self, project, relative):
-        if not isinstance(relative, str) or len(relative) > 1024 or "\\0" in relative:
+        if (not isinstance(relative, str) or len(relative) > 1024 or "\\0" in relative or "\\\\" in relative):
             raise ProjectError("Ruta no válida")
         rel = Path(relative)
         if rel.is_absolute() or any(part in ("..", "") for part in rel.parts):
