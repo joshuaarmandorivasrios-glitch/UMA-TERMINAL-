@@ -76,7 +76,7 @@ class ConsoleTests(unittest.TestCase):
                     validate_bridge_url(url)
 
     def test_job_projection_never_returns_steps_or_process_output(self):
-        result = safe_jobs(FakeBridge().get("/v1/jobs"))["jobs"][0]
+        result = safe_jobs(FakeBridge().get("/v1/jobs"))[0]
         encoded = json.dumps(result)
         self.assertNotIn("PRIVATE", encoded)
         self.assertNotIn("secret.txt", encoded)
