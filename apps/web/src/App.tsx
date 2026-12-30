@@ -20,13 +20,6 @@ const nav: { id: Section; label: string; icon: typeof LayoutDashboard; group: st
   { id: "security", label: "Seguridad", icon: ShieldCheck, group: "SISTEMA" }
 ];
 
-const codeFiles = [
-  { name: "README.md", icon: "text", path: "UMA / README.md", language: "markdown", code: "# UMA — Operations Platform\n\nPlataforma local y multiplataforma para administrar proyectos, terminales y agentes.\n\n## Arquitectura\n- Core local: procesos, archivos, permisos y trabajos.\n- Relay: transporte autenticado entre consola y nodos.\n- Web: panel de control y observabilidad.\n\n## Estado\nLa interfaz de trabajo está en evolución. La ejecución real permanece en el dispositivo local." },
-  { name: "agent_runtime.py", icon: "code", path: "UMA / agent_runtime.py", language: "python", code: "class AgentRuntime:\n    \"\"\"Ejecutor local de trabajos UMA.\"\"\"\n\n    def __init__(self, workspace, state_dir):\n        self.workspace = workspace\n        self.state_dir = state_dir\n        self.events = []\n\n    def validate_step(self, step):\n        # Cada operación se valida antes de ejecutarse.\n        if not isinstance(step, dict):\n            raise ValueError(\"Paso inválido\")\n        return step.get(\"op\") in ALLOWED_OPS\n\n    def submit(self, job):\n        # Las operaciones sensibles esperan aprobación local.\n        return self.queue_job(job)" },
-  { name: "uma_relay.py", icon: "code", path: "UMA / relay / uma_relay.py", language: "python", code: "class RelayStore:\n    \"\"\"Cola autenticada; el relay no ejecuta comandos.\"\"\"\n\n    def queue(self, device_id, payload):\n        self.validate_payload(payload)\n        command_id = secrets.token_hex(12)\n        self.db.execute(\n            \"INSERT INTO commands(id, device_id, payload, status)\"\n            \" VALUES(?,?,?,?)\",\n            (command_id, device_id, safe_json(payload), \"queued\"),\n        )\n        return {\"id\": command_id, \"status\": \"queued\"}" },
-  { name: "HYBRID_ARCHITECTURE.md", icon: "text", path: "UMA / docs / HYBRID_ARCHITECTURE.md", language: "markdown", code: "# Arquitectura híbrida\n\n## Plano de ejecución\nEl core se ejecuta en el dispositivo del usuario.\n\n## Plano de control\nLa consola consulta el relay autenticado.\n\n## Seguridad\n- Tokens separados por rol.\n- Aprobaciones ligadas a la operación exacta.\n- Revocación y auditoría.\n- Sin puertos locales expuestos." }
-];
-
 type LiveJob = { id: string; title: string; status: string; created: number | null; updated: number | null; step_count: number; completed_count: number; approval_required: boolean };
 type LiveEvent = { time: number | null; job_id: string; type: string; detail: { op?: string; index?: number; steps?: number } };
 type WorkspaceEntry = { name: string; type: "file" | "directory"; size: number | null; modified: number | null; readable: boolean };
@@ -52,7 +45,6 @@ export default function App() {
   const [liveJobs, setLiveJobs] = useState<LiveJob[]>([]);
   const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
   const [bridgeError, setBridgeError] = useState("Esperando conexión con el Agent Bridge local.");
-  const [activeFile, setActiveFile] = useState(codeFiles[1].name);
   const [workspacePath, setWorkspacePath] = useState(".");
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProjectId, setActiveProjectId] = useState("");
@@ -171,7 +163,6 @@ export default function App() {
       if (!response.ok) throw new Error("No se pudo leer el archivo.");
       const data = await response.json() as WorkspaceFile;
       setWorkspaceFile(data);
-      setActiveFile(entry.name);
     } catch (error) {
       setWorkspaceError(error instanceof Error ? error.message : "Error al leer el archivo.");
     } finally {
@@ -181,7 +172,6 @@ export default function App() {
 
   const title = nav.find((item) => item.id === section)?.label ?? "Resumen";
   const time = useMemo(() => clock.toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }), [clock]);
-  const selectedFile = codeFiles.find((file) => file.name === activeFile) ?? codeFiles[0];
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
   const filteredProjects = projects.filter((project) => (project.name + project.location).toLowerCase().includes(filter.toLowerCase()));
 
@@ -302,10 +292,10 @@ export default function App() {
                 </> : <div className="empty-state">{projectsLoading ? "Cargando proyectos…" : "Registra una carpeta desde Termux para explorar sus archivos reales."}</div>
               </aside>}
               <div className="editor-area">
-                <div className="editor-tabs"><div className="editor-tab"><FileCode2 size={13}/>{workspaceFile?.path ?? selectedFile.name}<span>SOLO LECTURA</span></div><div className="editor-switch"><button className={editorTab === "code" ? "active" : ""} onClick={() => setEditorTab("code")}>Código</button><button className={editorTab === "preview" ? "active" : ""} onClick={() => setEditorTab("preview")}>Detalles</button></div></div>
+                <div className="editor-tabs"><div className="editor-tab"><FileCode2 size={13}/>{workspaceFile?.path ?? "Sin archivo seleccionado"}<span>SOLO LECTURA</span></div><div className="editor-switch"><button className={editorTab === "code" ? "active" : ""} onClick={() => setEditorTab("code")}>Código</button><button className={editorTab === "preview" ? "active" : ""} onClick={() => setEditorTab("preview")}>Detalles</button></div></div>
                 {workspaceError && <div className="workspace-error">{workspaceError}</div>}
-                {editorTab === "code" ? <div className="code-view"><div className="line-numbers">{(workspaceFile?.content ?? selectedFile.code).split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><pre><code>{workspaceFile?.content ?? selectedFile.code}</code></pre></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{workspaceFile?.path ?? selectedFile.name}</h3><p>{workspaceFile ? "Archivo real del proyecto seleccionado. Vista de solo lectura." : "Selecciona un archivo de un proyecto registrado para visualizarlo."}</p><div><span>Tamaño</span><b>{workspaceFile ? workspaceFile.size + " bytes" : "—"}</b></div><div><span>SHA-256</span><b>{workspaceFile ? workspaceFile.sha256.slice(0,16) + "…" : "—"}</b></div><div><span>Acceso</span><b>Solo lectura</b></div></div>}
-                <div className="editor-status"><span><GitBranch size={12}/> {activeProject ? activeProject.name : "SIN PROYECTO"}</span><span>UTF-8</span><span>LF</span><span>{workspaceFile ? "ARCHIVO REAL" : "REFERENCIA"}</span></div>
+                {editorTab === "code" ? <div className="code-view"><div className="line-numbers">{(workspaceFile?.content ?? "").split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><pre><code>{workspaceFile?.content ?? selectedFile.code}</code></pre></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{workspaceFile?.path ?? "Sin archivo seleccionado"}</h3><p>{workspaceFile ? "Archivo real del proyecto seleccionado. Vista de solo lectura." : "Selecciona un archivo de un proyecto registrado para visualizarlo."}</p><div><span>Tamaño</span><b>{workspaceFile ? workspaceFile.size + " bytes" : "—"}</b></div><div><span>SHA-256</span><b>{workspaceFile ? workspaceFile.sha256.slice(0,16) + "…" : "—"}</b></div><div><span>Acceso</span><b>Solo lectura</b></div></div>}
+                <div className="editor-status"><span><GitBranch size={12}/> {activeProject ? activeProject.name : "SIN PROYECTO"}</span><span>UTF-8</span><span>LF</span><span>{workspaceFile ? "ARCHIVO REAL" : "SIN ARCHIVO"}</span></div>
               </div>
             </div>
             {terminalOpen && <div className="ide-terminal"><div className="terminal-heading"><div><TerminalSquare size={14}/> TERMINAL INTEGRADA</div><span>NO CONECTADA</span><button className="icon-btn" onClick={() => setTerminalOpen(false)} aria-label="Ocultar terminal"><X size={14}/></button></div><div className="terminal-preview"><p><b>uma@workspace</b><span>:</span>~$ <em>status</em></p><div>Núcleo local: <i>{bridgeStatus.connected ? "conectado" : "desconectado"}</i></div><div>Lectura de archivos: <i>{bridgeStatus.connected ? "activa · solo lectura" : "modo demostración"}</i></div><div>Escritura y shell web: <i>deshabilitadas</i></div></div></div>}
