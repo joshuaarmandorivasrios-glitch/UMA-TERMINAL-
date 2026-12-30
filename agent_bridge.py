@@ -209,18 +209,21 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
 
-    token = os.environ.get("UMA_AGENT_TOKEN", "")
+    configured_agent_token = os.environ.get("UMA_AGENT_TOKEN", "")
+    token = configured_agent_token
     token_file = Path(args.token_file).expanduser() if args.token_file else Path(args.state) / "agent.token"
     token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(token_file.parent, 0o700)
     if token_file.is_symlink():
         parser.error("El archivo del token de agente no puede ser un enlace simbólico")
+    if token_file.exists() and not token_file.is_file():
+        parser.error("El archivo del token de agente debe ser un archivo regular")
     if not token and token_file.is_file():
         token = token_file.read_text(encoding="utf-8").strip()
     if not token:
         token = secrets.token_urlsafe(36)
         print("Token de agente creado en archivo privado:", token_file, file=sys.stderr)
-    if not token_file.exists():
+    if configured_agent_token or not token_file.is_file() or not token_file.read_text(encoding="utf-8").strip():
         token_file.write_text(token + "\n", encoding="utf-8")
     os.chmod(token_file, 0o600)
 
@@ -229,9 +232,10 @@ def main():
     os.chmod(approval_file.parent, 0o700)
     if approval_file.is_symlink():
         parser.error("El archivo de aprobación no puede ser un enlace simbólico")
-    if approval_file.is_file():
-        approval_token = approval_file.read_text(encoding="utf-8").strip()
-    else:
+    if approval_file.exists() and not approval_file.is_file():
+        parser.error("El archivo de aprobación debe ser un archivo regular")
+    approval_token = approval_file.read_text(encoding="utf-8").strip() if approval_file.is_file() else ""
+    if not approval_token:
         approval_token = secrets.token_urlsafe(36)
         approval_file.write_text(approval_token + "\n", encoding="utf-8")
     os.chmod(approval_file, 0o600)
