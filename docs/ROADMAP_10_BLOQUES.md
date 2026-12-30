@@ -1,0 +1,36 @@
+# UMA — Hoja de ruta de 10 bloques grandes
+
+Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
+
+## Principios
+- El núcleo y la ejecución viven en el dispositivo/equipo del usuario; Vercel solo aloja la interfaz cuando se use.
+- La consola web es un cliente local; no convierte el navegador en un servidor remoto de ejecución.
+- Los agentes no heredan la terminal interactiva del operador.
+- NOVA-ALERT-1 permanece independiente; no se modifican código, corpus ni pesos sin autorización explícita.
+- Cada bloque incluye implementación, pruebas, documentación y auditoría de seguridad.
+
+## Bloques
+1. **Terminal inmersiva:** PTY local real, pantalla dedicada, entrada/salida, sesiones, límites, parada de procesos y controles loopback.
+2. **Gestor de sesiones:** varias terminales, pestañas, historial, reconexión y persistencia segura de metadatos.
+3. **Workspace de proyectos:** explorador, editor, búsqueda, creación y edición con diff, guardado y recuperación.
+4. **Git/GitHub:** múltiples repositorios, ramas, estado, diff, commits y sincronización bajo aprobación.
+5. **Agentes y adaptadores:** identidades separadas, registro de proveedores/modelos, capacidades declaradas y permisos por proyecto.
+6. **Motor de trabajos:** colas, tareas largas, concurrencia acotada, logs, cancelación y reanudación.
+7. **Seguridad y gobierno:** aprobaciones exactas, secretos, sandbox donde sea viable, auditoría, cuotas, backups y kill switch.
+8. **MCP e integraciones:** servidor MCP local, catálogo de herramientas y conectores con permisos mínimos.
+9. **Automatizaciones:** scheduler, flujos, eventos, disparadores, notificaciones y ejecución condicionada.
+10. **Plataforma final:** estabilización del core, interfaz web, empaquetado Android y desktop Linux/Windows, actualizaciones y pruebas de compatibilidad.
+
+## Entrega del bloque 1 — Terminal inmersiva
+- PTY POSIX local iniciado por la consola local.
+- Máximo de tres sesiones activas y buffer de salida limitado.
+- Entrada acotada, redimensionamiento del PTY y parada del grupo de procesos.
+- Rutas API exclusivas de terminal, same-origin obligatorio para operaciones POST y loopback obligatorio.
+- Sin endpoint de terminal en Agent Bridge; los agentes no pueden usar esta shell.
+- La consola cierra los procesos PTY al apagarse.
+- La UI ocupa la pantalla completa y oculta la navegación del dashboard.
+
+## Límites conocidos
+- POSIX cubre Termux/Android y Linux. Windows requiere un backend ConPTY propio en el bloque 10.
+- La shell ejecuta con los permisos de la cuenta local. No es un sandbox; no expongas la consola a Internet ni a una LAN.
+- La terminal es para el operador local. Los agentes seguirán pasando por trabajos validados y aprobación humana.
