@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -43,6 +44,26 @@ def redact(value: str) -> str:
     value = re.sub(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+", r"\1[REDACTED]", value)
     value = re.sub(r"(?i)((?:api[_-]?key|token|password|secret)\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED]", value)
     return value[:MAX_OUTPUT]
+
+
+def _terminate_process(process, force=False):
+    """Terminate the process group created for an approved exec step."""
+    if process is None or process.poll() is not None:
+        return
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+        elif force:
+            process.kill()
+        else:
+            process.terminate()
+    except ProcessLookupError:
+        pass
+    except OSError:
+        try:
+            process.kill() if force else process.terminate()
+        except OSError:
+            pass
 
 
 class AgentRuntime:
@@ -284,10 +305,7 @@ class AgentRuntime:
         # Emergency termination is independent of state/audit writes.
         for process in processes:
             if process is not None:
-                try:
-                    process.terminate()
-                except OSError:
-                    pass
+                _terminate_process(process)
         for job_id in queued_ids:
             try:
                 self._event(job_id, "job.cancelled", {"reason": "kill_switch"})
@@ -334,10 +352,7 @@ class AgentRuntime:
                 immediate = True
             # Terminate before persistence/audit so storage failure cannot prevent stop.
             if process is not None:
-                try:
-                    process.terminate()
-                except OSError:
-                    pass
+                _terminate_process(process)
             self._save()
             event_type = "job.cancelled" if immediate else "job.cancel_requested"
             detail = {"cursor": job.get("cursor", 0)}
@@ -560,7 +575,8 @@ class AgentRuntime:
         op = step["op"]
         if op == "list":
             p = self.path(step.get("path", "."))
-            return sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir() if not self._protected_name(x.name))[:500]
+            return sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir()
+                          if not self._protected_name(x.name) and not x.is_symlink())[:500]
         if op == "read":
             p = self.path(step["path"])
             if not p.is_file() or p.stat().st_size > MAX_TEXT:
@@ -630,7 +646,8 @@ class AgentRuntime:
             env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
                    "LANG": os.environ.get("LANG", "C.UTF-8"), "TMPDIR": os.environ.get("TMPDIR", "/tmp")}
             process = subprocess.Popen(step["argv"], cwd=cwd, env=env, shell=False,
-                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+                                       start_new_session=(os.name == "posix"))
             if job_id:
                 with self.lock:
                     self.processes[job_id] = process
@@ -654,7 +671,7 @@ class AgentRuntime:
                             overflow.set()
                     if overflow.is_set():
                         try:
-                            process.kill()
+                            _terminate_process(process, force=True)
                         except OSError:
                             pass
                         break
@@ -672,20 +689,20 @@ class AgentRuntime:
                 while process.poll() is None:
                     if job_id and job_id in self.cancel_requested:
                         cancelled = True
-                        process.terminate()
+                        _terminate_process(process)
                         try:
                             process.wait(timeout=2)
                         except subprocess.TimeoutExpired:
-                            process.kill()
+                            _terminate_process(process, force=True)
                             process.wait()
                         break
                     if overflow.is_set():
-                        process.kill()
+                        _terminate_process(process, force=True)
                         process.wait()
                         break
                     if time.monotonic() >= deadline:
                         timed_out = True
-                        process.kill()
+                        _terminate_process(process, force=True)
                         process.wait()
                         break
                     time.sleep(0.03)
