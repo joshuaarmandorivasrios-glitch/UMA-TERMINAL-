@@ -73,6 +73,38 @@ class AgentRuntimeTests(unittest.TestCase):
         job = self.wait_status(job["id"], "completed")
         self.assertEqual(job["results"][0]["result"]["text"], "hola")
 
+    def test_approval_fingerprint_is_unique_to_each_job(self):
+        step = {"op": "write", "path": "unique.txt", "text": "same"}
+        first = self.runtime.submit("primero", [step])
+        second = self.runtime.submit("segundo", [step])
+        self.wait_status(first["id"], "approval_required")
+        self.wait_status(second["id"], "approval_required")
+        first_pending = self.runtime.pending_approval(first["id"])
+        second_pending = self.runtime.pending_approval(second["id"])
+        self.assertNotEqual(first_pending["fingerprint"], second_pending["fingerprint"])
+        self.assertEqual(first_pending["expires_in_seconds"], 300)
+
+    def test_expired_approval_returns_job_to_human_review(self):
+        job = self.runtime.submit("aprobación temporal", [
+            {"op": "write", "path": "expired.txt", "text": "no ejecutar"}
+        ])
+        job = self.wait_status(job["id"], "approval_required")
+        pending = self.runtime.pending_approval(job["id"])
+        original_launch = self.runtime._launch
+        self.runtime._launch = lambda _job_id: None
+        try:
+            self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        finally:
+            self.runtime._launch = original_launch
+        with self.runtime.lock:
+            self.runtime.jobs[job["id"]]["approved"]["expires_at"] = time.time() - 1
+            self.runtime._save()
+        self.runtime._advance(job["id"])
+        current = self.runtime.get(job["id"])
+        self.assertEqual(current["status"], "approval_required")
+        self.assertNotIn("approved", current)
+        self.assertFalse((self.root / "expired.txt").exists())
+
     def test_write_requires_exact_approval_and_backup_on_overwrite(self):
         job = self.runtime.submit("crear archivo", [{"op": "write", "path": "a.txt", "text": "uno"}])
         job = self.wait_status(job["id"], "approval_required")
