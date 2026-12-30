@@ -11,6 +11,7 @@ from pathlib import Path
 
 from agent_bridge import make_handler
 from agent_runtime import AgentRuntime
+from uma_scheduler import LocalScheduler
 
 
 class BridgeTests(unittest.TestCase):
@@ -21,10 +22,11 @@ class BridgeTests(unittest.TestCase):
         cls.root = base / "project"
         cls.root.mkdir()
         cls.runtime = AgentRuntime(cls.root, base / "state", "agent-token-for-test-123456789")
+        cls.scheduler = LocalScheduler(cls.runtime, base / "state")
         cls.approval = "human-approval-token-123456789"
         cls.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            make_handler(cls.runtime, hashlib.sha256(cls.approval.encode()).digest())
+            make_handler(cls.runtime, hashlib.sha256(cls.approval.encode()).digest(), cls.scheduler)
         )
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -106,6 +108,36 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(job["status"], "completed")
         self.assertEqual((self.root / "new.txt").read_text(), "ok")
 
+
+    def test_schedule_management_requires_human_approval_and_starts_disabled(self):
+        payload = {"title": "listar proyecto", "interval_seconds": 3600,
+                   "steps": [{"op": "list", "path": "."}]}
+        status, denied = self.request("POST", "/v1/schedules", payload)
+        self.assertEqual(status, 403)
+        status, created = self.request("POST", "/v1/schedules", payload, human=True)
+        self.assertEqual(status, 201)
+        schedule_id = created["schedule"]["id"]
+        self.assertFalse(created["schedule"]["enabled"])
+        status, listed = self.request("GET", "/v1/schedules")
+        self.assertEqual(status, 200)
+        self.assertEqual(listed["schedules"][0]["id"], schedule_id)
+        status, _ = self.request("POST", "/v1/schedules/" + schedule_id + "/enable", {})
+        self.assertEqual(status, 403)
+        status, enabled = self.request("POST", "/v1/schedules/" + schedule_id + "/enable", {}, human=True)
+        self.assertEqual(status, 200)
+        self.assertTrue(enabled["schedule"]["enabled"])
+        status, _ = self.request("POST", "/v1/schedules/" + schedule_id + "/disable", {}, human=True)
+        self.assertEqual(status, 200)
+        status, removed = self.request("POST", "/v1/schedules/" + schedule_id + "/remove", {}, human=True)
+        self.assertEqual(status, 200)
+        self.assertEqual(removed["removed"], schedule_id)
+
+    def test_schedule_rejects_invalid_interval(self):
+        status, _ = self.request("POST", "/v1/schedules", {
+            "title": "rápida", "interval_seconds": 1,
+            "steps": [{"op": "list", "path": "."}]
+        }, human=True)
+        self.assertEqual(status, 400)
 
     def test_queue_endpoint_reports_worker_limits(self):
         status, data = self.request("GET", "/v1/queue")
