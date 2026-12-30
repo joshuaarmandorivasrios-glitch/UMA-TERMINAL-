@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import os
 import shutil
 import stat
@@ -35,7 +36,7 @@ def _verify_checksum(archive: Path) -> None:
     with archive.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
-    if not hashlib.compare_digest(digest.hexdigest(), fields[0].lower()):
+    if not hmac.compare_digest(digest.hexdigest(), fields[0].lower()):
         raise BackupError("El checksum del respaldo no coincide")
 
 
@@ -79,8 +80,9 @@ def restore_archive(archive_path, state_path):
     archive = Path(archive_path).expanduser().resolve(strict=True)
     state = Path(state_path).expanduser()
     parent = state.parent.resolve()
+    parent.mkdir(parents=True, exist_ok=True)
     state = parent / state.name
-    if state.exists() and (state.is_symlink() or not state.is_dir()):
+    if state.is_symlink() or (state.exists() and not state.is_dir()):
         raise BackupError("El destino de estado no es un directorio seguro")
     if archive.stat().st_size > MAX_ARCHIVE_BYTES:
         raise BackupError("El archivo de respaldo supera el límite permitido")
@@ -126,7 +128,10 @@ def restore_archive(archive_path, state_path):
                 os.replace(old, state)
             raise
         if old.exists():
-            shutil.rmtree(old)
+            try:
+                shutil.rmtree(old)
+            except OSError:
+                pass
         return {"restored": True, "state": str(state)}
     except (OSError, tarfile.TarError) as exc:
         raise BackupError("No se pudo restaurar el respaldo: " + str(exc)) from None
