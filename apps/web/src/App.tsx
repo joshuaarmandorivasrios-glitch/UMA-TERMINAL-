@@ -81,7 +81,10 @@ export default function App() {
       try {
         const response = await rawFetch(input, init);
         if (isAppApi && !isReport && !response.ok) {
-          report("api", "HTTP_" + response.status, "Solicitud API fallida: " + method + " " + route + " · HTTP " + response.status, "");
+          const failure = await response.clone().json().catch(() => ({})) as {diagnostic_id?:string;error?:string};
+          const identifier = failure.diagnostic_id ? " · ID " + failure.diagnostic_id : "";
+          const detail = failure.error ? " · " + String(failure.error).slice(0,180) : "";
+          report("api", "HTTP_" + response.status, "Solicitud API fallida: " + method + " " + route + " · HTTP " + response.status + detail + identifier, "");
         }
         return response;
       } catch (error) {
