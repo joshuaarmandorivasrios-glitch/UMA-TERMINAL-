@@ -34,19 +34,28 @@ El puente crea o reutiliza credenciales privadas en \`~/.uma/agent.token\` y \`~
 | \`/api/events?after=0&limit=30\` | GET | Eventos minimizados, sin texto libre ni resultados |
 | \`/api/*\` | POST/PUT/DELETE | Rechazado |
 
-El navegador no puede aprobar trabajos, escribir archivos, borrar ni ejecutar procesos. Las aprobaciones continúan en \`agentctl.py\` desde Termux, con la credencial humana separada.
+El navegador puede listar y leer archivos de texto pequeños del proyecto autorizado. No puede aprobar trabajos, escribir archivos, borrar ni ejecutar procesos. Las aprobaciones continúan en \`agentctl.py\` desde Termux, con la credencial humana separada.
 
 ## Límites y seguridad
 
 - La consola solo escucha en \`127.0.0.1\` o \`::1\`; no admite bind público.
 - El destino del Agent Bridge debe ser HTTP loopback. No funciona como proxy a hosts arbitrarios.
 - Las peticiones del navegador se limitan por \`Host\` y \`Origin\`; no se habilita CORS.
-- La API minimiza los campos: no devuelve rutas de proyecto, cuerpos de archivos, pasos de trabajo, errores internos ni salida de procesos.
+- La API de estado/trabajos/eventos minimiza los campos. El explorador tiene dos rutas explícitas de solo lectura para el proyecto autorizado; no devuelve secretos, archivos binarios, enlaces simbólicos ni archivos mayores de 256 KiB.
 - Los listados de directorios están deshabilitados; las rutas estáticas se resuelven dentro de \`apps/web/dist\`.
 - Se añaden CSP, \`X-Frame-Options\`, \`X-Content-Type-Options\`, \`Referrer-Policy\` y \`Cache-Control: no-store\` para API.
-- La interfaz actual sigue siendo un explorador de fragmentos de código de muestra. Esta entrega conecta estado, trabajos y eventos; no habilita lectura o edición de archivos reales desde el navegador.
+- El explorador ahora lista carpetas y lee archivos de texto pequeños del proyecto autorizado. No permite escribir, renombrar, borrar, ejecutar ni navegar fuera de la raíz.
 - El Agent Bridge no es un sandbox. Los comandos aprobados siguen ejecutándose con los permisos del usuario. No expongas el puerto ni uses datos sensibles en un proyecto de prueba.
 
 ## Validación
 
 Ejecuta \`python test_uma_console.py\` y después \`bash uma.sh test\`. CI ejecuta la prueba de consola en Python 3.9, 3.11 y 3.14. La prueba local en Android/Termux sigue siendo obligatoria antes de considerar el bloque validado en el dispositivo.
+
+
+## Política del explorador real v1
+
+- El Agent Runtime valida cada ruta contra la raíz del proyecto y rechaza rutas protegidas como `.git`, `.env`, `.ssh`, `.aws` y nombres de credenciales/llaves.
+- Los listados no siguen enlaces simbólicos y se limitan a 300 elementos por carpeta.
+- La lectura se limita a archivos regulares UTF-8 de hasta 256 KiB; los binarios, rutas externas y enlaces simbólicos directos se rechazan.
+- La consola no conserva ni publica el token del agente al navegador. La lectura pasa por la API same-origin y el puente local autenticado.
+- Este modo sigue siendo de solo lectura. Guardado, terminal, PTY y operaciones Git desde el navegador no están habilitados.
