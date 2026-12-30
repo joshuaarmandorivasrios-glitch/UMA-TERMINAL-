@@ -122,12 +122,19 @@ class AgentRuntimeTests(unittest.TestCase):
         (self.root / ".env").write_text("hidden")
         (self.root / ".git").mkdir()
         (self.root / "visible.txt").write_text("visible")
+        outside = Path(self.tmp.name) / "outside-secret.txt"
+        outside.write_text("not for listing", encoding="utf-8")
+        try:
+            os.symlink(outside, self.root / "linked-secret.txt")
+        except (OSError, NotImplementedError):
+            pass
         job = self.runtime.submit("listar seguro", [{"op": "list", "path": "."}])
         job = self.wait_status(job["id"], "completed")
         names = job["results"][0]["result"]
         self.assertIn("visible.txt", names)
         self.assertNotIn(".env", names)
         self.assertNotIn(".git/", names)
+        self.assertNotIn("linked-secret.txt", names)
 
     def test_symlink_escape_blocked(self):
         outside = Path(self.tmp.name) / "outside"
