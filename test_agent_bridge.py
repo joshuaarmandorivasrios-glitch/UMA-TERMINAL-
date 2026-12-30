@@ -53,6 +53,19 @@ class BridgeTests(unittest.TestCase):
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read())
 
+    def test_workspace_endpoints_require_agent_auth_and_block_secret_paths(self):
+        (self.root / "readme.txt").write_text("UMA workspace", encoding="utf-8")
+        status, listing = self.request("GET", "/v1/workspace/list")
+        self.assertEqual(status, 200)
+        self.assertIn("readme.txt", [x["name"] for x in listing["entries"]])
+        status, data = self.request("GET", "/v1/workspace/read?path=readme.txt")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["content"], "UMA workspace")
+        status, _ = self.request("GET", "/v1/workspace/read?path=.env")
+        self.assertEqual(status, 400)
+        status, _ = self.request("GET", "/v1/workspace/list", agent=False)
+        self.assertEqual(status, 401)
+
     def test_auth_and_human_approval_are_separate(self):
         status, _ = self.request("GET", "/health", agent=False)
         self.assertEqual(status, 401)
