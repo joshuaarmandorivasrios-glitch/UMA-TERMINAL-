@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Component, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import TerminalView from "./TerminalView";
 import {
@@ -230,6 +230,7 @@ export default function App() {
   }
 
   return (
+    <ErrorBoundary>
     <div className={`shell ${section === "terminal" ? "terminal-mode" : ""}`}>
       <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
         <div className="brand">
@@ -345,6 +346,7 @@ export default function App() {
         </div>
       </main>
     </div>
+    </ErrorBoundary>
   );
 }
 
@@ -428,6 +430,25 @@ function GitPanel({projectId, projectName, refreshKey}:{projectId:string;project
     <div className="notice"><ShieldCheck size={16}/><span>La consola solo consulta Git. Preparar archivos, crear commits, cambiar ramas, descargar cambios y publicar al remoto se hace desde Termux con confirmación explícita. No se ejecutan operaciones Git al abrir esta pantalla.</span></div>
     <div className="notice"><TerminalSquare size={16}/><span>CLI: <code>bash uma.sh git status ID</code> · <code>branches ID</code> · <code>diff ID archivo</code> · <code>history ID</code> · <code>stage ID archivo</code> · <code>commit ID mensaje</code> · <code>pull ID</code> · <code>push ID</code>.</span></div>
   </section>;
+}
+
+type ErrorBoundaryState = {failed:boolean; diagnosticId:string};
+class ErrorBoundary extends Component<{children:ReactNode},ErrorBoundaryState> {
+  state:ErrorBoundaryState = {failed:false,diagnosticId:""};
+  static getDerivedStateFromError() { return {failed:true,diagnosticId:""}; }
+  componentDidCatch(error:Error, info:{componentStack:string}) {
+    void fetch("/api/diagnostics/report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      source:"react",kind:error.name||"ReactRenderError",message:error.message||"Error al renderizar la interfaz",
+      stack:(error.stack||"")+"\\n"+(info.componentStack||""),route:window.location.pathname
+    })}).then(async response=>{if(response.ok){const data=await response.json();this.setState({diagnosticId:data.id||""});}}).catch(()=>undefined);
+  }
+  render() {
+    if(this.state.failed) {
+      const report="UMA UI ERROR\\nID: "+(this.state.diagnosticId||"reporte en proceso")+"\\nLa interfaz encontró un error de renderizado. Abre Sistema > Diagnóstico cuando la app vuelva a estar disponible.";
+      return <div className="diagnostic-crash"><Bug size={30}/><h1>UMA detectó un error</h1><p>La interfaz se detuvo para evitar una pantalla rota.</p><code>{this.state.diagnosticId||"Generando identificador…"}</code><button onClick={()=>void navigator.clipboard.writeText(report)}><Copy size={15}/> Copiar identificador</button><small>Recarga UMA después de copiar el identificador.</small></div>;
+    }
+    return this.props.children;
+  }
 }
 
 type AgentInfo = {id:string;name:string;kind:string;description:string;capabilities:string[];configured:boolean;status:string};
