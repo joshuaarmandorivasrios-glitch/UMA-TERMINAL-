@@ -90,15 +90,16 @@ class LocalScheduler:
             if len(self.items) >= self.MAX_SCHEDULES:
                 raise SchedulerError("Se alcanzó el límite de 50 automatizaciones")
             schedule_id = secrets.token_hex(8)
-            self.items[schedule_id] = {
+            item = {
                 "id": schedule_id, "title": title.strip(), "interval_seconds": interval_seconds,
                 "steps": clean, "enabled": False, "created": time.time(), "next_run": None,
                 "last_run": None, "last_job_id": None, "last_state": "disabled", "last_error": None,
             }
             self.runtime.audit.append({"type": "schedule.created", "id": schedule_id,
                                         "title": title.strip(), "interval_seconds": interval_seconds})
+            self.items[schedule_id] = item
             self._save()
-            return self._public(self.items[schedule_id])
+            return self._public(item)
 
     @staticmethod
     def _public(item):
@@ -113,11 +114,11 @@ class LocalScheduler:
             item = self.items.get(schedule_id)
             if not item:
                 raise SchedulerError("Automatización no encontrada")
+            self.runtime.audit.append({"type": "schedule.enabled" if enabled else "schedule.disabled", "id": schedule_id})
             item["enabled"] = bool(enabled)
             item["next_run"] = time.time() + item["interval_seconds"] if enabled else None
             item["last_state"] = "scheduled" if enabled else "disabled"
             item["last_error"] = None
-            self.runtime.audit.append({"type": "schedule.enabled" if enabled else "schedule.disabled", "id": schedule_id})
             self._save()
             return self._public(item)
 
@@ -145,7 +146,8 @@ class LocalScheduler:
         with self.lock:
             for item in self.items.values():
                 if item.get("enabled") and item.get("next_run") is not None and item["next_run"] <= now:
-                    # Claim before dispatch. A crash may skip one interval but cannot duplicate a run.
+                    # Audit and claim before dispatch. A crash may skip an interval but cannot duplicate it.
+                    self.runtime.audit.append({"type": "schedule.triggered", "id": item["id"]})
                     item["next_run"] = now + item["interval_seconds"]
                     item["last_run"] = now
                     item["last_state"] = "dispatching"
