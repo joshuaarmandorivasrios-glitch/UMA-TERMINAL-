@@ -18,6 +18,8 @@ import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from uma_terminal import TerminalManager, TerminalError
+
 
 def is_loopback_host(host: str) -> bool:
     value = (host or "").strip("[]").lower()
@@ -174,8 +176,9 @@ def safe_workspace_file(value):
     return {"path": path, "content": content, "size": len(content.encode("utf-8")), "sha256": digest}
 
 
-def make_handler(dist: Path, bridge: BridgeClient):
+def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | None = None):
     root = dist.resolve()
+    terminal = terminal or TerminalManager(Path(__file__).resolve().parent)
 
     class Handler(SimpleHTTPRequestHandler):
         server_version = "UMA-Console/1"
@@ -287,6 +290,16 @@ def make_handler(dist: Path, bridge: BridgeClient):
                     return self._json(200, safe_workspace_file(bridge.get(upstream)))
                 except RuntimeError:
                     return self._json(400, {"error": "No se pudo leer el archivo; revisa ruta y tamaño"})
+            if parsed.path == "/api/terminal/sessions":
+                return self._json(200, terminal.list_sessions())
+            if parsed.path == "/api/terminal/read":
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    sid = query.get("id", [""])[0]
+                    after = int(query.get("after", ["0"])[0])
+                    return self._json(200, terminal.read(sid, after))
+                except (TerminalError, ValueError):
+                    return self._json(400, {"error": "No se pudo leer la sesión"})
             if parsed.path == "/api/events":
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
@@ -313,6 +326,38 @@ def make_handler(dist: Path, bridge: BridgeClient):
         def do_POST(self):
             if not self._local_request():
                 return
+            parsed = urllib.parse.urlsplit(self.path)
+            if parsed.path.startswith("/api/terminal/"):
+                origin = self.headers.get("Origin", "")
+                host = self.headers.get("Host", "")
+                try:
+                    o = urllib.parse.urlsplit(origin)
+                    h = urllib.parse.urlsplit("//" + host)
+                    same = (o.scheme == "http" and is_loopback_host(o.hostname or "")
+                            and (o.hostname or "").lower() == (h.hostname or "").lower()
+                            and o.port == h.port)
+                except ValueError:
+                    same = False
+                if not same:
+                    return self._json(403, {"error": "origen local requerido"})
+                try:
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if size <= 0 or size > 20000:
+                        raise ValueError("cuerpo no válido")
+                    data = json.loads(self.rfile.read(size).decode("utf-8"))
+                    if not isinstance(data, dict):
+                        raise ValueError("cuerpo no válido")
+                    if parsed.path == "/api/terminal/sessions":
+                        return self._json(201, terminal.create(data.get("rows", 28), data.get("cols", 100)))
+                    if parsed.path == "/api/terminal/input":
+                        return self._json(200, terminal.write(data.get("id"), data.get("data")))
+                    if parsed.path == "/api/terminal/resize":
+                        return self._json(200, terminal.resize(data.get("id"), data.get("rows", 28), data.get("cols", 100)))
+                    if parsed.path == "/api/terminal/stop":
+                        return self._json(200, terminal.stop(data.get("id")))
+                    return self._json(404, {"error": "ruta terminal no encontrada"})
+                except (TerminalError, ValueError, TypeError, UnicodeError):
+                    return self._json(400, {"error": "Operación de terminal no válida"})
             self._json(405, {"error": "consola de solo lectura; usa el CLI local para aprobar"})
 
         def do_PUT(self):
@@ -350,7 +395,8 @@ def main():
         bridge = BridgeClient(args.agent_url, Path(args.state).expanduser() / "agent.token")
     except ValueError as exc:
         parser.error(str(exc))
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(dist, bridge))
+    terminal = TerminalManager(Path(__file__).resolve().parent)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(dist, bridge, terminal))
     server.daemon_threads = True
     print("UMA Console local: http://%s:%d" % (args.host, args.port), flush=True)
     print("Modo: solo lectura; aprobaciones únicamente con agentctl.py en Termux.", flush=True)
@@ -360,6 +406,7 @@ def main():
         pass
     finally:
         server.server_close()
+        terminal.close_all()
 
 
 if __name__ == "__main__":
