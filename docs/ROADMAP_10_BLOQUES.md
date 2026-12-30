@@ -44,7 +44,7 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - Metadatos mínimos persistentes en `~/.uma/terminal/sessions.json`: identificador, nombre, fechas y estado. Directorio `0700`, archivo `0600`, escritura atómica.
 - Al reiniciar la consola, las sesiones que estaban activas se recuperan como `interrupted`; los procesos PTY no se restauran ni se simula que siguen vivos.
 - Se conserva el límite de buffer de salida por sesión y el máximo de tres procesos activos.
-- CI validado en Python 3.9, 3.11 y 3.14, y compilación TypeScript/Vite; pendiente la prueba manual del bloque 2 en Android/Termux.
+- CI validado en Python 3.9, 3.11 y 3.14, compilación TypeScript/Vite y prueba manual confirmada por el usuario en Android/Termux/Brave.
 
  
 ## Entrega del bloque 3 — Workspace multi-proyecto
@@ -56,4 +56,5 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - Las nuevas terminales pueden iniciarse en la raíz del proyecto seleccionado; cada sesión conserva su ID y nombre de proyecto.
 - El Agent Bridge permanece limitado a la raíz indicada en `agent-start`; seleccionar un proyecto en la UI no amplía permisos del agente ni cambia su raíz autorizada.
 - La selección de proyecto es local y same-origin. El navegador no tiene endpoints para crear o eliminar proyectos ni para escribir archivos.
-- CI y validación local Android quedan pendientes.
+- GitHub Actions run 125: matriz completa Python 3.9/3.11/3.14 aprobada; Web Console Build run 113 aprobado.
+- Pendiente: sincronización y prueba manual del bloque 3 en Termux/Brave.
