@@ -1,7 +1,7 @@
 # Limitaciones y alcance verificado
 
 ## Conectividad y agentes
-- ChatGPT no puede conectarse directamente a esta instalación local: el Agent Bridge exige Bearer local y no implementa OAuth para un conector remoto.
+- Agent Bridge solo escucha en `127.0.0.1`; no debe exponerse por LAN, Internet, túneles o proxies públicos. ChatGPT no puede conectarse directamente a esta instalación local: el puente exige Bearer local y no implementa OAuth para un conector remoto.
 - El servidor MCP usa stdio y un protocolo JSON-RPC implementado en el proyecto. Está cubierto por pruebas propias, pero aún no se ha validado con el SDK oficial ni con un cliente MCP real.
 - MCP no ofrece todavía recursos, prompts, cancelación de solicitudes ni sesiones persistentes.
 - No existe todavía identidad criptográfica independiente por agente ni política granular de scopes/cuotas por identidad. Cada Agent Bridge tiene un token de agente asociado a su proyecto autorizado; el runtime aplica límites compartidos por instancia (100 trabajos activos, hasta 4 workers configurables; el valor predeterminado es 2).
@@ -11,7 +11,7 @@
 - UMA no es un sandbox del sistema operativo. Un comando aprobado hereda los permisos del usuario y puede acceder a otros recursos del dispositivo.
 - La validación de rutas rechaza symlinks, pero no sustituye aislamiento del sistema operativo ni elimina todas las carreras TOCTOU.
 - La auditoría encadenada por hash detecta modificaciones del registro; no impide que alguien con control del dispositivo reescriba tanto el registro como otros archivos locales.
-- Los respaldos se verifican con SHA-256 y la restauración rechaza rutas traversal, enlaces y archivos especiales. No están cifrados y el checksum no acredita autenticidad si un atacante puede reemplazar tanto el archivo como su checksum.
+- Los respaldos se verifican con SHA-256 y la restauración rechaza rutas traversal, enlaces y archivos especiales. No están cifrados y el checksum no acredita autenticidad si un atacante puede reemplazar tanto el archivo como su checksum. El backup exige detener servidor, Agent Bridge y consola; la restauración segura se hace con `bash uma.sh restore`, no extrayendo el TAR manualmente.
 
 ## Terminal y plataformas
 - La terminal POSIX PTY está implementada y fue probada manualmente en Termux/Android con Brave para comandos habituales.

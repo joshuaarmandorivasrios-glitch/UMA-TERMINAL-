@@ -2,7 +2,10 @@
 
 Requiere Python 3.9+ y git, en Linux o Termux. Sin paquetes de pip.
 
-## Instalar y usar
+## Panel heredado (compatibilidad)
+
+El flujo `admin.py` + `server.py` que aparece debajo pertenece al panel anterior. Para el Agent Bridge v4 y la consola local actual, sigue las secciones de esta rama y `docs/AGENT_BRIDGE_V4.md`; no uses los comandos MCP HTTP antiguos.
+
     pkg install python git            # Termux
     python admin.py add chatgpt 2
     python admin.py add claude 2
@@ -44,16 +47,21 @@ Consulta `docs/AGENT_BRIDGE_V4.md` para rutas, operaciones y limitaciones.
 
 ### Explorador real de proyecto v1 (rama experimental)
 
-La rama `feat/uma-real-workspace-v1` añade navegación y lectura de archivos de texto del proyecto autorizado. El explorador rechaza rutas protegidas, enlaces simbólicos directos, binarios y archivos superiores a 256 KiB. La web sigue siendo de solo lectura: no puede guardar, borrar, ejecutar comandos ni aprobar trabajos. Esta ampliación debe pasar CI y validación en Termux antes de integrarse.
+La rama `feat/uma-real-workspace-v1` añade navegación y lectura de archivos de texto del proyecto autorizado. El explorador rechaza rutas protegidas, enlaces simbólicos en cualquier componente existente de la ruta, binarios y archivos superiores a 256 KiB. La web sigue siendo de solo lectura: no puede guardar, borrar, ejecutar comandos ni aprobar trabajos. Esta ampliación permanece en la rama de trabajo: falta que CI termine y que se valide la versión actual en Termux/Brave.
 
 ### Consola web local conectada (solo lectura)
 
 Después de compilar `apps/web` con `npm install && npm run build`, inicia el puente con `bash uma.sh agent-start "$PWD" 8766` y la consola con `bash uma.sh console`. Abre `http://127.0.0.1:4174`. La consola consulta estado, trabajos y eventos minimizados; no recibe tokens, no aprueba y no ejecuta comandos. Guía y límites: `docs/LOCAL_CONSOLE_API_V1.md`.
 
-## Clientes
-- Claude Code: `claude mcp add --transport http uma http://127.0.0.1:8000/mcp --header "Authorization: Bearer TOKEN"`
-- stdio: `UMA_TOKEN=TOKEN python server.py /ruta --stdio`
-- ChatGPT: no compatible por ahora (ver KNOWN_LIMITATIONS.md).
+## MCP y clientes externos
+
+El adaptador disponible en esta rama es local por stdio:
+
+```bash
+bash uma.sh mcp
+```
+
+No existe un endpoint MCP HTTP remoto ni una conexión ChatGPT/Claude externa ya configurada. No uses los comandos HTTP del servidor heredado ni publiques el puerto del Agent Bridge. La conexión remota, si se autoriza más adelante, requerirá un relay separado y auditado.
 
 ## Seguridad
 Niveles 0 consulta, 1 crear, 2 con aprobación de un solo uso. No hay nivel 3: UMA no ofrece
@@ -66,13 +74,13 @@ core.py (permisos, archivos, procesos, Git, NOVA), server.py (MCP y API), agent_
 web/uma.html es la terminal local del navegador y no usa el núcleo.
 originals/ conserva las versiones anteriores.
 
-## Novedades 3.0
+## Panel web heredado — versión 3.0
     ./uma.sh setup | start /ruta | stop | backup | test
 Panel (/panel): terminal con pestañas y teclas táctiles, explorador, editor, tema, tareas cada N minutos.
 La terminal admite `cd`; no admite shell (`|`, `>`), programas interactivos ni colores ANSI (se eliminan).
 stderr aparece junto con stdout. La clave del panel ejecuta comandos SIN aprobación: trátala como contraseña
 y no abras el panel a través de túneles. Las tareas solo se ejecutan mientras el servidor está encendido.
-Restaurar copia: detén UMA y ejecuta `tar xzf COPIA.tar.gz -C ~/.uma`.
+Restaurar copia: detén todos los servicios UMA y usa `bash uma.sh restore "$HOME/COPIA.tar.gz"`; el comando verifica el checksum y valida el contenido antes de sustituir el estado.
 
 ## Instalar en Termux
     pkg update && pkg install python git unzip
@@ -81,7 +89,7 @@ Restaurar copia: detén UMA y ejecuta `tar xzf COPIA.tar.gz -C ~/.uma`.
     bash uma.sh start ~/mi-proyecto nova=$HOME/NOVA-ALERT-1
 Panel: http://127.0.0.1:8000/panel. La primera carpeta es el proyecto `principal`.
 Los agentes solo ven `principal`; para autorizar otro: `python admin.py add claude 2 principal nova`
-(genera un token nuevo). En MCP se elige con el argumento `project`.
+(genera un token nuevo). Este flujo corresponde al panel heredado, no al Agent Bridge v4.
 Copias: `backup` guarda el estado de UMA, no tus proyectos.
 
 Ver SECURITY.md, KNOWN_LIMITATIONS.md, CHANGELOG.md y TEST_REPORT.md.
@@ -171,7 +179,7 @@ El motor local limita la cola a 100 trabajos activos y ejecuta hasta 2 trabajado
 El registro de proyectos se recarga en cada consulta de workspace para reflejar cambios hechos por el CLI sin reiniciar el proceso. Para actualizar el Agent Bridge conservando su raíz y puerto originales: `bash uma.sh agent-restart`; el comando consulta el Agent Bridge y se niega a reiniciarlo si detecta trabajos activos. El diagnóstico local captura errores de API/red, JavaScript, recursos, React y respuestas backend 5xx, con IDs `UMA-AAAAMMDD-XXXXXX` y redacción ampliada. Los reportes no se envían automáticamente a Internet. El panel incluye una prueba controlada para verificar el capturador sin provocar un fallo real.
 
 
-## Seguridad, MCP y automatizaciones locales — bloques 7–9 (en integración)
+## Seguridad, MCP y automatizaciones locales — bloques 7–10 (en estabilización y validación)
 
 La auditoría del Agent Runtime usa una cadena local SHA-256 en `~/.uma/agent-audit.jsonl`. Verifícala con:
 
@@ -195,7 +203,7 @@ El adaptador MCP local por stdio se inicia con:
 bash uma.sh mcp
 ```
 
-Expone estado, capacidades reales del host, cola, trabajos, lectura segura del workspace y envío de propuestas. Nunca expone el token humano ni la terminal interactiva. No conecta por sí solo ChatGPT remoto con Termux; para eso se necesita un transporte HTTPS/relay compatible y auditado.
+Expone estado, capacidades reales del host, cola, trabajos, lectura segura del workspace y envío de propuestas. Nunca expone el token humano ni la terminal interactiva. No conecta por sí solo ChatGPT remoto con Termux. No uses túneles ni proxies públicos; un relay HTTPS futuro requerirá implementación separada, revisión y autorización.
 
 El scheduler local admite intervalos de 60 segundos a 30 días, con máximo de 50 automatizaciones. Cada automatización se crea desactivada y su administración requiere aprobación humana:
 

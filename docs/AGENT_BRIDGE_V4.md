@@ -5,7 +5,7 @@ Motor local de trabajos para que un agente autorizado pueda proponer una secuenc
 
 Archivos:
 - `agent_runtime.py`: validación de pasos, permisos, respaldos, ejecución y registro.
-- `agent_bridge.py`: API HTTP autenticada para clientes locales o un proxy HTTPS controlado.
+- `agent_bridge.py`: API HTTP autenticada, estrictamente limitada a loopback `127.0.0.1`.
 - `agentctl.py`: monitor local de trabajos y aprobación interactiva.
 - `test_agent_runtime.py` y `test_agent_bridge.py`: pruebas del motor y del transporte.
 
@@ -17,13 +17,13 @@ Desde la raíz del repositorio:
 
 ```bash
 pkg install python git
-python -m unittest -v test_agent_runtime.py
-python agent_bridge.py "$HOME/UMA-TERMINAL-" --state "$HOME/.uma-agent" --port 8766
+bash uma.sh test
+bash uma.sh agent-start "$HOME/mi-proyecto" 8766
 ```
 
 Usa como argumento del proyecto la carpeta real que quieras autorizar. Para NOVA, por ejemplo, sería `$HOME/NOVA-ALERT-1`; no uses esa ruta hasta que quieras autorizar explícitamente ese proyecto.
 
-La primera ejecución crea `~/.uma-agent/agent.token` y `~/.uma-agent/agent-approval.token` con permisos privados. El token del agente autentica consultas y trabajos; el token humano se exige además para aprobar. Por seguridad, los valores no se imprimen en pantalla ni en los logs: permanecen en archivos privados. No los publiques, no los pegues en GitHub ni los incluyas en capturas. Si necesitas consultarlos, hazlo únicamente dentro de Termux y no compartas su contenido. Puedes sustituir las ubicaciones con `--token-file` y `--approval-token-file`.
+La primera ejecución crea `~/.uma/agent.token` y `~/.uma/agent-approval.token` con permisos privados, o dentro de la ruta indicada por `UMA_STATE`. El token del agente autentica consultas y trabajos; el token humano se exige además para aprobar. Por seguridad, los valores no se imprimen en pantalla ni en los logs: permanecen en archivos privados. No los publiques, no los pegues en GitHub ni los incluyas en capturas. Si necesitas consultarlos, hazlo únicamente dentro de Termux y no compartas su contenido. Puedes sustituir las ubicaciones con `--token-file` y `--approval-token-file`.
 
 ## API v1
 Todas las rutas requieren `Authorization: Bearer TOKEN`. El puente no habilita CORS. La ruta de aprobación también exige `X-UMA-Approval: TOKEN_HUMANO`; es una credencial separada que no debe entregarse al agente.
@@ -81,7 +81,7 @@ El comando `approve` muestra la operación completa y exige escribir `SI`. Lee e
 ## Límites de seguridad actuales
 - No es un sandbox: un comando aprobado se ejecuta con los permisos del usuario del proceso.
 - El proyecto autorizado es el límite de las operaciones de archivos del motor, pero un comando externo puede acceder a otros recursos del sistema con los permisos del usuario.
-- El puente escucha en loopback por defecto. No expongas el puerto directamente a Internet ni uses túneles públicos sin una capa HTTPS, autenticación fuerte y restricción de acceso.
+- El puente rechaza cualquier bind distinto de `127.0.0.1`. No lo expongas a Internet, LAN, túneles ni proxies públicos. Un relay remoto deberá ser un componente separado y auditado.
 - No hay todavía PTY interactiva ni streaming de salida carácter por carácter; la actividad se consulta por eventos y los resultados del proceso llegan al terminar.
 - No hay integración directa de ChatGPT implementada en esta versión.
 - La compatibilidad Windows no está validada; esta primera entrega está orientada a Termux/Linux.
@@ -89,7 +89,7 @@ El comando `approve` muestra la operación completa y exige escribir `SI`. Lee e
 
 ## Próximos hitos
 1. Ejecutar y corregir pruebas en Termux/Android.
-2. Añadir PTY y salida incremental, cancelación segura y límites de proceso.
+2. Integrar el motor de trabajos con la terminal PTY existente sin convertir el Agent Bridge en una terminal interactiva.
 3. Integrar el motor con el panel UMA y su sistema de permisos.
 4. Publicar un esquema OpenAPI estable y evaluar un conector HTTPS compatible con ChatGPT.
 5. Probar la integración completa con un proyecto de ensayo antes de autorizar NOVA.
