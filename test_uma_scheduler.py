@@ -8,6 +8,10 @@ from uma_scheduler import LocalScheduler, SchedulerError
 class FakeRuntime:
     def __init__(self):
         self.jobs = []
+        class Audit:
+            def append(self, event):
+                return {"seq": 1, "hash": "test"}
+        self.audit = Audit()
     def _validate_step(self, step):
         if not isinstance(step, dict) or step.get("op") not in {"list", "read", "write", "mkdir", "delete", "exec", "search"}:
             raise ValueError("invalid step")
@@ -63,6 +67,13 @@ class SchedulerTests(unittest.TestCase):
             self.scheduler.add("rápido", 1, [{"op": "list"}])
         with self.assertRaises(ValueError):
             self.scheduler.add("inválido", 60, [{"op": "unknown"}])
+
+    def test_corrupted_persisted_schedule_is_rejected(self):
+        self.scheduler.add("válida", 60, [{"op": "list", "path": "."}])
+        raw = self.scheduler.path.read_text(encoding="utf-8")
+        self.scheduler.path.write_text(raw.replace('"interval_seconds": 60', '"interval_seconds": 1'), encoding="utf-8")
+        with self.assertRaises(SchedulerError):
+            LocalScheduler(self.runtime, Path(self.tmp.name))
 
     def test_limits_schedule_count(self):
         for index in range(self.scheduler.MAX_SCHEDULES):
