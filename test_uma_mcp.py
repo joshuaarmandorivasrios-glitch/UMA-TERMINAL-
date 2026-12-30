@@ -32,8 +32,9 @@ class McpAdapterTests(unittest.TestCase):
         self.assertEqual(self.calls[0][2]["steps"][0]["op"], "write")
 
     def test_invalid_arguments_do_not_reach_bridge(self):
-        result = call_tool("uma_jobs", {"limit": 999}, self.bridge)
-        self.assertTrue(result["isError"])
+        result = handle_message({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                                 "params": {"name": "uma_jobs", "arguments": {"limit": 999}}}, self.bridge)
+        self.assertTrue(result["result"]["isError"])
         self.assertEqual(self.calls, [])
 
     def test_notifications_have_no_response(self):
