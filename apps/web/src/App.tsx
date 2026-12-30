@@ -20,12 +20,6 @@ const nav: { id: Section; label: string; icon: typeof LayoutDashboard; group: st
   { id: "security", label: "Seguridad", icon: ShieldCheck, group: "SISTEMA" }
 ];
 
-const demoProjects = [
-  { name: "UMA", detail: "Plataforma de operaciones", branch: "feat/uma-hybrid-platform-foundation", status: "En desarrollo", color: "teal" },
-  { name: "NOVA-ALERT-1", detail: "Inteligencia artificial propia", branch: "Repositorio independiente", status: "Separado", color: "indigo" },
-  { name: "RIW 3D Studio", detail: "Entorno creativo 3D", branch: "Proyecto independiente", status: "Separado", color: "cyan" }
-];
-
 const codeFiles = [
   { name: "README.md", icon: "text", path: "UMA / README.md", language: "markdown", code: "# UMA — Operations Platform\n\nPlataforma local y multiplataforma para administrar proyectos, terminales y agentes.\n\n## Arquitectura\n- Core local: procesos, archivos, permisos y trabajos.\n- Relay: transporte autenticado entre consola y nodos.\n- Web: panel de control y observabilidad.\n\n## Estado\nLa interfaz de trabajo está en evolución. La ejecución real permanece en el dispositivo local." },
   { name: "agent_runtime.py", icon: "code", path: "UMA / agent_runtime.py", language: "python", code: "class AgentRuntime:\n    \"\"\"Ejecutor local de trabajos UMA.\"\"\"\n\n    def __init__(self, workspace, state_dir):\n        self.workspace = workspace\n        self.state_dir = state_dir\n        self.events = []\n\n    def validate_step(self, step):\n        # Cada operación se valida antes de ejecutarse.\n        if not isinstance(step, dict):\n            raise ValueError(\"Paso inválido\")\n        return step.get(\"op\") in ALLOWED_OPS\n\n    def submit(self, job):\n        # Las operaciones sensibles esperan aprobación local.\n        return self.queue_job(job)" },
@@ -36,6 +30,7 @@ const codeFiles = [
 type LiveJob = { id: string; title: string; status: string; created: number | null; updated: number | null; step_count: number; completed_count: number; approval_required: boolean };
 type LiveEvent = { time: number | null; job_id: string; type: string; detail: { op?: string; index?: number; steps?: number } };
 type WorkspaceEntry = { name: string; type: "file" | "directory"; size: number | null; modified: number | null; readable: boolean };
+type Project = { id: string; name: string; location: string; created: number; active: boolean };
 type WorkspaceFile = { path: string; content: string; size: number; sha256: string };
 
 const demoEvents = [
@@ -59,6 +54,10 @@ export default function App() {
   const [bridgeError, setBridgeError] = useState("Esperando conexión con el Agent Bridge local.");
   const [activeFile, setActiveFile] = useState(codeFiles[1].name);
   const [workspacePath, setWorkspacePath] = useState(".");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState("");
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectsError, setProjectsError] = useState("");
   const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
   const [workspaceFile, setWorkspaceFile] = useState<WorkspaceFile | null>(null);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
@@ -108,14 +107,39 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    if (!bridgeStatus.connected) {
+    setProjectsLoading(true);
+    fetch("/api/projects", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("No se pudo consultar el registro local de proyectos.");
+        return response.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        const rows = Array.isArray(data.projects) ? data.projects as Project[] : [];
+        setProjects(rows);
+        setActiveProjectId(typeof data.active_id === "string" ? data.active_id : "");
+        setProjectsError("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setProjects([]);
+        setActiveProjectId("");
+        setProjectsError(error instanceof Error ? error.message : "Registro de proyectos no disponible.");
+      })
+      .finally(() => { if (active) setProjectsLoading(false); });
+    return () => { active = false; };
+  }, [refreshKey]);
+
+  useEffect(() => {
+    let active = true;
+    if (!activeProjectId) {
       setWorkspaceEntries([]);
       setWorkspaceFile(null);
       setWorkspaceError("");
       return () => { active = false; };
     }
     setWorkspaceLoading(true);
-    fetch("/api/workspace/list?path=" + encodeURIComponent(workspacePath), { cache: "no-store" })
+    fetch("/api/workspace/list?project_id=" + encodeURIComponent(activeProjectId) + "&path=" + encodeURIComponent(workspacePath), { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("No se pudo abrir esta carpeta.");
         return response.json();
@@ -132,7 +156,7 @@ export default function App() {
       })
       .finally(() => { if (active) setWorkspaceLoading(false); });
     return () => { active = false; };
-  }, [bridgeStatus.connected, workspacePath, refreshKey]);
+  }, [activeProjectId, workspacePath, refreshKey]);
 
   async function openWorkspaceFile(entry: WorkspaceEntry) {
     if (!entry.readable) {
@@ -142,7 +166,8 @@ export default function App() {
     setWorkspaceLoading(true);
     setWorkspaceError("");
     try {
-      const response = await fetch("/api/workspace/read?path=" + encodeURIComponent(workspacePath === "." ? entry.name : workspacePath + "/" + entry.name), { cache: "no-store" });
+      const relative = workspacePath === "." ? entry.name : workspacePath + "/" + entry.name;
+      const response = await fetch("/api/workspace/read?project_id=" + encodeURIComponent(activeProjectId) + "&path=" + encodeURIComponent(relative), { cache: "no-store" });
       if (!response.ok) throw new Error("No se pudo leer el archivo.");
       const data = await response.json() as WorkspaceFile;
       setWorkspaceFile(data);
@@ -157,7 +182,30 @@ export default function App() {
   const title = nav.find((item) => item.id === section)?.label ?? "Resumen";
   const time = useMemo(() => clock.toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }), [clock]);
   const selectedFile = codeFiles.find((file) => file.name === activeFile) ?? codeFiles[0];
-  const filteredProjects = demoProjects.filter((p) => (p.name + p.detail + p.branch).toLowerCase().includes(filter.toLowerCase()));
+  const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
+  const filteredProjects = projects.filter((project) => (project.name + project.location).toLowerCase().includes(filter.toLowerCase()));
+
+  async function activateProject(project: Project) {
+    try {
+      const response = await fetch("/api/projects/active", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_id: project.id })
+      });
+      if (!response.ok) throw new Error("No se pudo activar el proyecto.");
+      const selected = await response.json();
+      setActiveProjectId(selected.id);
+      setProjects((current) => current.map((item) => ({ ...item, active: item.id === selected.id })));
+      setWorkspacePath(".");
+      setWorkspaceFile(null);
+      setWorkspaceError("");
+      setNotice("Proyecto activo: " + selected.name);
+      setNoticeVisible(true);
+      openSection("workspace");
+    } catch (error) {
+      setProjectsError(error instanceof Error ? error.message : "No se pudo cambiar el proyecto.");
+    }
+  }
 
   function refresh() {
     setRefreshKey((value) => value + 1);
