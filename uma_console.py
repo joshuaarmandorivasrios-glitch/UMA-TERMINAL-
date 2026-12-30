@@ -235,6 +235,16 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
 
 
         def _json(self, status, payload):
+            if status >= 500 and isinstance(payload, dict) and "diagnostic_id" not in payload:
+                try:
+                    item = diagnostics.report({
+                        "source": "backend", "kind": "HTTP" + str(status),
+                        "message": str(payload.get("error", "Fallo interno de la consola local")),
+                        "route": urllib.parse.urlsplit(getattr(self, "path", "/")).path,
+                    })
+                    payload["diagnostic_id"] = item["id"]
+                except Exception:
+                    pass
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
