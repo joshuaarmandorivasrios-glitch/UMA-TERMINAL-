@@ -102,6 +102,34 @@ PY
     port="${A[1]:-8766}"
   fi
   [ -n "$root" ] || { echo "No pude recuperar la raíz original del Agent Bridge; no lo detuve."; return 1; }
+  if ! python - "$S" "$port" <<'PY'
+import json
+import sys
+import urllib.request
+from pathlib import Path
+state, port = sys.argv[1], sys.argv[2]
+try:
+    token = (Path(state) / "agent.token").read_text(encoding="utf-8").strip()
+    request = urllib.request.Request(
+        "http://127.0.0.1:%s/v1/jobs?limit=200" % port,
+        headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=4) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    active = [job for job in data.get("jobs", []) if job.get("status") in ("queued", "running", "approval_required")]
+    if active:
+        print("No se reinicia: hay %d trabajo(s) activo(s)." % len(active), file=sys.stderr)
+        for job in active[:8]:
+            print("- %s · %s" % (job.get("id", "?"), job.get("status", "?")), file=sys.stderr)
+        raise SystemExit(2)
+    print("Cola sin trabajos activos; reinicio seguro.")
+except Exception as exc:
+    print("No se pudo verificar la cola; no se reinicia: %s" % exc, file=sys.stderr)
+    raise SystemExit(1)
+PY
+  then
+    return 1
+  fi
   agent_stop
   agent_start "$root" "$port"
 }
