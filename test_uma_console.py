@@ -16,7 +16,14 @@ from uma_agents import AgentRegistry
 
 
 class FakeBridge:
+    def post(self, path, payload):
+        if path.endswith("/cancel"):
+            return {"job": {"status": "cancelled"}}
+        raise RuntimeError("ruta no disponible")
+
     def get(self, path):
+        if path == "/v1/queue":
+            return {"counts": {"queued": 2, "running": 1, "completed": 7}, "max_active": 100, "max_workers": 2}
         if path == "/health":
             return {"name": "UMA Agent Bridge", "version": "4", "status": "ready",
                     "project": "/private/project/path"}
@@ -283,6 +290,25 @@ class ConsoleTests(unittest.TestCase):
         session = json.loads(raw)
         self.assertEqual(session["project_id"], self.project["id"])
         self.assertEqual(session["project_name"], "Proyecto real")
+
+
+    def test_queue_api_returns_only_bounded_counts(self):
+        status, raw = self.request("/api/queue")
+        self.assertEqual(status, 200)
+        data = json.loads(raw)
+        self.assertEqual(data["active"], 3)
+        self.assertEqual(data["counts"]["completed"], 7)
+        self.assertNotIn("steps", data)
+
+    def test_local_operator_can_cancel_job_but_requires_same_origin(self):
+        job_id = "a" * 24
+        status, _ = self.request("/api/jobs/" + job_id + "/cancel", "POST",
+                                 {"Content-Type": "application/json"}, {})
+        self.assertEqual(status, 403)
+        status, raw = self.request("/api/jobs/" + job_id + "/cancel", "POST",
+                                   {"Origin": self.url, "Content-Type": "application/json"}, {})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["status"], "cancelled")
 
 if __name__ == "__main__":
     unittest.main()
