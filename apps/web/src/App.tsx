@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import TerminalView from "./TerminalView";
 import {
-  Activity, Bot, Boxes, CheckCircle2, ChevronDown, CircleHelp, Command, CloudUpload,
+  Activity, Bot, Boxes, Bug, CheckCircle2, ChevronDown, CircleHelp, Command, CloudUpload, Copy,
   Cpu, FileCode2, FileText, Folder, FolderGit2, Gauge, GitBranch, HardDrive,
   LayoutDashboard, Menu, Monitor, Network, Plus, Radio, RefreshCw, Search,
   Settings2, ShieldCheck, Smartphone, TerminalSquare, Wifi, X, PanelLeftClose,
   PanelBottomClose, Sparkles, Clock3, Zap, LockKeyhole, Code2
 } from "lucide-react";
 
-type Section = "overview" | "workspace" | "projects" | "git" | "agents" | "terminal" | "activity" | "security";
+type Section = "overview" | "workspace" | "projects" | "git" | "agents" | "terminal" | "activity" | "security" | "diagnostics";
 const nav: { id: Section; label: string; icon: typeof LayoutDashboard; group: string }[] = [
   { id: "overview", label: "Resumen", icon: LayoutDashboard, group: "PLATAFORMA" },
   { id: "workspace", label: "Espacio de código", icon: Code2, group: "PLATAFORMA" },
@@ -18,7 +18,8 @@ const nav: { id: Section; label: string; icon: typeof LayoutDashboard; group: st
   { id: "agents", label: "Agentes", icon: Bot, group: "AUTOMATIZACIÓN" },
   { id: "terminal", label: "Terminal", icon: TerminalSquare, group: "AUTOMATIZACIÓN" },
   { id: "activity", label: "Actividad", icon: Activity, group: "SISTEMA" },
-  { id: "security", label: "Seguridad", icon: ShieldCheck, group: "SISTEMA" }
+  { id: "security", label: "Seguridad", icon: ShieldCheck, group: "SISTEMA" },
+  { id: "diagnostics", label: "Diagnóstico", icon: Bug, group: "SISTEMA" }
 ];
 
 type LiveJob = { id: string; title: string; status: string; created: number | null; updated: number | null; step_count: number; completed_count: number; approval_required: boolean };
@@ -60,6 +61,25 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("Vista de demostración: no hay un nodo conectado a esta consola.");
   const [noticeVisible, setNoticeVisible] = useState(true);
+
+  useEffect(() => {
+    const report = (source: string, kind: string, message: string, stack: string) => {
+      void fetch("/api/diagnostics/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source, kind, message, stack, route: window.location.pathname })
+      }).catch(() => undefined);
+    };
+    const onError = (event: ErrorEvent) => report("browser", event.error?.name || "Error", event.message || "Error no identificado", event.error?.stack || "");
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      report("browser", reason instanceof Error ? reason.name : "UnhandledRejection",
+        reason instanceof Error ? reason.message : String(reason), reason instanceof Error ? reason.stack || "" : "");
+    };
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => { window.removeEventListener("error", onError); window.removeEventListener("unhandledrejection", onRejection); };
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 1000);
@@ -312,7 +332,8 @@ export default function App() {
             <div className="notice"><ShieldCheck size={17}/><span>El explorador es de solo lectura. Se bloquean rutas secretas, enlaces simbólicos, archivos binarios y archivos superiores a 256 KiB.</span></div><div className="notice"><CircleHelp size={17}/><span>Importante: el Agent Bridge sigue limitado a la carpeta que se indicó al iniciarlo. Cambiar el proyecto aquí cambia el explorador y la carpeta inicial de nuevas terminales; no amplía automáticamente los permisos del agente.</span></div>
           </section>}          {section === "git" && <GitPanel projectId={activeProjectId} projectName={activeProject?.name || ""} refreshKey={refreshKey}/>}
 
-          {section === "agents" && <section className="panel full-panel"><div className="panel-head"><div><h2>Centro de agentes</h2><p>Agentes independientes con capacidades y permisos explícitos.</p></div><span className="status-pill">1 perfil de referencia</span></div><div className="agent-card"><div className="agent-avatar"><Bot size={23}/></div><div className="agent-info"><strong>UMA Agent Runtime</strong><span>Motor experimental v4 · ejecución local</span><div className="tag-row"><i>LECTURA</i><i>ESCRITURA CON APROBACIÓN</i><i>PROCESOS CONTROLADOS</i></div></div><span className={bridgeStatus.connected ? "online-label" : "offline-label"}>{bridgeStatus.connected ? "CONECTADO" : "NO VINCULADO"}</span></div><div className="capability-grid"><Capability icon={<FileText/>} title="Archivos" text="Listar, leer, buscar y modificar con controles locales."/><Capability icon={<TerminalSquare/>} title="Procesos" text="Ejecución local acotada; no es un sandbox."/><Capability icon={<ShieldCheck/>} title="Aprobaciones" text="Las operaciones sensibles requieren aprobación local."/></div><div className="notice"><CircleHelp size={17}/> {bridgeStatus.connected ? "Conexión real de solo lectura activa. La consola no puede aprobar operaciones ni ejecutar comandos." : bridgeError}</div><div className="live-job-list"><h3>Trabajos recientes del dispositivo</h3>{bridgeStatus.connected && liveJobs.length ? liveJobs.map((job) => <div className="live-job" key={job.id}><div><strong>{job.title}</strong><small>{job.completed_count}/{job.step_count} pasos · {job.id.slice(0, 10)}</small></div><span className={job.approval_required ? "job-waiting" : "job-status"}>{job.approval_required ? "REQUIERE APROBACIÓN" : job.status.toUpperCase()}</span></div>) : <p>{bridgeStatus.connected ? "No hay trabajos recientes." : "Los trabajos aparecerán aquí cuando el puente local esté conectado."}</p>}</div></section>}
+          {section === "agents" && <AgentsPanel bridgeConnected={bridgeStatus.connected} liveJobs={liveJobs} bridgeError={bridgeError}/>}
+          {section === "diagnostics" && <DiagnosticsPanel/>}
 
           {section === "terminal" && <TerminalView projectId={activeProjectId || undefined} onExit={() => openSection("overview")}/>}
 
@@ -335,7 +356,8 @@ const descriptions: Record<Section, string> = {
   agents: "Consulta las capacidades del motor local y sus límites de seguridad.",
   terminal: "Terminal local interactiva a pantalla completa. Los comandos se ejecutan en este dispositivo.",
   activity: "Historial de validaciones, operaciones y eventos de la plataforma.",
-  security: "Permisos, aprobaciones y protección de tus dispositivos."
+  security: "Permisos, aprobaciones y protección de tus dispositivos.",
+  diagnostics: "Identifica errores, guarda un reporte local y copia el diagnóstico para compartirlo."
 };
 
 type GitChange = { code: string; path: string };
@@ -405,6 +427,84 @@ function GitPanel({projectId, projectName, refreshKey}:{projectId:string;project
     </>}
     <div className="notice"><ShieldCheck size={16}/><span>La consola solo consulta Git. Preparar archivos, crear commits, cambiar ramas, descargar cambios y publicar al remoto se hace desde Termux con confirmación explícita. No se ejecutan operaciones Git al abrir esta pantalla.</span></div>
     <div className="notice"><TerminalSquare size={16}/><span>CLI: <code>bash uma.sh git status ID</code> · <code>branches ID</code> · <code>diff ID archivo</code> · <code>history ID</code> · <code>stage ID archivo</code> · <code>commit ID mensaje</code> · <code>pull ID</code> · <code>push ID</code>.</span></div>
+  </section>;
+}
+
+type AgentInfo = {id:string;name:string;kind:string;description:string;capabilities:string[];configured:boolean;status:string};
+function AgentsPanel({bridgeConnected,liveJobs,bridgeError}:{bridgeConnected:boolean;liveJobs:LiveJob[];bridgeError:string}) {
+  const [agents,setAgents] = useState<AgentInfo[]>([]);
+  const [loading,setLoading] = useState(true);
+  const [error,setError] = useState("");
+  const load = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch("/api/agents",{cache:"no-store"});
+      if(!response.ok) throw new Error("No se pudo consultar el catálogo local de agentes.");
+      const data = await response.json();
+      setAgents(Array.isArray(data.agents)?data.agents:[]);
+      setError("");
+    } catch(reason) { setError(reason instanceof Error?reason.message:"Error al consultar agentes."); }
+    finally { setLoading(false); }
+  };
+  useEffect(()=>{void load();},[]);
+  const statusLabel = (status:string) => status==="connected"?"CONECTADO":status==="adapter_ready"?"ADAPTADOR DETECTADO":"NO CONFIGURADO";
+  return <section className="panel full-panel">
+    <div className="panel-head"><div><h2>Centro de agentes</h2><p>Perfiles separados, adaptadores locales y capacidades explícitas.</p></div><button className="text-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div>
+    {error&&<div className="workspace-error">{error}</div>}
+    <div className="agent-adapter-grid">
+      {agents.map(agent=><article className="agent-adapter-card" key={agent.id}>
+        <div className="agent-adapter-head"><div className="agent-avatar"><Bot size={20}/></div><span className={agent.status==="connected"?"online-label":agent.status==="adapter_ready"?"status-pill":"offline-label"}>{statusLabel(agent.status)}</span></div>
+        <strong>{agent.name}</strong><p>{agent.description}</p>
+        <div className="tag-row">{agent.capabilities.map(cap=><i key={cap}>{cap.replaceAll("_"," ").toUpperCase()}</i>)}</div>
+        <small>{agent.kind==="internal"?"Adaptador interno UMA":agent.configured?"Ejecutable local detectado; aún no se inicia conversación automáticamente.":"Configurable desde Termux, sin guardar claves en UMA."}</small>
+      </article>)}
+    </div>
+    <div className="notice"><ShieldCheck size={16}/><span>Los perfiles son independientes. UMA no comparte conversaciones, tokens ni permisos entre agentes. La detección del ejecutable no significa que exista una sesión autenticada ni que el agente esté listo para conversar.</span></div>
+    <div className="notice"><TerminalSquare size={16}/><span>Configurar desde Termux: <code>bash uma.sh agents list</code> · <code>bash uma.sh agents set nova /ruta/al/ejecutable</code> · <code>bash uma.sh agents set claude claude</code> · <code>bash uma.sh agents set codex codex</code> · <code>bash uma.sh agents remove ID</code>.</span></div>
+    <div className="capability-grid"><Capability icon={<FileText/>} title="Archivos" text="Operaciones del Runtime local con rutas protegidas."/><Capability icon={<TerminalSquare/>} title="Procesos" text="Procesos acotados; no se considera un sandbox."/><Capability icon={<ShieldCheck/>} title="Aprobaciones" text="Solo el operador local puede aprobar acciones sensibles."/></div>
+    <div className="live-job-list"><h3>Trabajos recientes del dispositivo</h3>{bridgeConnected&&liveJobs.length?liveJobs.map(job=><div className="live-job" key={job.id}><div><strong>{job.title}</strong><small>{job.completed_count}/{job.step_count} pasos · {job.id.slice(0,10)}</small></div><span className={job.approval_required?"job-waiting":"job-status"}>{job.approval_required?"REQUIERE APROBACIÓN":job.status.toUpperCase()}</span></div>):<p>{bridgeConnected?"No hay trabajos recientes.":bridgeError}</p>}</div>
+  </section>;
+}
+
+type Diagnostic = {id:string;time:number;updated:number;source:string;kind:string;message:string;stack:string;route:string;fingerprint:string;count:number;status:string};
+function DiagnosticsPanel() {
+  const [items,setItems] = useState<Diagnostic[]>([]);
+  const [total,setTotal] = useState(0);
+  const [loading,setLoading] = useState(true);
+  const [message,setMessage] = useState("");
+  const load = async () => {
+    setLoading(true);
+    try {
+      const response=await fetch("/api/diagnostics?limit=50",{cache:"no-store"});
+      if(!response.ok) throw new Error("No se pudo leer el registro local de errores.");
+      const data=await response.json();setItems(data.reports||[]);setTotal(data.total||0);setMessage("");
+    } catch(reason) {setMessage(reason instanceof Error?reason.message:"Error al consultar diagnósticos.");}
+    finally {setLoading(false);}
+  };
+  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),10000);return()=>window.clearInterval(timer);},[]);
+  const copy = async (item:Diagnostic) => {
+    const text=["IDENTIFICADOR: "+item.id,"FECHA: "+new Date(item.time*1000).toISOString(),"ORIGEN: "+item.source,"TIPO: "+item.kind,"RUTA: "+item.route,"MENSAJE:",item.message,"TRAZA:",item.stack||"(sin stack)","HUELLA: "+item.fingerprint,"REPETICIONES: "+item.count].join("\n");
+    try {await navigator.clipboard.writeText(text);setMessage("Diagnóstico "+item.id+" copiado.");}
+    catch {setMessage("El navegador no permitió copiar. Selecciona el texto del reporte manualmente.");}
+  };
+  const manual = async () => {
+    try {
+      const response=await fetch("/api/diagnostics/report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source:"manual",kind:"Reporte solicitado",message:"El usuario solicita registrar un diagnóstico manual.",route:window.location.pathname})});
+      if(!response.ok) throw new Error("No se pudo crear el reporte manual.");
+      await load();
+    } catch(reason) {setMessage(reason instanceof Error?reason.message:"No se pudo crear el reporte.");}
+  };
+  return <section className="panel full-panel">
+    <div className="panel-head"><div><h2>Identificador de errores</h2><p>Registro temporal local para compartir fallos y corregirlos sin adivinar.</p></div><div className="diagnostic-actions"><button className="text-btn" onClick={()=>void manual()}><Plus size={14}/> Reportar problema</button><button className="text-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div></div>
+    <div className="diagnostic-summary"><div><strong>{total}</strong><span>REPORTES GUARDADOS</span></div><div><strong>200</strong><span>LÍMITE LOCAL</span></div><div><strong>LOCAL</strong><span>NO SE ENVÍA A INTERNET</span></div></div>
+    <div className="notice"><Bug size={16}/><span>UMA captura errores JavaScript no controlados y promesas rechazadas, genera un identificador, oculta patrones de credenciales y conserva un máximo de 200 reportes en el dispositivo. No captura contraseñas ni contenido de terminal deliberadamente.</span></div>
+    {message&&<div className="notice">{message}</div>}
+    {loading&&!items.length?<div className="empty-state">Cargando diagnósticos…</div>:items.length?items.map(item=><article className="diagnostic-card" key={item.id}>
+      <div className="diagnostic-card-head"><div><strong>{item.id}</strong><span>{new Date(item.time*1000).toLocaleString("es-HN")} · {item.source} · {item.kind}</span></div><button className="text-btn copy-diagnostic" onClick={()=>void copy(item)}><Copy size={14}/> Copiar reporte</button></div>
+      <p>{item.message}</p><small>{item.route||"/"} · {item.count} repetición(es)</small>
+      {item.stack&&<details><summary>Ver traza técnica</summary><pre>{item.stack}</pre></details>}
+    </article>):<div className="empty-state">No se han registrado errores. Si algo falla, aparecerá aquí con su identificador.</div>}
+    <div className="notice warning"><ShieldCheck size={16}/><span>El registro es temporal y local. Antes de compartir un reporte, revísalo para confirmar que no contiene información privada. Puedes copiarlo y pegarlo aquí para que lo investiguemos.</span></div>
   </section>;
 }
 
