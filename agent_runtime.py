@@ -168,7 +168,7 @@ class AgentRuntime:
                 job.pop("approved", None)
                 job["updated"] = time.time()
                 self._recovery_count += 1
-            elif status != "approval_required":
+            else:
                 job.pop("approved", None)
             loaded[job_id] = job
         return loaded
