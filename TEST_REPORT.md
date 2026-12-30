@@ -173,3 +173,15 @@ Commit de código validado: `e1ad53ac32974adf182267c705a961d5517a7308`.
 - La primera ejecución detectó una carrera de apagado/escritura de metadatos en la prueba Python 3.9. Se corrigió el cierre esperando al hilo lector y usando archivos temporales únicos; la matriz posterior pasó en las tres versiones.
 - Se corrigió además el arranque de sesiones bajo React StrictMode para evitar crear sesiones duplicadas durante el ciclo de efectos de desarrollo.
 - Pendiente: validación manual del gestor de sesiones en Android/Termux/Brave. La CI se ejecutó en Linux; no sustituye la prueba en el teléfono.
+
+
+## Bloque 3 — Workspace multi-proyecto (implementación)
+- Nuevo registro local `uma_projects.py` con comandos `list`, `add`, `activate` y `remove`, respaldado por `~/.uma/projects.json`.
+- Registro limitado a 100 carpetas, con rutas canónicas, nombres únicos, raíces no superpuestas y permisos privados (directorio 0700 / archivo 0600).
+- El navegador solo ve ID, nombre y ubicación relativa/abreviada; el alta y la baja son operaciones del CLI local.
+- API local `GET /api/projects`, `POST /api/projects/active`, `GET /api/workspace/list` y `GET /api/workspace/read` con selección de proyecto.
+- El explorador ya no depende de Agent Bridge para mostrar archivos; lee directamente la raíz del proyecto registrado y conserva solo lectura.
+- Las nuevas sesiones PTY pueden recibir un `project_id` registrado para iniciar su shell en la carpeta elegida.
+- Se añadieron pruebas para persistencia/permisos, rutas protegidas, solapamiento, traversal, symlinks, listado/lectura, cambio de proyecto y contexto PTY.
+- El Agent Bridge sigue limitado a su raíz de arranque; el selector de proyecto no modifica las autorizaciones del agente.
+- CI y prueba manual en Termux/Brave pendientes de ejecución.
