@@ -187,7 +187,7 @@ def main():
     args = parser.parse_args()
     try:
         registry = ProjectRegistry(Path(args.state).expanduser())
-        project = registry.get_project(args.project_id)
+        project = registry.get(args.project_id)
         git = GitWorkspace(project["path"])
         if args.command == "status":
             result = git.status()
