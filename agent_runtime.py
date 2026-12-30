@@ -28,6 +28,7 @@ MAX_PROCESS_OUTPUT = 2_000_000
 MAX_EVENT_BYTES = 5_000_000
 MAX_JOB_HISTORY = 500
 MAX_TIMEOUT = 300
+APPROVAL_TTL_SECONDS = 300
 SECRET_PARTS = (".git", ".env", ".ssh", ".aws", ".config")
 SECRET_NAMES = ("credentials", "id_rsa", "id_ed25519", ".pem", ".key", ".p12", ".pfx")
 
@@ -423,6 +424,15 @@ class AgentRuntime:
     def _needs_approval(self, step):
         return step["op"] in {"write", "mkdir", "delete", "exec"}
 
+    def _approval_fingerprint(self, job_id, step_index, step):
+        payload = {
+            "job_id": job_id,
+            "project": str(self.root),
+            "step_index": step_index,
+            "step": step,
+        }
+        return sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode())
+
     def approve(self, job_id, step_index, fingerprint):
         with self.lock:
             job = self.jobs.get(job_id)
@@ -431,10 +441,17 @@ class AgentRuntime:
             if type(step_index) is not int or step_index != job["cursor"]:
                 raise AgentError("El paso pendiente ya cambió")
             step = job["steps"][step_index]
-            expected = sha256(json.dumps(step, sort_keys=True, ensure_ascii=False).encode())
+            expected = self._approval_fingerprint(job_id, step_index, step)
             if not hmac.compare_digest(expected, str(fingerprint)):
                 raise AgentError("La aprobación no coincide con la operación exacta")
-            job["approved"] = {"index": step_index, "fingerprint": expected, "time": time.time()}
+            approved_at = time.time()
+            job["approved"] = {
+                "index": step_index,
+                "fingerprint": expected,
+                "project_fingerprint": sha256(str(self.root).encode("utf-8")),
+                "time": approved_at,
+                "expires_at": approved_at + APPROVAL_TTL_SECONDS,
+            }
             job["status"] = "queued"
             job["updated"] = time.time()
             try:
@@ -453,7 +470,8 @@ class AgentRuntime:
             return None
         step = job["steps"][job["cursor"]]
         return {"index": job["cursor"], "step": step,
-                "fingerprint": sha256(json.dumps(step, sort_keys=True, ensure_ascii=False).encode())}
+                "fingerprint": self._approval_fingerprint(job_id, job["cursor"], step),
+                "expires_in_seconds": APPROVAL_TTL_SECONDS}
 
     def _advance(self, job_id):
         while True:
@@ -486,8 +504,18 @@ class AgentRuntime:
                 step = job["steps"][index]
                 if self._needs_approval(step):
                     approved = job.get("approved")
-                    fp = sha256(json.dumps(step, sort_keys=True, ensure_ascii=False).encode())
-                    if not approved or approved.get("index") != index or not hmac.compare_digest(approved.get("fingerprint", ""), fp):
+                    fp = self._approval_fingerprint(job_id, index, step)
+                    approval_valid = bool(
+                        approved
+                        and approved.get("index") == index
+                        and hmac.compare_digest(approved.get("fingerprint", ""), fp)
+                        and hmac.compare_digest(approved.get("project_fingerprint", ""),
+                                                sha256(str(self.root).encode("utf-8")))
+                        and isinstance(approved.get("expires_at"), (int, float))
+                        and approved.get("expires_at") > time.time()
+                    )
+                    if not approval_valid:
+                        job.pop("approved", None)
                         job["status"] = "approval_required"
                         job["updated"] = time.time()
                         self._save()
