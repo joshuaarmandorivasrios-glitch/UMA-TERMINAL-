@@ -93,6 +93,7 @@ class AgentRuntime:
             logs = job.setdefault("logs", [])
             logs.append(item)
             del logs[:-200]
+            self._save()
         with self.events_file.open("a", encoding="utf-8") as f:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
         try:
@@ -223,6 +224,8 @@ class AgentRuntime:
             process = self.processes.get(job_id)
             if job.get("status") in {"queued", "approval_required"}:
                 job["status"] = "cancelled"
+                self.cancel_requested.discard(job_id)
+                job["cancel_requested"] = False
                 self._save()
                 self._event(job_id, "job.cancelled", {"cursor": job.get("cursor", 0)})
             else:
