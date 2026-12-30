@@ -132,7 +132,7 @@ case "$c" in
     sha256sum -c "$1.sha256" && tar xzf "$1" -C "$S"
     ;;
   test)
-    python -m py_compile uma_console.py uma_terminal.py uma_projects.py uma_git.py uma_agents.py uma_diagnostics.py test_uma_agents.py test_uma_diagnostics.py test_uma_console.py test_uma_terminal.py test_uma_projects.py test_uma_git.py relay/uma_relay.py relay_node.py &&
+    python -m py_compile agent_runtime.py agent_bridge.py agentctl.py test_agent_runtime.py test_agent_bridge.py uma_console.py uma_terminal.py uma_projects.py uma_git.py uma_agents.py uma_diagnostics.py test_uma_agents.py test_uma_diagnostics.py test_uma_console.py test_uma_terminal.py test_uma_projects.py test_uma_git.py relay/uma_relay.py relay_node.py &&
     python test_core.py && python test_mcp.py && python test_agent_runtime.py &&
     python test_agent_bridge.py && python test_uma_projects.py && python test_uma_git.py && python test_uma_agents.py && python test_uma_diagnostics.py &&
     python test_uma_console.py && python test_uma_terminal.py &&
