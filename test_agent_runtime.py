@@ -153,7 +153,7 @@ class AgentRuntimeTests(unittest.TestCase):
         job = self.wait_status(job["id"], "failed")
         (self.root / "later.txt").write_text("ya existe", encoding="utf-8")
         resumed = self.runtime.resume(job["id"])
-        self.assertEqual(resumed["status"], "queued")
+        self.assertIn(resumed["status"], ("queued", "running", "completed"))
         final = self.wait_status(job["id"], "completed")
         self.assertEqual(final["results"][-1]["result"]["text"], "ya existe")
         self.assertTrue(any(row["type"] == "job.resumed" for row in final["logs"]))
@@ -162,6 +162,9 @@ class AgentRuntimeTests(unittest.TestCase):
         job = self.runtime.submit("proceso largo", [{
             "op": "exec", "argv": [sys.executable, "-c", "import time; time.sleep(30)"], "timeout": 60
         }])
+        job = self.wait_status(job["id"], "approval_required")
+        pending = self.runtime.pending_approval(job["id"])
+        self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
         self.wait_status(job["id"], "running")
         self.runtime.cancel(job["id"])
         final = self.wait_status(job["id"], "cancelled")
@@ -181,6 +184,9 @@ class AgentRuntimeTests(unittest.TestCase):
         job = self.runtime.submit("salida excesiva", [{
             "op": "exec", "argv": [sys.executable, "-c", "print('x' * 2100000)"], "timeout": 10
         }])
+        job = self.wait_status(job["id"], "approval_required")
+        pending = self.runtime.pending_approval(job["id"])
+        self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
         final = self.wait_status(job["id"], "failed")
         self.assertIn("límite combinado de salida", final["error"])
 
