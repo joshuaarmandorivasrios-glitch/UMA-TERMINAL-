@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import TerminalView from "./TerminalView";
 import {
   Activity, Bot, Boxes, CheckCircle2, ChevronDown, CircleHelp, Command,
   Cpu, FileCode2, FileText, Folder, FolderGit2, Gauge, GitBranch, HardDrive,
@@ -170,7 +171,7 @@ export default function App() {
   }
 
   return (
-    <div className="shell">
+    <div className={`shell ${section === "terminal" ? "terminal-mode" : ""}`}>
       <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
         <div className="brand">
           <div className="brand-mark"><Command size={21} /></div>
@@ -267,7 +268,7 @@ export default function App() {
 
           {section === "agents" && <section className="panel full-panel"><div className="panel-head"><div><h2>Centro de agentes</h2><p>Agentes independientes con capacidades y permisos explícitos.</p></div><span className="status-pill">1 perfil de referencia</span></div><div className="agent-card"><div className="agent-avatar"><Bot size={23}/></div><div className="agent-info"><strong>UMA Agent Runtime</strong><span>Motor experimental v4 · ejecución local</span><div className="tag-row"><i>LECTURA</i><i>ESCRITURA CON APROBACIÓN</i><i>PROCESOS CONTROLADOS</i></div></div><span className={bridgeStatus.connected ? "online-label" : "offline-label"}>{bridgeStatus.connected ? "CONECTADO" : "NO VINCULADO"}</span></div><div className="capability-grid"><Capability icon={<FileText/>} title="Archivos" text="Listar, leer, buscar y modificar con controles locales."/><Capability icon={<TerminalSquare/>} title="Procesos" text="Ejecución local acotada; no es un sandbox."/><Capability icon={<ShieldCheck/>} title="Aprobaciones" text="Las operaciones sensibles requieren aprobación local."/></div><div className="notice"><CircleHelp size={17}/> {bridgeStatus.connected ? "Conexión real de solo lectura activa. La consola no puede aprobar operaciones ni ejecutar comandos." : bridgeError}</div><div className="live-job-list"><h3>Trabajos recientes del dispositivo</h3>{bridgeStatus.connected && liveJobs.length ? liveJobs.map((job) => <div className="live-job" key={job.id}><div><strong>{job.title}</strong><small>{job.completed_count}/{job.step_count} pasos · {job.id.slice(0, 10)}</small></div><span className={job.approval_required ? "job-waiting" : "job-status"}>{job.approval_required ? "REQUIERE APROBACIÓN" : job.status.toUpperCase()}</span></div>) : <p>{bridgeStatus.connected ? "No hay trabajos recientes." : "Los trabajos aparecerán aquí cuando el puente local esté conectado."}</p>}</div></section>}
 
-          {section === "terminal" && <section className="terminal-page"><div className="terminal-page-head"><div><h2>Terminal de dispositivo</h2><p>La ejecución ocurre en tu Android o computadora, nunca en el navegador.</p></div><span className={bridgeStatus.connected ? "online-label" : "offline-label"}>{bridgeStatus.connected ? "NODO CONECTADO · SOLO LECTURA" : "NODO DESCONECTADO"}</span></div><div className="terminal-window"><div className="terminal-top"><div><i/><i/><i/></div><span>uma-shell · local node</span><span className="terminal-readonly">SIN SESIÓN</span></div><div className="terminal-body"><p className="terminal-muted">UMA Shell · vista informativa</p><p><b>uma@device</b>:<span>~</span>$ <em>uma status</em></p><div className="terminal-output">Núcleo local: <span>validado</span><br/>Agent Bridge: <span>experimental</span><br/>Relay remoto: <span>no configurado</span><br/>Sesión PTY web: <span>no disponible</span><br/>Ejecución desde navegador: <span>deshabilitada</span></div><p><b>uma@device</b>:<span>~</span>$ <i className="cursor"/></p></div></div><div className="notice warning"><ShieldCheck size={16}/> La conexión de terminal requiere un canal autenticado, aislamiento de procesos y aprobación local. Esta vista no es una shell ejecutable.</div></section>}
+          {section === "terminal" && <TerminalView onExit={() => openSection("overview")}/>}
 
           {section === "activity" && <section className="panel full-panel"><div className="panel-head"><div><h2>Actividad y auditoría</h2><p>Hitos de desarrollo documentados; la fuente de eventos en vivo aún no está conectada.</p></div><span className="readonly-pill">DATOS DOCUMENTALES</span></div><EventList events={liveEvents} connected={bridgeStatus.connected}/></section>}
 
@@ -285,7 +286,7 @@ const descriptions: Record<Section, string> = {
   workspace: "Explora archivos de referencia y visualiza código en una distribución más amplia.",
   projects: "Administra proyectos sin mezclar sus archivos, credenciales ni permisos.",
   agents: "Consulta las capacidades del motor local y sus límites de seguridad.",
-  terminal: "Estado de la terminal y de los nodos que ejecutan el trabajo local.",
+  terminal: "Terminal local interactiva a pantalla completa. Los comandos se ejecutan en este dispositivo.",
   activity: "Historial de validaciones, operaciones y eventos de la plataforma.",
   security: "Permisos, aprobaciones y protección de tus dispositivos."
 };
