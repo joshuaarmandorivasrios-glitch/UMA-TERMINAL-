@@ -10,7 +10,7 @@ Archivos:
 - `test_agent_runtime.py` y `test_agent_bridge.py`: pruebas del motor y del transporte.
 
 ## Estado de esta entrega
-Es una primera base funcional del agente ejecutor, no una integración terminada de ChatGPT. El puente no convierte automáticamente esta conversación en cliente de tu teléfono. ChatGPT debe admitir un conector/acción compatible y poder alcanzar una URL HTTPS autorizada. Un puerto `127.0.0.1` solo es accesible desde el propio dispositivo.
+Es una primera base funcional del agente ejecutor, no una integración terminada de ChatGPT. El puente no convierte automáticamente esta conversación en cliente de tu teléfono. ChatGPT no puede alcanzar directamente el puerto local. Agent Bridge rechaza cualquier bind distinto de `127.0.0.1`; no lo expongas mediante un túnel o proxy público. Un relay HTTPS futuro requerirá una implementación y autorización separadas.
 
 ## Inicio en Termux
 Desde la raíz del repositorio:
@@ -23,7 +23,7 @@ python agent_bridge.py "$HOME/UMA-TERMINAL-" --state "$HOME/.uma-agent" --port 8
 
 Usa como argumento del proyecto la carpeta real que quieras autorizar. Para NOVA, por ejemplo, sería `$HOME/NOVA-ALERT-1`; no uses esa ruta hasta que quieras autorizar explícitamente ese proyecto.
 
-La primera ejecución crea `~/.uma-agent/agent.token` y `~/.uma-agent/agent-approval.token` con permisos privados. El token del agente autentica las consultas y los trabajos; el token humano se exige además para aprobar. Ambos se muestran solo al crearse y quedan guardados en archivos privados. No los publiques, no los pegues en GitHub ni los incluyas en capturas. Para recuperarlos localmente: `cat ~/.uma-agent/agent.token` y `cat ~/.uma-agent/agent-approval.token`. Puedes sustituirlos usando `--token-file` y `--approval-token-file`.
+La primera ejecución crea `~/.uma-agent/agent.token` y `~/.uma-agent/agent-approval.token` con permisos privados. El token del agente autentica consultas y trabajos; el token humano se exige además para aprobar. Por seguridad, los valores no se imprimen en pantalla ni en los logs: permanecen en archivos privados. No los publiques, no los pegues en GitHub ni los incluyas en capturas. Si necesitas consultarlos, hazlo únicamente dentro de Termux y no compartas su contenido. Puedes sustituir las ubicaciones con `--token-file` y `--approval-token-file`.
 
 ## API v1
 Todas las rutas requieren `Authorization: Bearer TOKEN`. El puente no habilita CORS. La ruta de aprobación también exige `X-UMA-Approval: TOKEN_HUMANO`; es una credencial separada que no debe entregarse al agente.
