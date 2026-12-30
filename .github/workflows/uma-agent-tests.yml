@@ -6,9 +6,19 @@ on:
       - feat/uma-agent-workspace-v4
       - feat/uma-hybrid-platform-foundation
       - feat/uma-real-workspace-v1
+    paths:
+      - "*.py"
+      - "relay/**"
+      - "uma.sh"
+      - ".github/workflows/uma-agent-tests.yml"
   pull_request:
     branches:
       - main
+    paths:
+      - "*.py"
+      - "relay/**"
+      - "uma.sh"
+      - ".github/workflows/uma-agent-tests.yml"
 
 jobs:
   test:
