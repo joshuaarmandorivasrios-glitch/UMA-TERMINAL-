@@ -353,19 +353,24 @@ class AgentRuntime:
                 raise AgentError("Solo se pueden reanudar trabajos fallidos o cancelados")
             if job.get("cursor", 0) >= len(job.get("steps", [])):
                 raise AgentError("No quedan pasos pendientes")
+            previous_status = job["status"]
+            previous_error = job.get("error")
+            previous_cancel = job.get("cancel_requested", False)
+            previous_approved = job.get("approved")
             self.cancel_requested.discard(job_id)
             job["cancel_requested"] = False
             job["error"] = None
             job.pop("approved", None)
             job["status"] = "queued"
             job["updated"] = time.time()
-            previous_status = job["status"]
             try:
                 self._event(job_id, "job.resumed", {"cursor": job["cursor"], "approval_reset": True})
             except (AgentError, OSError):
                 job["status"] = previous_status
-                job["cancel_requested"] = False
-                job["error"] = None
+                job["cancel_requested"] = previous_cancel
+                job["error"] = previous_error
+                if previous_approved is not None:
+                    job["approved"] = previous_approved
                 self._save()
                 raise
         self._launch(job_id)
