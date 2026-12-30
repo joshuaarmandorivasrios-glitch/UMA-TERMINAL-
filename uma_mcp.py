@@ -131,11 +131,19 @@ def handle_message(message, bridge_call):
 class BridgeConnection:
     def __init__(self, state, base_url="http://127.0.0.1:8766"):
         parsed = urlsplit(base_url)
-        if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1", "localhost") or parsed.username or parsed.password:
-            raise ValueError("MCP local solo admite Agent Bridge HTTP en loopback")
+        try:
+            valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+        except ValueError:
+            valid_port = False
+        if (parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1", "localhost")
+                or parsed.username or parsed.password or parsed.query or parsed.fragment
+                or parsed.path not in ("", "/") or not valid_port):
+            raise ValueError("MCP local solo admite Agent Bridge HTTP en loopback sin rutas adicionales")
         self.base_url = base_url.rstrip("/")
         token_path = Path(state).expanduser() / "agent.token"
-        if os.name == "posix" and token_path.exists() and token_path.stat().st_mode & 0o077:
+        if token_path.is_symlink() or not token_path.is_file():
+            raise ValueError("agent.token debe ser un archivo regular local")
+        if os.name == "posix" and token_path.stat().st_mode & 0o077:
             raise ValueError("agent.token debe tener permisos privados 0600")
         self.token = token_path.read_text(encoding="utf-8").strip()
         if len(self.token) < 24:

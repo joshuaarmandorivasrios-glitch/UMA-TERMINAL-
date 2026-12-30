@@ -61,6 +61,34 @@ class BackupRestoreTests(unittest.TestCase):
             restore_archive(archive, self.state)
         self.assertTrue((self.state / "old.txt").exists())
 
+    def test_root_destination_is_rejected(self):
+        info = tarfile.TarInfo("safe.txt")
+        info.size = 1
+        archive = self.make_archive("root.tar.gz", [(info, b"x")])
+        with self.assertRaises(BackupError):
+            restore_archive(archive, Path(self.base.anchor))
+
+    def test_archive_symlink_is_rejected(self):
+        info = tarfile.TarInfo("safe.txt")
+        info.size = 1
+        archive = self.make_archive("real.tar.gz", [(info, b"x")])
+        link = self.base / "linked.tar.gz"
+        link.symlink_to(archive)
+        with self.assertRaises(BackupError):
+            restore_archive(link, self.state)
+
+    def test_checksum_symlink_is_rejected(self):
+        info = tarfile.TarInfo("safe.txt")
+        info.size = 1
+        archive = self.make_archive("sidecar.tar.gz", [(info, b"x")])
+        checksum = Path(str(archive) + ".sha256")
+        real = self.base / "real.sha256"
+        real.write_text(checksum.read_text(), encoding="ascii")
+        checksum.unlink()
+        checksum.symlink_to(real)
+        with self.assertRaises(BackupError):
+            restore_archive(archive, self.state)
+
     def test_checksum_mismatch_is_rejected(self):
         info = tarfile.TarInfo("file.txt")
         info.size = 2

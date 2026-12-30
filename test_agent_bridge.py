@@ -9,7 +9,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from agent_bridge import make_handler, validate_bind_host
+from agent_bridge import make_handler, validate_bind_host, validate_credential_paths
 from agent_runtime import AgentRuntime
 from uma_scheduler import LocalScheduler
 
@@ -60,6 +60,18 @@ class BridgeTests(unittest.TestCase):
         for host in ("0.0.0.0", "192.168.1.20", "::1", "localhost"):
             with self.assertRaises(ValueError):
                 validate_bind_host(host)
+
+    def test_credential_paths_must_be_separate_and_outside_project(self):
+        with self.assertRaises(ValueError):
+            validate_credential_paths(self.root, self.root / "agent.token", self.root / "approval.token")
+        shared = self.root.parent / "shared.token"
+        with self.assertRaises(ValueError):
+            validate_credential_paths(self.root, shared, shared)
+        agent = self.root.parent / "agent.token"
+        approval = self.root.parent / "approval.token"
+        root, agent_path, approval_path = validate_credential_paths(self.root, agent, approval)
+        self.assertEqual(root, self.root.resolve())
+        self.assertNotEqual(agent_path, approval_path)
 
     def test_workspace_endpoints_require_agent_auth_and_block_secret_paths(self):
         (self.root / "readme.txt").write_text("UMA workspace", encoding="utf-8")

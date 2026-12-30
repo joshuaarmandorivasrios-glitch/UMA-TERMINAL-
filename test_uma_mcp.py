@@ -1,5 +1,8 @@
+import os
+import tempfile
 import unittest
-from uma_mcp import call_tool, handle_message, tool_catalog
+from pathlib import Path
+from uma_mcp import BridgeConnection, call_tool, handle_message, tool_catalog
 
 
 class McpAdapterTests(unittest.TestCase):
@@ -54,6 +57,28 @@ class McpAdapterTests(unittest.TestCase):
                                       "params": []}, self.bridge)
         self.assertEqual(empty_array["error"]["code"], -32602)
         self.assertEqual(self.calls, [])
+
+    def test_bridge_connection_requires_private_regular_token_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            token = state / "agent.token"
+            token.write_text("a" * 36, encoding="utf-8")
+            os.chmod(token, 0o600)
+            connection = BridgeConnection(state)
+            self.assertEqual(len(connection.token), 36)
+            os.chmod(token, 0o644)
+            with self.assertRaises(ValueError):
+                BridgeConnection(state)
+
+    def test_bridge_connection_rejects_non_loopback_or_prefixed_urls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            token = Path(tmp) / "agent.token"
+            token.write_text("a" * 36, encoding="utf-8")
+            os.chmod(token, 0o600)
+            for url in ("https://example.com", "http://example.com:8766",
+                        "http://127.0.0.1/private", "http://127.0.0.1:99999"):
+                with self.assertRaises(ValueError):
+                    BridgeConnection(tmp, url)
 
     def test_notifications_have_no_response(self):
         self.assertIsNone(handle_message({"jsonrpc": "2.0", "method": "notifications/initialized"}, self.bridge))

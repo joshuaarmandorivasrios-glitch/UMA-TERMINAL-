@@ -19,6 +19,27 @@ from uma_audit import AuditError
 from uma_platform import capabilities_dict
 
 
+def validate_credential_paths(project, agent_token_file, approval_token_file):
+    root = Path(project).expanduser().resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("La raíz del proyecto no es un directorio")
+    agent_path = Path(agent_token_file).expanduser()
+    approval_path = Path(approval_token_file).expanduser()
+    if agent_path.is_symlink() or approval_path.is_symlink():
+        raise ValueError("Los archivos de credenciales no pueden ser enlaces simbólicos")
+    agent_path = agent_path.resolve()
+    approval_path = approval_path.resolve()
+    if agent_path == approval_path:
+        raise ValueError("El token del agente y el de aprobación humana deben ser archivos distintos")
+    for candidate in (agent_path, approval_path):
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            continue
+        raise ValueError("Las credenciales deben permanecer fuera de la carpeta del proyecto")
+    return root, agent_path, approval_path
+
+
 def validate_bind_host(host):
     if host != "127.0.0.1":
         raise ValueError("Por seguridad, Agent Bridge solo puede escuchar en 127.0.0.1")
@@ -212,6 +233,11 @@ def main():
     configured_agent_token = os.environ.get("UMA_AGENT_TOKEN", "")
     token = configured_agent_token
     token_file = Path(args.token_file).expanduser() if args.token_file else Path(args.state) / "agent.token"
+    approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else Path(args.state) / "agent-approval.token"
+    try:
+        project_root, token_file, approval_file = validate_credential_paths(args.project, token_file, approval_file)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(token_file.parent, 0o700)
     if token_file.is_symlink():
@@ -227,7 +253,6 @@ def main():
         token_file.write_text(token + "\n", encoding="utf-8")
     os.chmod(token_file, 0o600)
 
-    approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else Path(args.state) / "agent-approval.token"
     approval_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(approval_file.parent, 0o700)
     if approval_file.is_symlink():
@@ -238,6 +263,8 @@ def main():
     if not approval_token:
         approval_token = secrets.token_urlsafe(36)
         approval_file.write_text(approval_token + "\n", encoding="utf-8")
+    if len(approval_token) < 24:
+        parser.error("El token de aprobación humana debe tener al menos 24 caracteres")
     os.chmod(approval_file, 0o600)
 
     import hashlib

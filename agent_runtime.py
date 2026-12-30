@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -27,6 +28,11 @@ MAX_OUTPUT = 64_000
 MAX_PROCESS_OUTPUT = 2_000_000
 MAX_EVENT_BYTES = 5_000_000
 MAX_JOB_HISTORY = 500
+MAX_JOBS_FILE_BYTES = 64 * 1024 * 1024
+MAX_JOB_INPUT_BYTES = 2_000_000
+MAX_JOB_LOGS = 50
+MAX_AUDIT_DETAIL = 1024
+MAX_STORED_RESULT_BYTES = 4096
 MAX_TIMEOUT = 300
 APPROVAL_TTL_SECONDS = 300
 SECRET_PARTS = (".git", ".env", ".ssh", ".aws", ".config")
@@ -45,6 +51,33 @@ def redact(value: str) -> str:
     value = re.sub(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+", r"\1[REDACTED]", value)
     value = re.sub(r"(?i)((?:api[_-]?key|token|password|secret)\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED]", value)
     return value[:MAX_OUTPUT]
+
+
+def _finite_number(value):
+    try:
+        return type(value) in (int, float) and math.isfinite(float(value))
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
+def _compact_result(value):
+    def compact(item, depth=0):
+        if depth > 5:
+            return "[nested value omitted]"
+        if isinstance(item, str):
+            return item if len(item) <= 1024 else item[:1024] + "…[truncated]"
+        if isinstance(item, dict):
+            return {str(key)[:80]: compact(val, depth + 1) for key, val in list(item.items())[:40]}
+        if isinstance(item, (list, tuple)):
+            return [compact(val, depth + 1) for val in item[:100]]
+        if item is None or isinstance(item, (bool, int, float)):
+            return item
+        return str(item)[:1024]
+    result = compact(value)
+    encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(encoded) <= MAX_STORED_RESULT_BYTES:
+        return result
+    return {"truncated": True, "preview": encoded[:MAX_STORED_RESULT_BYTES - 128].decode("utf-8", "ignore")}
 
 
 def _stop_process_group(pgid):
@@ -123,9 +156,13 @@ class AgentRuntime:
     def _load(self):
         if not self.jobs_file.exists():
             return {}
+        if self.jobs_file.is_symlink() or not self.jobs_file.is_file():
+            raise AgentError("El registro local de trabajos no es un archivo regular")
         try:
+            if self.jobs_file.stat().st_size > MAX_JOBS_FILE_BYTES:
+                raise AgentError("El registro local de trabajos supera el límite de tamaño")
             data = json.loads(self.jobs_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, UnicodeError, RecursionError):
             raise AgentError("El registro local de trabajos está dañado o no se puede leer") from None
         if not isinstance(data, dict) or len(data) > MAX_JOB_HISTORY:
             raise AgentError("El registro local de trabajos no tiene una estructura válida")
@@ -141,12 +178,27 @@ class AgentRuntime:
             steps = job.get("steps")
             cursor = job.get("cursor")
             if (not isinstance(title, str) or not title.strip() or len(title) > 200
-                    or status not in allowed_status
+                    or not isinstance(status, str) or status not in allowed_status
                     or not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS
                     or type(cursor) is not int or not 0 <= cursor <= len(steps)
-                    or not isinstance(job.get("results"), list)
+                    or not _finite_number(job.get("created")) or not _finite_number(job.get("updated"))
+                    or not isinstance(job.get("results"), list) or len(job["results"]) > MAX_STEPS
                     or not isinstance(job.get("logs"), list)):
                 raise AgentError("El registro local contiene un trabajo mal formado")
+            job["results"] = [_compact_result(item) for item in job["results"]]
+            clean_logs = []
+            for item in job["logs"][-MAX_JOB_LOGS:]:
+                if isinstance(item, dict):
+                    event_time = item.get("time")
+                    clean_logs.append({
+                        "time": event_time if _finite_number(event_time) else None,
+                        "job_id": job_id,
+                        "type": str(item.get("type", "event"))[:48],
+                        "detail": redact(str(item.get("detail", "")))[:MAX_AUDIT_DETAIL],
+                    })
+            job["logs"] = clean_logs
+            if type(job.get("cancel_requested")) is not bool:
+                job["cancel_requested"] = False
             invalid_step = False
             for step in steps:
                 try:
@@ -181,7 +233,7 @@ class AgentRuntime:
 
     def _event(self, job_id, kind, detail):
         item = {"time": time.time(), "job_id": job_id, "type": kind,
-                "detail": redact(json.dumps(detail, ensure_ascii=False) if not isinstance(detail, str) else detail)}
+                "detail": redact(json.dumps(detail, ensure_ascii=False) if not isinstance(detail, str) else detail)[:MAX_AUDIT_DETAIL]}
         try:
             self.audit.append(item)
         except AuditError as exc:
@@ -190,7 +242,7 @@ class AgentRuntime:
         if job is not None:
             logs = job.setdefault("logs", [])
             logs.append(item)
-            del logs[:-200]
+            del logs[:-MAX_JOB_LOGS]
             self._save()
         try:
             with self.events_file.open("a", encoding="utf-8") as f:
@@ -261,7 +313,7 @@ class AgentRuntime:
             raise AgentError("Cada paso debe ser un objeto")
         op = step.get("op")
         allowed = {"list", "read", "search", "write", "mkdir", "delete", "exec"}
-        if op not in allowed:
+        if not isinstance(op, str) or op not in allowed:
             raise AgentError("Operación no permitida")
         path = step.get("path", ".")
         if op in {"list", "read", "search", "write", "mkdir", "delete"}:
@@ -288,6 +340,8 @@ class AgentRuntime:
         for step in steps:
             self._validate_step(step)
             clean.append(dict(step))
+        if len(json.dumps(clean, ensure_ascii=False).encode("utf-8")) > MAX_JOB_INPUT_BYTES:
+            raise AgentError("El contenido total del trabajo supera el límite de 2 MB")
         job_id = secrets.token_hex(12)
         with self.lock:
             active = sum(1 for item in self.jobs.values()
@@ -590,7 +644,7 @@ class AgentRuntime:
                 result = self._execute(step, job_id=job_id)
                 with self.lock:
                     job = self.jobs[job_id]
-                    job["results"].append({"index": index, "op": step["op"], "result": result})
+                    job["results"].append({"index": index, "op": step["op"], "result": _compact_result(result)})
                     job["cursor"] += 1
                     job["updated"] = time.time()
                     self._save()

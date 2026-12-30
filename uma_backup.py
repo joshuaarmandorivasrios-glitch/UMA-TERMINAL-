@@ -26,6 +26,8 @@ class BackupError(RuntimeError):
 
 def _verify_checksum(archive: Path) -> None:
     checksum = Path(str(archive) + ".sha256")
+    if checksum.is_symlink() or not checksum.is_file():
+        raise BackupError("El checksum debe ser un archivo regular, no un enlace")
     try:
         fields = checksum.read_text(encoding="ascii").strip().split()
     except OSError:
@@ -77,12 +79,21 @@ def _safe_members(bundle: tarfile.TarFile):
 
 
 def restore_archive(archive_path, state_path):
-    archive = Path(archive_path).expanduser().resolve(strict=True)
-    state = Path(state_path).expanduser()
-    parent = state.parent.resolve()
+    archive_input = Path(archive_path).expanduser()
+    if archive_input.is_symlink():
+        raise BackupError("El respaldo no puede ser un enlace simbólico")
+    archive = archive_input.resolve(strict=True)
+    if not archive.is_file():
+        raise BackupError("El respaldo debe ser un archivo regular")
+    state_input = Path(state_path).expanduser()
+    if state_input.name in ("", ".", ".."):
+        raise BackupError("No se permite restaurar sobre la raíz del sistema")
+    if state_input.is_symlink():
+        raise BackupError("El destino de estado no puede ser un enlace simbólico")
+    parent = state_input.parent.resolve()
     parent.mkdir(parents=True, exist_ok=True)
-    state = parent / state.name
-    if state.is_symlink() or (state.exists() and not state.is_dir()):
+    state = parent / state_input.name
+    if state == parent or state.is_symlink() or (state.exists() and not state.is_dir()):
         raise BackupError("El destino de estado no es un directorio seguro")
     if archive.stat().st_size > MAX_ARCHIVE_BYTES:
         raise BackupError("El archivo de respaldo supera el límite permitido")
@@ -116,7 +127,7 @@ def restore_archive(archive_path, state_path):
                 os.chmod(target, mode if mode else 0o600)
         for directory, _, _ in os.walk(staging, topdown=False):
             os.chmod(directory, 0o700)
-        if old.exists():
+        if old.exists() or old.is_symlink():
             raise BackupError("Ya existe una restauración anterior pendiente")
         had_state = state.exists()
         if had_state:

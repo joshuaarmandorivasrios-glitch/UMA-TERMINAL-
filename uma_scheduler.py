@@ -6,11 +6,19 @@ across crashes); sensitive steps still pause for the normal human approval flow.
 from __future__ import annotations
 
 import json
+import math
 import os
 import secrets
 import threading
 import time
 from pathlib import Path
+
+
+def _finite_number(value):
+    try:
+        return type(value) in (int, float) and math.isfinite(float(value))
+    except (OverflowError, TypeError, ValueError):
+        return False
 
 
 class SchedulerError(ValueError):
@@ -21,6 +29,8 @@ class LocalScheduler:
     MAX_SCHEDULES = 50
     MIN_INTERVAL = 60
     MAX_INTERVAL = 30 * 24 * 60 * 60
+    MAX_SCHEDULE_BYTES = 512_000
+    MAX_FILE_BYTES = 16 * 1024 * 1024
 
     def __init__(self, runtime, state_dir, poll_seconds=5):
         self.runtime = runtime
@@ -52,12 +62,19 @@ class LocalScheduler:
     def _load(self):
         if not self.path.exists():
             return {}
+        if self.path.is_symlink() or not self.path.is_file():
+            raise SchedulerError("El registro de automatizaciones no es un archivo regular")
         try:
+            if self.path.stat().st_size > self.MAX_FILE_BYTES:
+                raise SchedulerError("El registro de automatizaciones supera el límite de tamaño")
             data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, UnicodeError, RecursionError):
             raise SchedulerError("El registro de automatizaciones está dañado") from None
         if not isinstance(data, dict) or len(data) > self.MAX_SCHEDULES:
             raise SchedulerError("El registro de automatizaciones no es válido")
+        allowed_states = {"disabled", "scheduled", "dispatching", "dispatch_interrupted",
+                          "dispatch_failed", "queued", "running", "approval_required",
+                          "completed", "failed", "cancelled", "submitted"}
         for key, item in data.items():
             if not isinstance(key, str) or len(key) != 16 or any(ch not in "0123456789abcdef" for ch in key):
                 raise SchedulerError("Identificador de automatización no válido")
@@ -68,13 +85,25 @@ class LocalScheduler:
             steps = item.get("steps")
             enabled = item.get("enabled")
             next_run = item.get("next_run")
+            created = item.get("created")
+            last_run = item.get("last_run")
+            last_state = item.get("last_state")
+            last_error = item.get("last_error")
+            last_job_id = item.get("last_job_id")
             if (not isinstance(title, str) or not title.strip() or len(title) > 200
                     or type(interval) is not int or not self.MIN_INTERVAL <= interval <= self.MAX_INTERVAL
                     or not isinstance(steps, list) or not 1 <= len(steps) <= 32
                     or type(enabled) is not bool
-                    or (next_run is not None and type(next_run) not in (int, float))
-                    or (enabled and next_run is None)):
+                    or (next_run is not None and not _finite_number(next_run))
+                    or (enabled and next_run is None)
+                    or not _finite_number(created)
+                    or (last_run is not None and not _finite_number(last_run))
+                    or not isinstance(last_state, str) or last_state not in allowed_states
+                    or (last_error is not None and (not isinstance(last_error, str) or len(last_error) > 500))
+                    or (last_job_id is not None and (not isinstance(last_job_id, str) or len(last_job_id) > 64))):
                 raise SchedulerError("Configuración de automatización no válida")
+            if len(json.dumps(steps, ensure_ascii=False).encode("utf-8")) > self.MAX_SCHEDULE_BYTES:
+                raise SchedulerError("Los pasos guardados superan el límite por automatización")
             for step in steps:
                 try:
                     self.runtime._validate_step(step)
@@ -83,8 +112,14 @@ class LocalScheduler:
         return data
 
     def _save(self):
+        raw = json.dumps(self.items, ensure_ascii=False, indent=2).encode("utf-8")
+        if len(raw) > self.MAX_FILE_BYTES:
+            raise SchedulerError("El registro de automatizaciones alcanzó el límite de 16 MB")
         tmp = self.path.with_name(".schedules-%d.tmp" % os.getpid())
-        tmp.write_text(json.dumps(self.items, ensure_ascii=False, indent=2), encoding="utf-8")
+        with tmp.open("wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.chmod(tmp, 0o600)
         os.replace(tmp, self.path)
         try:
@@ -103,6 +138,8 @@ class LocalScheduler:
         for step in steps:
             self.runtime._validate_step(step)
             clean.append(dict(step))
+        if len(json.dumps(clean, ensure_ascii=False).encode("utf-8")) > self.MAX_SCHEDULE_BYTES:
+            raise SchedulerError("Los pasos superan el límite de 512 KiB por automatización")
         with self.lock:
             if len(self.items) >= self.MAX_SCHEDULES:
                 raise SchedulerError("Se alcanzó el límite de 50 automatizaciones")
@@ -127,6 +164,8 @@ class LocalScheduler:
             return [self._public(item) for item in sorted(self.items.values(), key=lambda x: x["created"])]
 
     def set_enabled(self, schedule_id, enabled):
+        if type(enabled) is not bool:
+            raise SchedulerError("enabled debe ser booleano")
         with self.lock:
             item = self.items.get(schedule_id)
             if not item:
@@ -161,6 +200,8 @@ class LocalScheduler:
 
     def tick(self, now=None):
         now = time.time() if now is None else float(now)
+        if not _finite_number(now):
+            raise SchedulerError("La fecha de ejecución no es válida")
         due = []
         with self.lock:
             candidates = [

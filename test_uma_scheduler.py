@@ -107,6 +107,27 @@ class SchedulerTests(unittest.TestCase):
         with self.assertRaises(SchedulerError):
             LocalScheduler(self.runtime, Path(self.tmp.name))
 
+    def test_enabled_requires_boolean_and_tick_rejects_non_finite_time(self):
+        item = self.scheduler.add("validar", 60, [{"op": "list", "path": "."}])
+        with self.assertRaises(SchedulerError):
+            self.scheduler.set_enabled(item["id"], 1)
+        with self.assertRaises(SchedulerError):
+            self.scheduler.tick(now=float("nan"))
+
+    def test_non_finite_persisted_schedule_time_is_rejected(self):
+        item = self.scheduler.add("fecha", 60, [{"op": "list", "path": "."}])
+        self.scheduler.items[item["id"]]["enabled"] = True
+        self.scheduler.items[item["id"]]["next_run"] = float("inf")
+        self.scheduler._save()
+        with self.assertRaises(SchedulerError):
+            LocalScheduler(self.runtime, Path(self.tmp.name))
+
+    def test_schedule_payload_size_is_bounded(self):
+        with self.assertRaises(SchedulerError):
+            self.scheduler.add("demasiado grande", 60, [
+                {"op": "write", "path": "large.txt", "text": "x" * 600_000}
+            ])
+
     def test_limits_schedule_count(self):
         for index in range(self.scheduler.MAX_SCHEDULES):
             self.scheduler.add("s%d" % index, 60, [{"op": "list", "path": "."}])

@@ -185,8 +185,12 @@ case "$c" in
   agentctl) python agentctl.py --state "$S" "$@" ;;
   mcp) python uma_mcp.py ;;
   backup)
+    if running || agent_running || console_running; then
+      echo "Por seguridad, detén primero el servidor, Agent Bridge y la consola antes de respaldar."
+      exit 1
+    fi
     f="$HOME/uma-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
-    (umask 077; tar czf "$f" -C "$S" .) && sha256sum "$f" > "$f.sha256" && echo "$f"
+    (umask 077; tar czf "$f" -C "$S" . && sha256sum "$f" > "$f.sha256") && echo "$f"
     ;;
   restore)
     running && { echo "Primero: bash uma.sh stop"; exit 1; }

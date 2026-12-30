@@ -7,7 +7,7 @@ import time
 import unittest
 from pathlib import Path
 
-from agent_runtime import AgentRuntime, AgentError
+from agent_runtime import AgentRuntime, AgentError, _compact_result
 from uma_audit import AuditError
 
 
@@ -81,6 +81,30 @@ class AgentRuntimeTests(unittest.TestCase):
         self.runtime.jobs_file.write_text("{not-json", encoding="utf-8")
         with self.assertRaises(AgentError):
             AgentRuntime(self.root, self.state, self.token)
+
+    def test_corrupted_job_status_type_fails_closed(self):
+        job_id = "a" * 24
+        payload = {job_id: {
+            "id": job_id, "title": "malformed", "status": [], "created": time.time(),
+            "updated": time.time(), "steps": [{"op": "list", "path": "."}],
+            "cursor": 0, "results": [], "logs": [], "cancel_requested": False
+        }}
+        self.runtime.jobs_file.write_text(json.dumps(payload), encoding="utf-8")
+        with self.assertRaises(AgentError):
+            AgentRuntime(self.root, self.state, self.token)
+
+    def test_job_result_compaction_has_a_hard_size_bound(self):
+        compacted = _compact_result({"text": "x" * 100000, "stdout": "y" * 100000})
+        self.assertLessEqual(len(json.dumps(compacted).encode("utf-8")), 4096)
+        self.assertTrue(compacted["truncated"])
+
+    def test_job_input_total_size_is_bounded(self):
+        with self.assertRaises(AgentError):
+            self.runtime.submit("trabajo enorme", [
+                {"op": "write", "path": "huge.txt", "text": "x" * 1_000_001},
+                {"op": "write", "path": "huge2.txt", "text": "y" * 1_000_001}
+            ])
+        self.assertEqual(self.runtime.jobs, {})
 
     def test_authentication_constant_interface(self):
         self.assertTrue(self.runtime.authenticate(self.token))
