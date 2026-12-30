@@ -1,0 +1,75 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from uma_scheduler import LocalScheduler, SchedulerError
+
+
+class FakeRuntime:
+    def __init__(self):
+        self.jobs = []
+    def _validate_step(self, step):
+        if not isinstance(step, dict) or step.get("op") not in {"list", "read", "write", "mkdir", "delete", "exec", "search"}:
+            raise ValueError("invalid step")
+    def submit(self, title, steps):
+        job = {"id": "job-%d" % (len(self.jobs) + 1), "status": "approval_required" if steps[0]["op"] in {"write", "delete", "mkdir", "exec"} else "completed"}
+        self.jobs.append((title, steps, job))
+        return job
+    def get(self, job_id):
+        for _, _, job in self.jobs:
+            if job["id"] == job_id:
+                return job
+        raise ValueError("missing")
+
+
+class SchedulerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.runtime = FakeRuntime()
+        self.scheduler = LocalScheduler(self.runtime, Path(self.tmp.name))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_new_schedule_is_disabled_until_operator_enables(self):
+        item = self.scheduler.add("revisar", 60, [{"op": "list", "path": "."}])
+        self.assertFalse(item["enabled"])
+        self.assertEqual(self.scheduler.tick(now=10**12), [])
+        self.assertEqual(self.runtime.jobs, [])
+        enabled = self.scheduler.set_enabled(item["id"], True)
+        self.assertTrue(enabled["enabled"])
+
+    def test_due_schedule_dispatches_once_and_keeps_approval_flow(self):
+        item = self.scheduler.add("crear", 60, [{"op": "write", "path": "x", "text": "1"}])
+        self.scheduler.set_enabled(item["id"], True)
+        due_at = self.scheduler.items[item["id"]]["next_run"]
+        result = self.scheduler.tick(now=due_at + 1)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(self.runtime.jobs[0][2]["status"], "approval_required")
+        self.assertEqual(self.scheduler.tick(now=due_at + 2), [])
+        self.assertEqual(len(self.runtime.jobs), 1)
+
+    def test_schedule_persists_and_can_be_disabled_or_removed(self):
+        item = self.scheduler.add("lectura", 120, [{"op": "list", "path": "."}])
+        restored = LocalScheduler(self.runtime, Path(self.tmp.name))
+        self.assertEqual(restored.list()[0]["id"], item["id"])
+        restored.set_enabled(item["id"], True)
+        restored.set_enabled(item["id"], False)
+        self.assertIsNone(restored.list()[0]["next_run"])
+        self.assertEqual(restored.remove(item["id"])["removed"], item["id"])
+
+    def test_invalid_interval_and_step_rejected(self):
+        with self.assertRaises(SchedulerError):
+            self.scheduler.add("rápido", 1, [{"op": "list"}])
+        with self.assertRaises(ValueError):
+            self.scheduler.add("inválido", 60, [{"op": "unknown"}])
+
+    def test_limits_schedule_count(self):
+        for index in range(self.scheduler.MAX_SCHEDULES):
+            self.scheduler.add("s%d" % index, 60, [{"op": "list", "path": "."}])
+        with self.assertRaises(SchedulerError):
+            self.scheduler.add("overflow", 60, [{"op": "list", "path": "."}])
+
+
+if __name__ == "__main__":
+    unittest.main()

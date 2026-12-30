@@ -13,9 +13,10 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 from agent_runtime import AgentRuntime, AgentError
+from uma_scheduler import LocalScheduler, SchedulerError
 
 
-def make_handler(runtime, approval_hash):
+def make_handler(runtime, approval_hash, scheduler=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "UMA-Agent/4"
 
@@ -78,6 +79,10 @@ def make_handler(runtime, approval_hash):
                     if not relative:
                         raise AgentError("Falta la ruta del archivo")
                     return self.reply(200, runtime.workspace_read(relative))
+                if path.path == "/v1/schedules":
+                    if scheduler is None:
+                        return self.reply(503, {"error": "scheduler no disponible"})
+                    return self.reply(200, {"schedules": scheduler.list()})
                 if path.path == "/v1/jobs":
                     q = parse_qs(path.query)
                     limit = int(q.get("limit", ["50"])[0])
@@ -108,6 +113,29 @@ def make_handler(runtime, approval_hash):
                 return self.reply(401, {"error": "no autorizado"})
             try:
                 data = self.body()
+                if self.path == "/v1/schedules":
+                    if scheduler is None:
+                        return self.reply(503, {"error": "scheduler no disponible"})
+                    if not self.human_approved():
+                        return self.reply(403, {"error": "crear automatizaciones requiere aprobación humana local"})
+                    item = scheduler.add(data.get("title"), data.get("interval_seconds"), data.get("steps"))
+                    return self.reply(201, {"schedule": item})
+                if self.path.startswith("/v1/schedules/"):
+                    if scheduler is None:
+                        return self.reply(503, {"error": "scheduler no disponible"})
+                    if not self.human_approved():
+                        return self.reply(403, {"error": "administrar automatizaciones requiere aprobación humana local"})
+                    parts = self.path.strip("/").split("/")
+                    if len(parts) != 4:
+                        return self.reply(404, {"error": "ruta no encontrada"})
+                    schedule_id, action = parts[2], parts[3]
+                    if action == "enable":
+                        return self.reply(200, {"schedule": scheduler.set_enabled(schedule_id, True)})
+                    if action == "disable":
+                        return self.reply(200, {"schedule": scheduler.set_enabled(schedule_id, False)})
+                    if action == "remove":
+                        return self.reply(200, scheduler.remove(schedule_id))
+                    return self.reply(404, {"error": "ruta no encontrada"})
                 if self.path == "/v1/jobs":
                     job = runtime.submit(data.get("title"), data.get("steps"))
                     pending = runtime.pending_approval(job["id"])
@@ -136,7 +164,7 @@ def make_handler(runtime, approval_hash):
                     pending = runtime.pending_approval(parts[2])
                     return self.reply(200, {"job": job, "pending_approval": pending})
                 return self.reply(404, {"error": "ruta no encontrada"})
-            except (AgentError, ValueError, TypeError) as exc:
+            except (AgentError, SchedulerError, ValueError, TypeError) as exc:
                 return self.reply(400, {"error": str(exc)})
 
         def do_OPTIONS(self):
@@ -181,15 +209,19 @@ def main():
     import hashlib
     approval_hash = hashlib.sha256(approval_token.encode()).digest()
     runtime = AgentRuntime(args.project, args.state, token)
+    scheduler = LocalScheduler(runtime, args.state)
+    scheduler_thread = threading.Thread(target=scheduler.run_forever, daemon=True)
+    scheduler_thread.start()
     if args.host not in ("127.0.0.1", "::1", "localhost"):
         print("ADVERTENCIA: enlace no local. Usa únicamente detrás de HTTPS + autenticación.", file=sys.stderr)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(runtime, approval_hash))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(runtime, approval_hash, scheduler))
     print("UMA Agent Bridge escuchando en http://%s:%d" % (args.host, args.port), flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        scheduler.stop()
         server.server_close()
 
 

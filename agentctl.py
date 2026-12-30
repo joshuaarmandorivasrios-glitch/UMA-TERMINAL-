@@ -47,6 +47,14 @@ def main():
     events.add_argument("--after", type=int, default=0)
     approve = sub.add_parser("approve", help="aprobar un paso pendiente como operador humano")
     approve.add_argument("job_id")
+    schedule = sub.add_parser("schedule", help="administrar automatizaciones locales")
+    schedule_sub = schedule.add_subparsers(dest="schedule_action", required=True)
+    schedule_sub.add_parser("list", help="listar automatizaciones")
+    schedule_add = schedule_sub.add_parser("add", help="crear desde un archivo JSON; inicia desactivada")
+    schedule_add.add_argument("spec_file")
+    for action in ("enable", "disable", "remove"):
+        item = schedule_sub.add_parser(action)
+        item.add_argument("schedule_id")
     args = parser.parse_args()
 
     state = Path(args.state).expanduser()
@@ -75,6 +83,26 @@ def main():
             result = request(args.url, agent_token, "/v1/jobs/" + args.job_id)
         elif args.command == "events":
             result = request(args.url, agent_token, "/v1/events?after=" + str(max(0, args.after)))
+        elif args.command == "schedule":
+            if args.schedule_action == "list":
+                result = request(args.url, agent_token, "/v1/schedules")
+            else:
+                human_token = (state / "agent-approval.token").read_text(encoding="utf-8").strip()
+                if args.schedule_action == "add":
+                    spec = json.loads(Path(args.spec_file).expanduser().read_text(encoding="utf-8"))
+                    print("AUTOMATIZACIÓN PROPUESTA:")
+                    print(json.dumps(spec, ensure_ascii=False, indent=2))
+                    answer = input("Se creará DESACTIVADA. Escribe PROGRAMAR: ").strip()
+                    if answer != "PROGRAMAR":
+                        print("No se creó.")
+                        return 0
+                    result = request(args.url, agent_token, "/v1/schedules", spec, approval_token=human_token)
+                else:
+                    answer = input("¿Confirmas " + args.schedule_action + " de " + args.schedule_id + "? Escribe CONFIRMAR: ").strip()
+                    if answer != "CONFIRMAR":
+                        print("Sin cambios.")
+                        return 0
+                    result = request(args.url, agent_token, "/v1/schedules/" + args.schedule_id + "/" + args.schedule_action, {}, approval_token=human_token)
         else:
             result = request(args.url, agent_token, "/v1/jobs/" + args.job_id)
             pending = result.get("pending_approval")
