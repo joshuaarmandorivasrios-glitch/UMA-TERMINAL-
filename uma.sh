@@ -55,6 +55,8 @@ stop() {
 agent_start() {
   [ $# -ge 1 ] || { echo "Indica la carpeta del proyecto"; return 1; }
   agent_running && { echo "Agent Bridge ya está encendido"; return 0; }
+  printf '%s\\n' "$1" "${2:-8766}" > "$S/agent-args"
+  chmod 600 "$S/agent-args"
   nohup env UMA_STATE="$S" python agent_bridge.py "$1" --state "$S" --port "${2:-8766}" > "$S/agent.log" 2>&1 &
   echo $! > "$S/agent.pid"
   sleep 1
@@ -71,6 +73,37 @@ agent_start() {
 agent_stop() {
   stop_pid "$S/agent.pid" "agent_bridge.py"
   echo "Agent Bridge detenido"
+}
+
+agent_restart() {
+  local root="" port="8766" pid
+  if [ -f "$S/agent-args" ]; then
+    mapfile -t A < "$S/agent-args"
+    root="${A[0]:-}"
+    port="${A[1]:-8766}"
+  elif agent_running; then
+    pid="$(cat "$S/agent.pid")"
+    mapfile -t A < <(python - "$pid" <<'PY'
+import sys
+from pathlib import Path
+pid = sys.argv[1]
+try:
+    args = [x.decode("utf-8", "replace") for x in Path("/proc/%s/cmdline" % pid).read_bytes().split(b"\\0") if x]
+    index = next(i for i, value in enumerate(args) if value.endswith("agent_bridge.py"))
+    root = args[index + 1]
+    port = args[args.index("--port") + 1] if "--port" in args else "8766"
+    print(root)
+    print(port)
+except Exception:
+    raise SystemExit(1)
+PY
+)
+    root="${A[0]:-}"
+    port="${A[1]:-8766}"
+  fi
+  [ -n "$root" ] || { echo "No pude recuperar la raíz original del Agent Bridge; no lo detuve."; return 1; }
+  agent_stop
+  agent_start "$root" "$port"
 }
 
 console_start() {
@@ -108,6 +141,7 @@ case "$c" in
     if [ -f "$S/args" ]; then mapfile -t A < "$S/args"; start "${A[@]}"; else echo "No hay argumentos guardados para reiniciar"; exit 1; fi
     ;;
   agent-start) agent_start "$@" ;;
+  agent-restart) agent_restart ;;
   agent-stop) agent_stop ;;
   console) python uma_console.py ;;
   console-start) console_start ;;
