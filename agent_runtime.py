@@ -224,28 +224,48 @@ class AgentRuntime:
         return self.kill_switch_file.exists()
 
     def engage_kill_switch(self):
-        """Block new jobs and request cancellation of every active job."""
+        """Block new jobs and terminate active processes even if audit is damaged."""
         payload = json.dumps({"engaged": True, "time": time.time()}) + "\n"
         tmp = self.kill_switch_file.with_suffix(".tmp")
         tmp.write_text(payload, encoding="utf-8")
         os.chmod(tmp, 0o600)
         os.replace(tmp, self.kill_switch_file)
         with self.lock:
-            active_ids = [key for key, item in self.jobs.items()
-                          if item.get("status") in {"queued", "running", "approval_required"}]
-        cancelled = 0
-        for job_id in active_ids:
+            active = [(key, item) for key, item in self.jobs.items()
+                      if item.get("status") in {"queued", "running", "approval_required"}]
+            processes = [self.processes.get(key) for key, _ in active]
+            queued_ids = []
+            for job_id, job in active:
+                if job.get("status") in {"queued", "approval_required"}:
+                    job["status"] = "cancelled"
+                    job["cancel_requested"] = False
+                    job["updated"] = time.time()
+                    self.cancel_requested.discard(job_id)
+                    queued_ids.append(job_id)
+                else:
+                    self.cancel_requested.add(job_id)
+                    job["cancel_requested"] = True
+                    job["updated"] = time.time()
+            self._save()
+        # Termination is deliberately independent of audit writes: the emergency stop
+        # must still work when the audit chain is full or corrupted.
+        for process in processes:
+            if process is not None:
+                try:
+                    process.terminate()
+                except OSError:
+                    pass
+        for job_id in queued_ids:
             try:
-                self.cancel(job_id)
-                cancelled += 1
+                self._event(job_id, "job.cancelled", {"reason": "kill_switch"})
             except AgentError:
                 pass
         try:
-            self.audit.append({"type": "safety.kill_switch.engaged", "active_jobs": len(active_ids)})
+            self.audit.append({"type": "safety.kill_switch.engaged", "active_jobs": len(active)})
             audit_ok = True
         except AuditError:
             audit_ok = False
-        return {"active": True, "cancellation_requests": cancelled, "audit_recorded": audit_ok}
+        return {"active": True, "cancellation_requests": len(active), "audit_recorded": audit_ok}
 
     def release_kill_switch(self):
         """Only the local operator API may call this after human confirmation."""
