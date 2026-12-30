@@ -5,6 +5,7 @@ on:
     branches:
       - feat/uma-agent-workspace-v4
       - feat/uma-hybrid-platform-foundation
+      - feat/uma-real-workspace-v1
   pull_request:
     branches:
       - main
