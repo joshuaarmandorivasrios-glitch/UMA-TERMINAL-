@@ -152,7 +152,11 @@ class LocalScheduler:
             self.runtime.audit.append({"type": "schedule.created", "id": schedule_id,
                                         "title": title.strip(), "interval_seconds": interval_seconds})
             self.items[schedule_id] = item
-            self._save()
+            try:
+                self._save()
+            except Exception:
+                self.items.pop(schedule_id, None)
+                raise
             return self._public(item)
 
     @staticmethod
@@ -170,12 +174,18 @@ class LocalScheduler:
             item = self.items.get(schedule_id)
             if not item:
                 raise SchedulerError("Automatización no encontrada")
+            previous = dict(item)
             self.runtime.audit.append({"type": "schedule.enabled" if enabled else "schedule.disabled", "id": schedule_id})
             item["enabled"] = bool(enabled)
             item["next_run"] = time.time() + item["interval_seconds"] if enabled else None
             item["last_state"] = "scheduled" if enabled else "disabled"
             item["last_error"] = None
-            self._save()
+            try:
+                self._save()
+            except Exception:
+                item.clear()
+                item.update(previous)
+                raise
             return self._public(item)
 
     def remove(self, schedule_id):
@@ -195,7 +205,11 @@ class LocalScheduler:
                     raise SchedulerError("No se puede eliminar mientras su último trabajo siga activo")
             self.runtime.audit.append({"type": "schedule.removed", "id": schedule_id})
             del self.items[schedule_id]
-            self._save()
+            try:
+                self._save()
+            except Exception:
+                self.items[schedule_id] = item
+                raise
             return {"removed": schedule_id}
 
     def tick(self, now=None):

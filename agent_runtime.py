@@ -226,10 +226,24 @@ class AgentRuntime:
         return loaded
 
     def _save(self):
+        raw = json.dumps(self.jobs, ensure_ascii=False, indent=2).encode("utf-8")
+        if len(raw) > MAX_JOBS_FILE_BYTES:
+            raise AgentError("El registro de trabajos alcanzó el límite de almacenamiento")
         tmp = self.jobs_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.jobs, ensure_ascii=False, indent=2), encoding="utf-8")
+        with tmp.open("wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.chmod(tmp, 0o600)
         os.replace(tmp, self.jobs_file)
+        try:
+            descriptor = os.open(str(self.state), os.O_RDONLY)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+        except OSError:
+            pass
 
     def _event(self, job_id, kind, detail):
         item = {"time": time.time(), "job_id": job_id, "type": kind,

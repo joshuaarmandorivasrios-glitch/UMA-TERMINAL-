@@ -128,6 +128,31 @@ class SchedulerTests(unittest.TestCase):
                 {"op": "write", "path": "large.txt", "text": "x" * 600_000}
             ])
 
+    def test_schedule_mutations_roll_back_when_persistence_fails(self):
+        item = self.scheduler.add("persistencia", 60, [{"op": "list", "path": "."}])
+        original_save = self.scheduler._save
+        self.scheduler._save = lambda: (_ for _ in ()).throw(OSError("disk full"))
+        try:
+            with self.assertRaises(OSError):
+                self.scheduler.set_enabled(item["id"], True)
+            self.assertFalse(self.scheduler.items[item["id"]]["enabled"])
+            self.assertIsNone(self.scheduler.items[item["id"]]["next_run"])
+            with self.assertRaises(OSError):
+                self.scheduler.remove(item["id"])
+            self.assertIn(item["id"], self.scheduler.items)
+        finally:
+            self.scheduler._save = original_save
+
+    def test_add_rolls_back_when_persistence_fails(self):
+        original_save = self.scheduler._save
+        self.scheduler._save = lambda: (_ for _ in ()).throw(OSError("disk full"))
+        try:
+            with self.assertRaises(OSError):
+                self.scheduler.add("no persistir", 60, [{"op": "list", "path": "."}])
+            self.assertEqual(self.scheduler.items, {})
+        finally:
+            self.scheduler._save = original_save
+
     def test_limits_schedule_count(self):
         for index in range(self.scheduler.MAX_SCHEDULES):
             self.scheduler.add("s%d" % index, 60, [{"op": "list", "path": "."}])
