@@ -34,6 +34,10 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(len(result["reports"]), 100)
         self.assertEqual(result["total"], 200)
 
+    def test_backend_source_is_preserved(self):
+        item = self.store.report({"source":"backend","kind":"ValueError","message":"backend failed"})
+        self.assertEqual(item["source"], "backend")
+
     def test_invalid_source_is_normalized(self):
         item = self.store.report({"source":"remote attacker","message":"bad"})
         self.assertEqual(item["source"], "browser")
