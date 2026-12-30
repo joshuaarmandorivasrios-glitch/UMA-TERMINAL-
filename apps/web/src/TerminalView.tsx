@@ -35,7 +35,7 @@ export default function TerminalView({ onExit }: { onExit: () => void }) {
   const cursorRef = useRef<Record<string, number>>({});
   const historyRef = useRef<Record<string, string[]>>({});
   const historyIndexRef = useRef<Record<string, number>>({});
-  const bootRef = useRef(false);
+  const bootPromiseRef = useRef<Promise<Session[]> | null>(null);
 
   const active = useMemo(() => sessions.find((item) => item.id === activeId) || null, [sessions, activeId]);
   const runningCount = sessions.filter((item) => item.status === "running").length;
@@ -64,31 +64,40 @@ export default function TerminalView({ onExit }: { onExit: () => void }) {
   }, []);
 
   useEffect(() => {
-    if (bootRef.current) return;
-    bootRef.current = true;
     let alive = true;
-    (async () => {
-      try {
-        const rows = await refresh();
-        if (!alive) return;
-        const existing = rows.find((item: Session) => item.status === "running");
-        if (existing) {
-          setActiveId(existing.id);
-          setConnected(true);
-        } else {
-          const next = await api("/api/terminal/sessions", "POST", { rows: 28, cols: 100 }) as Session;
-          if (!alive) return;
-          setSessions((current) => [next, ...current.filter((item) => item.id !== next.id)].slice(0, 20));
-          setActiveId(next.id);
-          setOutputs({ [next.id]: initialOutput });
-          setConnected(true);
-        }
-      } catch (reason) {
-        if (alive) setError(reason instanceof Error ? reason.message : "No se pudo iniciar la terminal.");
+    if (!bootPromiseRef.current) {
+      bootPromiseRef.current = (async () => {
+        const data = await api("/api/terminal/sessions") as SessionList;
+        const rows = data.sessions || [];
+        if (rows.some((item) => item.status === "running")) return rows;
+        const next = await api("/api/terminal/sessions", "POST", { rows: 28, cols: 100 }) as Session;
+        return [next, ...rows.filter((item) => item.id !== next.id)].slice(0, 20);
+      })();
+    }
+    bootPromiseRef.current.then((rows) => {
+      if (!alive) return;
+      setSessions(rows);
+      const existing = rows.find((item) => item.status === "running");
+      if (existing) {
+        setActiveId(existing.id);
+        setConnected(true);
+      } else {
+        setActiveId("");
+        setConnected(false);
       }
-    })();
+      setOutputs((current) => {
+        const next = { ...current };
+        rows.forEach((item) => {
+          if (item.status === "running" && next[item.id] === undefined) next[item.id] = initialOutput;
+        });
+        return next;
+      });
+      setError("");
+    }).catch((reason) => {
+      if (alive) setError(reason instanceof Error ? reason.message : "No se pudo iniciar la terminal.");
+    });
     return () => { alive = false; };
-  }, [refresh]);
+  }, []);
 
   useEffect(() => {
     if (!active || active.status !== "running") {
