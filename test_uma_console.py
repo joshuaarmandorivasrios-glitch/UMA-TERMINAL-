@@ -22,6 +22,8 @@ class FakeBridge:
         raise RuntimeError("ruta no disponible")
 
     def get(self, path):
+        if getattr(self, "fail", False):
+            raise RuntimeError("simulated bridge failure")
         if path == "/v1/queue":
             return {"counts": {"queued": 2, "running": 1, "completed": 7}, "max_active": 100, "max_workers": 2}
         if path == "/health":
@@ -77,9 +79,10 @@ class ConsoleTests(unittest.TestCase):
         subprocess.run(["git", "commit", "-m", "initial"], cwd=self.project_root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.project = self.projects.add("Proyecto real", str(self.project_root))
         self.terminal = TerminalManager(self.root, state_dir=self.state / "terminal", project_registry=self.projects)
+        self.bridge = FakeBridge()
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            make_handler(self.dist, FakeBridge(), self.terminal, self.projects,
+            make_handler(self.dist, self.bridge, self.terminal, self.projects,
                          DiagnosticStore(self.state / "diagnostics"), AgentRegistry(self.state))
         )
         self.server.daemon_threads = True
@@ -309,6 +312,19 @@ class ConsoleTests(unittest.TestCase):
                                    {"Origin": self.url, "Content-Type": "application/json"}, {})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw)["status"], "cancelled")
+
+
+    def test_backend_5xx_response_gets_copyable_diagnostic_identifier(self):
+        self.bridge.fail = True
+        status, raw = self.request("/api/queue")
+        self.assertEqual(status, 503)
+        payload = json.loads(raw)
+        self.assertRegex(payload["diagnostic_id"], r"^UMA-\\d{8}-[A-F0-9]{6}$")
+        status, raw = self.request("/api/diagnostics")
+        self.assertEqual(status, 200)
+        reports = json.loads(raw)["reports"]
+        self.assertEqual(reports[0]["id"], payload["diagnostic_id"])
+        self.assertEqual(reports[0]["source"], "backend")
 
 if __name__ == "__main__":
     unittest.main()
