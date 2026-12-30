@@ -43,6 +43,15 @@ class McpAdapterTests(unittest.TestCase):
         self.assertTrue(result["result"]["isError"])
         self.assertEqual(self.calls, [])
 
+    def test_malformed_params_return_json_rpc_error_without_crashing(self):
+        initialize = handle_message({"jsonrpc": "2.0", "id": 7, "method": "initialize",
+                                     "params": ["not", "an", "object"]}, self.bridge)
+        self.assertEqual(initialize["error"]["code"], -32602)
+        call = handle_message({"jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                               "params": "malformed"}, self.bridge)
+        self.assertEqual(call["error"]["code"], -32602)
+        self.assertEqual(self.calls, [])
+
     def test_notifications_have_no_response(self):
         self.assertIsNone(handle_message({"jsonrpc": "2.0", "method": "notifications/initialized"}, self.bridge))
 
