@@ -203,3 +203,12 @@ Commit validado: `9433b7642ec85879e7c6d820f154b221d13c21cd`.
 - Se amplió CI con `test_uma_git.py` y pruebas de la API Git.
 - `uma.sh` valida la identidad del proceso antes de considerar un servicio encendido; limpia PID obsoletos y permite iniciar/detener la consola con `console-start` / `console-stop`.
 - Estado: cambios publicados en la rama `feat/uma-real-workspace-v1`. La validación GitHub Actions y las pruebas de dispositivo Termux/Brave quedan pendientes de resultado. No se declara el bloque aprobado todavía.
+
+
+### Bloque 4 — CI de Git/GitHub y supervisor
+
+Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
+- UMA Agent Bridge Tests, run 141 (ID `52682806434`): **success** en Python 3.9, 3.11 y 3.14. Pasaron compilación, núcleo, MCP, Agent Runtime, Agent Bridge, proyectos, Git (6 pruebas), consola (16 pruebas), PTY, relay, relay node y sintaxis Bash.
+- UMA Web Console Build, run 129 (ID `52682806467`): **success**; TypeScript y Vite build.
+- Se corrigió también la prueba PTY del proyecto para enviar Enter real (`\\r` como carácter de retorno, no una barra invertida literal).
+- Validación manual Android/Termux/Brave: pendiente. CI Linux no certifica el arranque real en el teléfono.
