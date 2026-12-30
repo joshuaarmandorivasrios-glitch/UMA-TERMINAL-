@@ -71,7 +71,7 @@ class DiagnosticStore:
             source = "browser"
         message = sanitize(payload.get("message", "Error sin mensaje"), MAX_MESSAGE)
         stack = sanitize(payload.get("stack", ""), MAX_STACK)
-        route = sanitize(payload.get("route", ""), 300)
+        route = sanitize(payload.get("route", ""), 300).split("?", 1)[0]
         kind = sanitize(payload.get("kind", "Error"), 80)
         if not message.strip():
             message = "Error sin mensaje"
