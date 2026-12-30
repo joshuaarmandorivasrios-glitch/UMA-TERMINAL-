@@ -298,7 +298,7 @@ class AgentRuntime:
         if target.stat().st_size > 262144:
             raise AgentError("El archivo supera el límite de lectura de 256 KiB")
         data = target.read_bytes()
-        if b"\\0" in data:
+        if b"\0" in data:
             raise AgentError("No se permite leer archivos binarios")
         try:
             content = data.decode("utf-8")
