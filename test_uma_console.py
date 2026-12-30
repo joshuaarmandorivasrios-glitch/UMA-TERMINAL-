@@ -135,12 +135,16 @@ class ConsoleTests(unittest.TestCase):
         self.assertNotIn("PRIVATE", json.dumps(file_data))
 
     def test_workspace_read_api_returns_only_bounded_text(self):
-        status, raw = self.request("/api/workspace/list?path=src")
+        query = "?project_id=" + self.project["id"]
+        status, raw = self.request("/api/workspace/list" + query)
         self.assertEqual(status, 200)
-        self.assertNotIn("../escape", raw.decode("utf-8"))
-        status, raw = self.request("/api/workspace/read?path=src%2Fmain.py")
+        listing = json.loads(raw)
+        names = [item["name"] for item in listing["entries"]]
+        self.assertIn("main.py", names)
+        self.assertNotIn(".env", names)
+        status, raw = self.request("/api/workspace/read" + query + "&path=main.py")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(raw)["content"], "print('UMA')")
+        self.assertIn("real project", json.loads(raw)["content"])
 
     def test_browser_cannot_mutate_or_approve(self):
         for method in ("POST", "PUT", "DELETE"):
