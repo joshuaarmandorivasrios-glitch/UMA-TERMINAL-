@@ -79,11 +79,12 @@ class DiagnosticStore:
         with self.lock:
             previous = self._last_report.get(fingerprint, 0)
             if now - previous < 2:
-                for row in reversed(self._load()):
+                rows = self._load()
+                for row in reversed(rows):
                     if row.get("fingerprint") == fingerprint:
                         row["count"] = min(999, int(row.get("count", 1)) + 1)
                         row["updated"] = now
-                        self._save(self._load())
+                        self._save(rows)
                         return row
             self._last_report[fingerprint] = now
             rows = self._load()
