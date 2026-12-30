@@ -101,8 +101,8 @@ El AgentRuntime ahora ofrece un kill switch persistente en el directorio de esta
 - Manifiesto firmado/autenticado de respaldos, cifrado opcional y pruebas de recuperación completa en Termux. El comando de backup ahora exige detener los servicios y la restauración rechaza archivos de respaldo/checksum enlazados simbólicamente y destinos raíz.
 - MCP validado con un cliente/SDK real; el adaptador actual tiene pruebas internas y solo transporte stdio local.
 - Flujos declarativos con zona horaria, calendario/DST, condiciones, reintentos e idempotencia durable de extremo a extremo. El scheduler actual es de intervalos fijos y política at-most-once conservadora.
-- Auditoría final de transiciones de estado, cuotas, terminal, API y contratos OpenAPI. El runtime y el scheduler ahora validan registros persistidos con límites de tamaño y compactan historial/salidas para acotar el uso de almacenamiento.
-- Dos diagnósticos generales independientes, seguidos por correcciones y validación local en Android/Termux/Brave.
+- Los dos diagnósticos generales estáticos están completados y sus hallazgos principales corregidos. El runtime y el scheduler validan registros persistidos con límites de tamaño y compactan historial/salidas; falta confirmar el comportamiento ejecutando CI y pruebas locales.
+- Validación automatizada completa en GitHub Actions y validación local en Android/Termux/Brave. Los diagnósticos estáticos ya están documentados en `docs/DIAGNOSTICS_7_10.md`.
 - Backend ConPTY y aplicación Android nativa quedan fuera de la validación actual; no se declaran implementados.
 
 El checksum SHA-256 detecta corrupción accidental, pero no demuestra autenticidad frente a alguien que puede reemplazar el respaldo y su archivo .sha256. La restauración segura no equivale a un backup cifrado o firmado.

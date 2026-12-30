@@ -82,12 +82,12 @@ stderr aparece junto con stdout. La clave del panel ejecuta comandos SIN aprobac
 y no abras el panel a través de túneles. Las tareas solo se ejecutan mientras el servidor está encendido.
 Restaurar copia: detén todos los servicios UMA y usa `bash uma.sh restore "$HOME/COPIA.tar.gz"`; el comando verifica el checksum y valida el contenido antes de sustituir el estado.
 
-## Instalar en Termux
+## Instalación del panel heredado en Termux
     pkg update && pkg install python git unzip
     unzip UMA-ULTIMATE-FINAL.zip && cd UMA-ULTIMATE-FINAL
     bash uma.sh setup
     bash uma.sh start ~/mi-proyecto nova=$HOME/NOVA-ALERT-1
-Panel: http://127.0.0.1:8000/panel. La primera carpeta es el proyecto `principal`.
+Este panel de `server.py` escucha en `127.0.0.1:8000` y es independiente del Agent Bridge v4. La primera carpeta es el proyecto `principal`.
 Los agentes solo ven `principal`; para autorizar otro: `python admin.py add claude 2 principal nova`
 (genera un token nuevo). Este flujo corresponde al panel heredado, no al Agent Bridge v4.
 Copias: `backup` guarda el estado de UMA, no tus proyectos.
