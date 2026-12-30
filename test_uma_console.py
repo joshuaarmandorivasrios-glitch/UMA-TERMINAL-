@@ -199,7 +199,7 @@ class ConsoleTests(unittest.TestCase):
                                    body={"source":"browser","kind":"TypeError","message":"UI failed","stack":"at App.tsx:4","route":"/agents"})
         self.assertEqual(status, 201)
         item = json.loads(raw)
-        self.assertRegex(item["id"], r"^UMA-\\d{8}-[A-F0-9]{6}$")
+        self.assertRegex(item["id"], r"^UMA-\d{8}-[A-F0-9]{6}$")
         status, raw = self.request("/api/diagnostics")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw)["reports"][0]["id"], item["id"])
