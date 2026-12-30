@@ -148,5 +148,34 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertTrue((self.state / "agent-events.jsonl").exists())
 
 
+    def test_failed_job_can_resume_from_failed_step(self):
+        job = self.runtime.submit("leer después", [{"op": "read", "path": "later.txt"}])
+        job = self.wait_status(job["id"], "failed")
+        (self.root / "later.txt").write_text("ya existe", encoding="utf-8")
+        resumed = self.runtime.resume(job["id"])
+        self.assertEqual(resumed["status"], "queued")
+        final = self.wait_status(job["id"], "completed")
+        self.assertEqual(final["results"][-1]["result"]["text"], "ya existe")
+        self.assertTrue(any(row["type"] == "job.resumed" for row in final["logs"]))
+
+    def test_running_exec_can_be_cancelled(self):
+        job = self.runtime.submit("proceso largo", [{
+            "op": "exec", "argv": [sys.executable, "-c", "import time; time.sleep(30)"], "timeout": 60
+        }])
+        self.wait_status(job["id"], "running")
+        self.runtime.cancel(job["id"])
+        final = self.wait_status(job["id"], "cancelled")
+        self.assertEqual(final["status"], "cancelled")
+        self.assertTrue(any(row["type"] == "job.cancelled" for row in final["logs"]))
+
+    def test_queue_stats_and_job_logs_are_available(self):
+        job = self.runtime.submit("cola", [{"op": "list", "path": "."}])
+        final = self.wait_status(job["id"], "completed")
+        stats = self.runtime.queue_stats()
+        self.assertEqual(stats["max_workers"], 2)
+        self.assertEqual(stats["max_active"], 100)
+        self.assertTrue(any(row["type"] == "step.started" for row in final["logs"]))
+
+
 if __name__ == "__main__":
     unittest.main()
