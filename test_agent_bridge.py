@@ -162,6 +162,13 @@ class BridgeTests(unittest.TestCase):
         }, human=True)
         self.assertEqual(status, 400)
 
+    def test_health_does_not_disclose_absolute_project_path(self):
+        status, data = self.request("GET", "/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["status"], "ready")
+        self.assertNotIn("project", data)
+        self.assertNotIn(str(self.root), json.dumps(data))
+
     def test_capabilities_endpoint_reports_host_without_claiming_windows(self):
         status, data = self.request("GET", "/v1/capabilities")
         self.assertEqual(status, 200)
