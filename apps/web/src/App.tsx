@@ -1,5 +1,5 @@
 import { Component, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import type { ErrorInfo, ReactNode } from "react";
 import TerminalView from "./TerminalView";
 import {
   Activity, Bot, Boxes, Bug, CheckCircle2, ChevronDown, CircleHelp, Command, CloudUpload, Copy,
@@ -436,7 +436,7 @@ type ErrorBoundaryState = {failed:boolean; diagnosticId:string};
 class ErrorBoundary extends Component<{children:ReactNode},ErrorBoundaryState> {
   state:ErrorBoundaryState = {failed:false,diagnosticId:""};
   static getDerivedStateFromError() { return {failed:true,diagnosticId:""}; }
-  componentDidCatch(error:Error, info:{componentStack:string}) {
+  componentDidCatch(error:Error, info:ErrorInfo) {
     void fetch("/api/diagnostics/report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
       source:"react",kind:error.name||"ReactRenderError",message:error.message||"Error al renderizar la interfaz",
       stack:(error.stack||"")+"\\n"+(info.componentStack||""),route:window.location.pathname
