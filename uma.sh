@@ -55,7 +55,7 @@ stop() {
 agent_start() {
   [ $# -ge 1 ] || { echo "Indica la carpeta del proyecto"; return 1; }
   agent_running && { echo "Agent Bridge ya está encendido"; return 0; }
-  printf '%s\\n' "$1" "${2:-8766}" > "$S/agent-args"
+  printf '%s\n' "$1" "${2:-8766}" > "$S/agent-args"
   chmod 600 "$S/agent-args"
   nohup env UMA_STATE="$S" python agent_bridge.py "$1" --state "$S" --port "${2:-8766}" > "$S/agent.log" 2>&1 &
   echo $! > "$S/agent.pid"
