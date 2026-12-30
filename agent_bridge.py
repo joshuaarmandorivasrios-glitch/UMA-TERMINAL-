@@ -91,6 +91,8 @@ def make_handler(runtime, approval_hash, scheduler=None):
                     return self.reply(200, {"jobs": runtime.list_jobs(limit)})
                 if path.path == "/v1/queue":
                     return self.reply(200, runtime.queue_stats())
+                if path.path == "/v1/safety":
+                    return self.reply(200, {"kill_switch": runtime.kill_switch_active()})
                 if path.path == "/v1/audit/verify":
                     try:
                         return self.reply(200, runtime.audit.verify())
@@ -115,6 +117,14 @@ def make_handler(runtime, approval_hash, scheduler=None):
                 return self.reply(401, {"error": "no autorizado"})
             try:
                 data = self.body()
+                if self.path == "/v1/safety/kill":
+                    if not self.human_approved():
+                        return self.reply(403, {"error": "activar kill switch requiere aprobación humana local"})
+                    return self.reply(200, runtime.engage_kill_switch())
+                if self.path == "/v1/safety/release":
+                    if not self.human_approved():
+                        return self.reply(403, {"error": "liberar kill switch requiere aprobación humana local"})
+                    return self.reply(200, runtime.release_kill_switch())
                 if self.path == "/v1/schedules":
                     if scheduler is None:
                         return self.reply(503, {"error": "scheduler no disponible"})

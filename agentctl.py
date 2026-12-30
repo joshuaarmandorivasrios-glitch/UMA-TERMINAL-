@@ -47,6 +47,8 @@ def main():
     events.add_argument("--after", type=int, default=0)
     approve = sub.add_parser("approve", help="aprobar un paso pendiente como operador humano")
     approve.add_argument("job_id")
+    safety = sub.add_parser("safety", help="consultar o controlar el kill switch local")
+    safety.add_argument("action", choices=("status", "stop", "start"))
     schedule = sub.add_parser("schedule", help="administrar automatizaciones locales")
     schedule_sub = schedule.add_subparsers(dest="schedule_action", required=True)
     schedule_sub.add_parser("list", help="listar automatizaciones")
@@ -83,6 +85,18 @@ def main():
             result = request(args.url, agent_token, "/v1/jobs/" + args.job_id)
         elif args.command == "events":
             result = request(args.url, agent_token, "/v1/events?after=" + str(max(0, args.after)))
+        elif args.command == "safety":
+            if args.action == "status":
+                result = request(args.url, agent_token, "/v1/safety")
+            else:
+                word = "DETENER" if args.action == "stop" else "REANUDAR"
+                answer = input("Acción de seguridad " + args.action + ". Escribe " + word + ": ").strip()
+                if answer != word:
+                    print("Sin cambios.")
+                    return 0
+                human_token = (state / "agent-approval.token").read_text(encoding="utf-8").strip()
+                endpoint = "/v1/safety/kill" if args.action == "stop" else "/v1/safety/release"
+                result = request(args.url, agent_token, endpoint, {}, approval_token=human_token)
         elif args.command == "schedule":
             if args.schedule_action == "list":
                 result = request(args.url, agent_token, "/v1/schedules")

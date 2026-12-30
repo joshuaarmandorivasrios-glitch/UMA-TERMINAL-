@@ -64,6 +64,7 @@ class AgentRuntime:
         self.jobs_file = self.state / "agent-jobs.json"
         self.events_file = self.state / "agent-events.jsonl"
         self.audit = HashChainAuditLog(self.state / "agent-audit.jsonl")
+        self.kill_switch_file = self.state / "KILL_SWITCH"
         self.lock = threading.RLock()
         self.max_workers = max(1, min(int(max_workers), 4))
         self.pool = threading.BoundedSemaphore(self.max_workers)
@@ -169,6 +170,8 @@ class AgentRuntime:
         return op
 
     def submit(self, title, steps):
+        if self.kill_switch_active():
+            raise AgentError("Kill switch activo: el operador ha pausado la ejecución")
         if not isinstance(title, str) or not title.strip() or len(title) > 200:
             raise AgentError("Título inválido")
         if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
@@ -216,6 +219,42 @@ class AgentRuntime:
                     counts[status] += 1
             return {"counts": counts, "active": counts["queued"] + counts["running"] + counts["approval_required"],
                     "max_active": 100, "max_workers": self.max_workers}
+
+    def kill_switch_active(self):
+        return self.kill_switch_file.exists()
+
+    def engage_kill_switch(self):
+        """Block new jobs and request cancellation of every active job."""
+        payload = json.dumps({"engaged": True, "time": time.time()}) + "\n"
+        tmp = self.kill_switch_file.with_suffix(".tmp")
+        tmp.write_text(payload, encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, self.kill_switch_file)
+        with self.lock:
+            active_ids = [key for key, item in self.jobs.items()
+                          if item.get("status") in {"queued", "running", "approval_required"}]
+        cancelled = 0
+        for job_id in active_ids:
+            try:
+                self.cancel(job_id)
+                cancelled += 1
+            except AgentError:
+                pass
+        try:
+            self.audit.append({"type": "safety.kill_switch.engaged", "active_jobs": len(active_ids)})
+            audit_ok = True
+        except AuditError:
+            audit_ok = False
+        return {"active": True, "cancellation_requests": cancelled, "audit_recorded": audit_ok}
+
+    def release_kill_switch(self):
+        """Only the local operator API may call this after human confirmation."""
+        if not self.kill_switch_active():
+            return {"active": False, "changed": False}
+        self.audit.verify()
+        self.kill_switch_file.unlink()
+        self.audit.append({"type": "safety.kill_switch.released"})
+        return {"active": False, "changed": True}
 
     def cancel(self, job_id):
         process = None
@@ -312,6 +351,13 @@ class AgentRuntime:
             with self.lock:
                 job = self.jobs[job_id]
                 if job["status"] in {"completed", "failed", "cancelled", "approval_required", "running"}:
+                    return
+                if self.kill_switch_active():
+                    job["status"] = "cancelled"
+                    job["error"] = "Kill switch activado por el operador"
+                    job["updated"] = time.time()
+                    self._save()
+                    self._event(job_id, "job.cancelled", {"reason": "kill_switch"})
                     return
                 if job_id in self.cancel_requested or job.get("cancel_requested"):
                     job["status"] = "cancelled"

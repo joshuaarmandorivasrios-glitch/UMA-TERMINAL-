@@ -109,6 +109,23 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual((self.root / "new.txt").read_text(), "ok")
 
 
+    def test_kill_switch_requires_human_token_and_blocks_new_jobs(self):
+        status, data = self.request("GET", "/v1/safety")
+        self.assertEqual(status, 200)
+        self.assertFalse(data["kill_switch"])
+        status, _ = self.request("POST", "/v1/safety/kill", {})
+        self.assertEqual(status, 403)
+        status, result = self.request("POST", "/v1/safety/kill", {}, human=True)
+        self.assertEqual(status, 200)
+        self.assertTrue(result["active"])
+        status, _ = self.request("POST", "/v1/jobs", {
+            "title": "no debe iniciar", "steps": [{"op": "list", "path": "."}]
+        })
+        self.assertEqual(status, 400)
+        status, result = self.request("POST", "/v1/safety/release", {}, human=True)
+        self.assertEqual(status, 200)
+        self.assertFalse(result["active"])
+
     def test_schedule_management_requires_human_approval_and_starts_disabled(self):
         payload = {"title": "listar proyecto", "interval_seconds": 3600,
                    "steps": [{"op": "list", "path": "."}]}
