@@ -1,0 +1,50 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from uma_audit import AuditError, HashChainAuditLog
+
+
+class HashChainAuditTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "state" / "audit.jsonl"
+        self.audit = HashChainAuditLog(self.path)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_empty_and_appended_chain_verifies(self):
+        self.assertTrue(self.audit.verify()["valid"])
+        self.audit.append({"type": "job.created", "job_id": "abc"})
+        self.audit.append({"type": "job.completed", "job_id": "abc"})
+        report = self.audit.verify()
+        self.assertTrue(report["valid"])
+        self.assertEqual(report["records"], 2)
+
+    def test_tampering_is_detected_and_append_fails_closed(self):
+        self.audit.append({"type": "step.started", "detail": "safe"})
+        lines = self.path.read_text(encoding="utf-8").splitlines()
+        record = json.loads(lines[0])
+        record["event"]["detail"] = "changed"
+        self.path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        with self.assertRaises(AuditError):
+            self.audit.append({"type": "next"})
+        with self.assertRaises(AuditError):
+            self.audit.verify()
+
+    def test_size_limit_fails_closed(self):
+        tiny = HashChainAuditLog(Path(self.tmp.name) / "tiny.jsonl", max_bytes=1024)
+        with self.assertRaises(AuditError):
+            for index in range(100):
+                tiny.append({"type": "event", "payload": "x" * 100})
+
+    def test_private_file_permissions_on_posix(self):
+        if __import__("os").name == "posix":
+            self.audit.append({"type": "permission-check"})
+            self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -84,6 +84,11 @@ def make_handler(runtime, approval_hash):
                     return self.reply(200, {"jobs": runtime.list_jobs(limit)})
                 if path.path == "/v1/queue":
                     return self.reply(200, runtime.queue_stats())
+                if path.path == "/v1/audit/verify":
+                    try:
+                        return self.reply(200, runtime.audit.verify())
+                    except AuditError:
+                        return self.reply(503, {"error": "auditoría no íntegra o no disponible"})
                 if path.path == "/v1/events":
                     q = parse_qs(path.query)
                     after = int(q.get("after", ["0"])[0])

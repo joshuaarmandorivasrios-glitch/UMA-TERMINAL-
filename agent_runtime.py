@@ -18,6 +18,8 @@ import threading
 import time
 from pathlib import Path
 
+from uma_audit import AuditError, HashChainAuditLog
+
 MAX_TEXT = 1_000_000
 MAX_STEPS = 32
 MAX_OUTPUT = 64_000
@@ -61,6 +63,7 @@ class AgentRuntime:
         self.backups.mkdir(exist_ok=True, mode=0o700)
         self.jobs_file = self.state / "agent-jobs.json"
         self.events_file = self.state / "agent-events.jsonl"
+        self.audit = HashChainAuditLog(self.state / "agent-audit.jsonl")
         self.lock = threading.RLock()
         self.max_workers = max(1, min(int(max_workers), 4))
         self.pool = threading.BoundedSemaphore(self.max_workers)
@@ -88,6 +91,10 @@ class AgentRuntime:
     def _event(self, job_id, kind, detail):
         item = {"time": time.time(), "job_id": job_id, "type": kind,
                 "detail": redact(json.dumps(detail, ensure_ascii=False) if not isinstance(detail, str) else detail)}
+        try:
+            self.audit.append(item)
+        except AuditError as exc:
+            raise AgentError("Auditoría local no disponible; operación detenida: " + str(exc)) from None
         job = self.jobs.get(job_id)
         if job is not None:
             logs = job.setdefault("logs", [])

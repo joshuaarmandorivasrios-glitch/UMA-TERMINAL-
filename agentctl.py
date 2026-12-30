@@ -36,6 +36,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="listar trabajos recientes")
     sub.add_parser("queue", help="ver ocupación y límites de la cola")
+    sub.add_parser("audit", help="verificar integridad de la auditoría local")
     cancel = sub.add_parser("cancel", help="cancelar un trabajo")
     cancel.add_argument("job_id")
     resume = sub.add_parser("resume", help="reanudar un trabajo fallido/cancelado; exige confirmación humana")
@@ -55,6 +56,8 @@ def main():
             result = request(args.url, agent_token, "/v1/jobs")
         elif args.command == "queue":
             result = request(args.url, agent_token, "/v1/queue")
+        elif args.command == "audit":
+            result = request(args.url, agent_token, "/v1/audit/verify")
         elif args.command == "cancel":
             answer = input("¿Cancelar el trabajo " + args.job_id + "? Escribe CANCELAR: ").strip()
             if answer != "CANCELAR":
