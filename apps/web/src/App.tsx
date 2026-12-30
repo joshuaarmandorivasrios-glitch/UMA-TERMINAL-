@@ -32,6 +32,9 @@ const codeFiles = [
   { name: "HYBRID_ARCHITECTURE.md", icon: "text", path: "UMA / docs / HYBRID_ARCHITECTURE.md", language: "markdown", code: "# Arquitectura híbrida\n\n## Plano de ejecución\nEl core se ejecuta en el dispositivo del usuario.\n\n## Plano de control\nLa consola consulta el relay autenticado.\n\n## Seguridad\n- Tokens separados por rol.\n- Aprobaciones ligadas a la operación exacta.\n- Revocación y auditoría.\n- Sin puertos locales expuestos." }
 ];
 
+type LiveJob = { id: string; title: string; status: string; created: number | null; updated: number | null; step_count: number; completed_count: number; approval_required: boolean };
+type LiveEvent = { time: number | null; job_id: string; type: string; detail: { op?: string; index?: number; steps?: number } };
+
 const demoEvents = [
   { time: "19:04:32", kind: "Pruebas locales", detail: "32 pruebas aprobadas en Termux", tone: "success" },
   { time: "18:58:10", kind: "Relay", detail: "Validación de aislamiento entre dispositivos", tone: "info" },
@@ -46,6 +49,11 @@ export default function App() {
   const [terminalOpen, setTerminalOpen] = useState(true);
   const [clock, setClock] = useState(new Date());
   const [lastSync, setLastSync] = useState(new Date());
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [bridgeStatus, setBridgeStatus] = useState<{ connected: boolean; name?: string; version?: string }>({ connected: false });
+  const [liveJobs, setLiveJobs] = useState<LiveJob[]>([]);
+  const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
+  const [bridgeError, setBridgeError] = useState("Esperando conexión con el Agent Bridge local.");
   const [activeFile, setActiveFile] = useState(codeFiles[1].name);
   const [editorTab, setEditorTab] = useState<"code" | "preview">("code");
   const [filter, setFilter] = useState("");
@@ -58,14 +66,46 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const sync = async () => {
+      try {
+        const [statusResponse, jobsResponse, eventsResponse] = await Promise.all([
+          fetch("/api/status", { cache: "no-store" }),
+          fetch("/api/jobs?limit=12", { cache: "no-store" }),
+          fetch("/api/events?limit=30", { cache: "no-store" })
+        ]);
+        if (!statusResponse.ok || !jobsResponse.ok || !eventsResponse.ok) throw new Error("El servicio local no está disponible.");
+        const [statusData, jobsData, eventsData] = await Promise.all([statusResponse.json(), jobsResponse.json(), eventsResponse.json()]);
+        if (!active) return;
+        setBridgeStatus(statusData);
+        setLiveJobs(Array.isArray(jobsData.jobs) ? jobsData.jobs : []);
+        setLiveEvents(Array.isArray(eventsData.events) ? eventsData.events : []);
+        setBridgeError(statusData.connected ? "" : "Agent Bridge apagado o sin token local válido.");
+        setLastSync(new Date());
+      } catch {
+        if (!active) return;
+        setBridgeStatus({ connected: false });
+        setLiveJobs([]);
+        setLiveEvents([]);
+        setBridgeError("No se pudo conectar con el Agent Bridge local. Comprueba que esté encendido.");
+      }
+    };
+    void sync();
+    const timer = window.setInterval(() => void sync(), 8000);
+    const onRefresh = () => void sync();
+    window.addEventListener("uma-refresh", onRefresh);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("uma-refresh", onRefresh); };
+  }, [refreshKey]);
+
   const title = nav.find((item) => item.id === section)?.label ?? "Resumen";
   const time = useMemo(() => clock.toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }), [clock]);
   const selectedFile = codeFiles.find((file) => file.name === activeFile) ?? codeFiles[0];
   const filteredProjects = demoProjects.filter((p) => (p.name + p.detail + p.branch).toLowerCase().includes(filter.toLowerCase()));
 
   function refresh() {
-    setLastSync(new Date());
-    setNotice("Vista actualizada. Los datos siguen siendo demostrativos; el relay no está conectado a esta consola.");
+    setRefreshKey((value) => value + 1);
+    setNotice(bridgeStatus.connected ? "Consultando el Agent Bridge local…" : bridgeError);
     setNoticeVisible(true);
   }
 
@@ -98,9 +138,9 @@ export default function App() {
         <div className="sidebar-bottom">
           <div className="node-card">
             <div className="node-head"><span className="pulse-dot amber"/> NODO LOCAL</div>
-            <strong>Esperando conexión</strong>
-            <small>Relay no vinculado a esta interfaz</small>
-            <div className="node-footer"><span>Android / Desktop</span><span className="offline">OFFLINE</span></div>
+            <strong>{bridgeStatus.connected ? "Agent Bridge conectado" : "Esperando conexión"}</strong>
+            <small>{bridgeStatus.connected ? `Runtime local v${bridgeStatus.version || "?"} · solo lectura` : bridgeError}</small>
+            <div className="node-footer"><span>Este dispositivo</span><span className={bridgeStatus.connected ? "online" : "offline"}>{bridgeStatus.connected ? "ONLINE" : "OFFLINE"}</span></div>
           </div>
           <div className="user-row"><div className="avatar">A</div><div><strong>Administrador</strong><small>Control del dispositivo</small></div><ChevronDown size={15}/></div>
         </div>
@@ -110,7 +150,7 @@ export default function App() {
       <main className="main">
         <header className="topbar">
           <div className="crumb"><button className="icon-btn menu-toggle" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={20}/></button><span>UMA</span><b>/</b><strong>{title}</strong></div>
-          <div className="top-actions"><div className="connection"><span className="pulse-dot amber"/> PREVIEW LOCAL</div><button className="icon-btn" onClick={refresh} title="Actualizar vista"><RefreshCw size={17}/></button><div className="clock">{time}</div></div>
+          <div className="top-actions"><div className={`connection ${bridgeStatus.connected ? "connected" : ""}`}><span className={`pulse-dot ${bridgeStatus.connected ? "live" : "amber"}`}/> {bridgeStatus.connected ? "NODO LOCAL CONECTADO" : "NODO DESCONECTADO"}</div><button className="icon-btn" onClick={refresh} title="Actualizar vista"><RefreshCw size={17}/></button><div className="clock">{time}</div></div>
         </header>
 
         <div className="content">
@@ -119,14 +159,14 @@ export default function App() {
             <button className="primary-btn" onClick={() => openSection("workspace")}><Code2 size={16}/> Abrir espacio de código</button>
           </div>
 
-          {noticeVisible && <div className="notice-banner"><div className="notice-symbol"><Radio size={16}/></div><div><strong>Modo de demostración controlado</strong><span>{notice}</span></div><button className="icon-btn" onClick={() => setNoticeVisible(false)} aria-label="Cerrar aviso"><X size={16}/></button></div>}
+          {noticeVisible && <div className="notice-banner"><div className="notice-symbol"><Radio size={16}/></div><div><strong>{bridgeStatus.connected ? "Conexión local activa · solo lectura" : "Consola local sin nodo conectado"}</strong><span>{bridgeStatus.connected ? "Estado, trabajos y eventos consultados desde Agent Bridge. Las aprobaciones siguen siendo exclusivas del operador en Termux." : `${notice} ${bridgeError}`}</span></div><button className="icon-btn" onClick={() => setNoticeVisible(false)} aria-label="Cerrar aviso"><X size={16}/></button></div>}
 
           {section === "overview" && <>
             <div className="stats-grid">
-              <Stat icon={<FolderGit2/>} label="Proyectos" value="03" note="Espacios independientes" tone="teal"/>
-              <Stat icon={<Bot/>} label="Agentes" value="01" note="Runtime local experimental" tone="indigo"/>
-              <Stat icon={<Activity/>} label="Pruebas locales" value="32/32" note="Última validación Termux" tone="green"/>
-              <Stat icon={<ShieldCheck/>} label="Protección" value="ACTIVA" note="Aprobaciones locales" tone="amber"/>
+              <Stat icon={<FolderGit2/>} label="Proyectos" value="03" note="Referencias de espacios" tone="teal"/>
+              <Stat icon={<Bot/>} label="Agentes" value={bridgeStatus.connected ? "01" : "00"} note={bridgeStatus.connected ? "Agent Bridge conectado" : "Sin runtime conectado"} tone="indigo"/>
+              <Stat icon={<Activity/>} label="Trabajos" value={String(liveJobs.length).padStart(2, "0")} note={bridgeStatus.connected ? "Trabajos recientes del runtime" : "Esperando Agent Bridge"} tone="green"/>
+              <Stat icon={<ShieldCheck/>} label="Aprobaciones" value={String(liveJobs.filter((job) => job.approval_required).length).padStart(2, "0")} note="Pendientes de decisión humana" tone="amber"/>
             </div>
             <div className="overview-grid">
               <section className="panel project-panel">
@@ -137,14 +177,14 @@ export default function App() {
                 <div className="panel-head"><div><h2>Estado de plataforma</h2><p>Estado conocido de los componentes</p></div><Gauge size={18} className="muted-icon"/></div>
                 <div className="health-list">
                   <HealthRow label="Núcleo local" value="Validado en Termux" tone="good"/>
-                  <HealthRow label="Agent Bridge" value="Pruebas aprobadas" tone="good"/>
+                  <HealthRow label="Agent Bridge" value={bridgeStatus.connected ? "Conectado en local" : "Desconectado"} tone={bridgeStatus.connected ? "good" : "warn"}/>
                   <HealthRow label="Relay local" value="Experimental" tone="warn"/>
-                  <HealthRow label="Consola web" value="Vista previa" tone="info"/>
+                  <HealthRow label="Consola web" value="API local solo lectura" tone="good"/>
                   <HealthRow label="ChatGPT Companion" value="Pendiente" tone="muted"/>
                 </div>
               </section>
             </div>
-            <section className="panel activity-panel"><div className="panel-head"><div><h2>Últimos hitos</h2><p>Registro documental; no es telemetría en vivo</p></div><button className="text-btn" onClick={() => openSection("activity")}>Ver actividad <span>↗</span></button></div><EventList/></section>
+            <section className="panel activity-panel"><div className="panel-head"><div><h2>Últimos hitos</h2><p>Registro documental; no es telemetría en vivo</p></div><button className="text-btn" onClick={() => openSection("activity")}>Ver actividad <span>↗</span></button></div><EventList events={liveEvents} connected={bridgeStatus.connected}/></section>
           </>}
 
           {section === "workspace" && <section className="ide-shell">
@@ -163,9 +203,9 @@ export default function App() {
 
           {section === "projects" && <section className="panel full-panel"><div className="panel-head"><div><h2>Espacios de trabajo</h2><p>Proyectos separados, con repositorios y permisos independientes.</p></div><span className="status-pill">3 referencias</span></div><div className="project-search"><Search size={15}/><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Buscar proyecto, descripción o rama…"/></div>{filteredProjects.map(p => <div className="project-row expanded" key={p.name}><div className={`project-icon ${p.color}`}><FolderGit2 size={19}/></div><div className="project-info"><strong>{p.name}</strong><span>{p.detail}</span><code>{p.branch}</code></div><span className="status-pill">{p.status}</span></div>)}{filteredProjects.length === 0 && <div className="empty-state">No hay proyectos que coincidan con la búsqueda.</div>}</section>}
 
-          {section === "agents" && <section className="panel full-panel"><div className="panel-head"><div><h2>Centro de agentes</h2><p>Agentes independientes con capacidades y permisos explícitos.</p></div><span className="status-pill">1 perfil de referencia</span></div><div className="agent-card"><div className="agent-avatar"><Bot size={23}/></div><div className="agent-info"><strong>UMA Agent Runtime</strong><span>Motor experimental v4 · ejecución local</span><div className="tag-row"><i>LECTURA</i><i>ESCRITURA CON APROBACIÓN</i><i>PROCESOS CONTROLADOS</i></div></div><span className="offline-label">NO VINCULADO</span></div><div className="capability-grid"><Capability icon={<FileText/>} title="Archivos" text="Listar, leer, buscar y modificar con controles locales."/><Capability icon={<TerminalSquare/>} title="Procesos" text="Ejecución local acotada; no es un sandbox."/><Capability icon={<ShieldCheck/>} title="Aprobaciones" text="Las operaciones sensibles requieren aprobación local."/></div><div className="notice"><CircleHelp size={17}/> Este panel todavía no consume el estado del Agent Bridge. No envía trabajos al teléfono.</div></section>}
+          {section === "agents" && <section className="panel full-panel"><div className="panel-head"><div><h2>Centro de agentes</h2><p>Agentes independientes con capacidades y permisos explícitos.</p></div><span className="status-pill">1 perfil de referencia</span></div><div className="agent-card"><div className="agent-avatar"><Bot size={23}/></div><div className="agent-info"><strong>UMA Agent Runtime</strong><span>Motor experimental v4 · ejecución local</span><div className="tag-row"><i>LECTURA</i><i>ESCRITURA CON APROBACIÓN</i><i>PROCESOS CONTROLADOS</i></div></div><span className={bridgeStatus.connected ? "online-label" : "offline-label"}>{bridgeStatus.connected ? "CONECTADO" : "NO VINCULADO"}</span></div><div className="capability-grid"><Capability icon={<FileText/>} title="Archivos" text="Listar, leer, buscar y modificar con controles locales."/><Capability icon={<TerminalSquare/>} title="Procesos" text="Ejecución local acotada; no es un sandbox."/><Capability icon={<ShieldCheck/>} title="Aprobaciones" text="Las operaciones sensibles requieren aprobación local."/></div><div className="notice"><CircleHelp size={17}/> {bridgeStatus.connected ? "Conexión real de solo lectura activa. La consola no puede aprobar operaciones ni ejecutar comandos." : bridgeError}</div><div className="live-job-list"><h3>Trabajos recientes del dispositivo</h3>{bridgeStatus.connected && liveJobs.length ? liveJobs.map((job) => <div className="live-job" key={job.id}><div><strong>{job.title}</strong><small>{job.completed_count}/{job.step_count} pasos · {job.id.slice(0, 10)}</small></div><span className={job.approval_required ? "job-waiting" : "job-status"}>{job.approval_required ? "REQUIERE APROBACIÓN" : job.status.toUpperCase()}</span></div>) : <p>{bridgeStatus.connected ? "No hay trabajos recientes." : "Los trabajos aparecerán aquí cuando el puente local esté conectado."}</p>}</div></section>}
 
-          {section === "terminal" && <section className="terminal-page"><div className="terminal-page-head"><div><h2>Terminal de dispositivo</h2><p>La ejecución ocurre en tu Android o computadora, nunca en el navegador.</p></div><span className="offline-label">NODO DESCONECTADO</span></div><div className="terminal-window"><div className="terminal-top"><div><i/><i/><i/></div><span>uma-shell · local node</span><span className="terminal-readonly">SIN SESIÓN</span></div><div className="terminal-body"><p className="terminal-muted">UMA Shell · vista informativa</p><p><b>uma@device</b>:<span>~</span>$ <em>uma status</em></p><div className="terminal-output">Núcleo local: <span>validado</span><br/>Agent Bridge: <span>experimental</span><br/>Relay remoto: <span>no configurado</span><br/>Sesión PTY web: <span>no disponible</span><br/>Ejecución desde navegador: <span>deshabilitada</span></div><p><b>uma@device</b>:<span>~</span>$ <i className="cursor"/></p></div></div><div className="notice warning"><ShieldCheck size={16}/> La conexión de terminal requiere un canal autenticado, aislamiento de procesos y aprobación local. Esta vista no es una shell ejecutable.</div></section>}
+          {section === "terminal" && <section className="terminal-page"><div className="terminal-page-head"><div><h2>Terminal de dispositivo</h2><p>La ejecución ocurre en tu Android o computadora, nunca en el navegador.</p></div><span className={bridgeStatus.connected ? "online-label" : "offline-label"}>{bridgeStatus.connected ? "NODO CONECTADO · SOLO LECTURA" : "NODO DESCONECTADO"}</span></div><div className="terminal-window"><div className="terminal-top"><div><i/><i/><i/></div><span>uma-shell · local node</span><span className="terminal-readonly">SIN SESIÓN</span></div><div className="terminal-body"><p className="terminal-muted">UMA Shell · vista informativa</p><p><b>uma@device</b>:<span>~</span>$ <em>uma status</em></p><div className="terminal-output">Núcleo local: <span>validado</span><br/>Agent Bridge: <span>experimental</span><br/>Relay remoto: <span>no configurado</span><br/>Sesión PTY web: <span>no disponible</span><br/>Ejecución desde navegador: <span>deshabilitada</span></div><p><b>uma@device</b>:<span>~</span>$ <i className="cursor"/></p></div></div><div className="notice warning"><ShieldCheck size={16}/> La conexión de terminal requiere un canal autenticado, aislamiento de procesos y aprobación local. Esta vista no es una shell ejecutable.</div></section>}
 
           {section === "activity" && <section className="panel full-panel"><div className="panel-head"><div><h2>Actividad y auditoría</h2><p>Hitos de desarrollo documentados; la fuente de eventos en vivo aún no está conectada.</p></div><span className="readonly-pill">DATOS DOCUMENTALES</span></div><EventList/></section>}
 
@@ -194,8 +234,9 @@ function Stat({icon,label,value,note,tone}:{icon:ReactNode;label:string;value:st
 function HealthRow({label,value,tone}:{label:string;value:string;tone:string}) {
   return <div className="health-row"><span><i className={tone}/>{label}</span><b>{value}</b></div>;
 }
-function EventList() {
-  return <div className="event-list">{demoEvents.map((event) => <div className="event-row" key={event.time}><time>{event.time}</time><i className={event.tone}/><div><strong>{event.kind}</strong><span>{event.detail}</span></div><span className="event-origin">REGISTRO LOCAL</span></div>)}</div>;
+function EventList({events,connected}:{events:LiveEvent[];connected:boolean}) {
+  if (connected) return <div className="event-list">{events.length ? events.map((event,index) => <div className="event-row" key={`${event.job_id}-${event.time}-${index}`}><time>{event.time ? new Date(event.time * 1000).toLocaleTimeString("es-HN", {hour:"2-digit",minute:"2-digit",second:"2-digit"}) : "—"}</time><i className={event.type.includes("completed") ? "success" : event.type.includes("approval") ? "warn" : "info"}/><div><strong>{event.type}</strong><span>{[event.detail.op, typeof event.detail.index === "number" ? `paso ${event.detail.index + 1}` : ""].filter(Boolean).join(" · ") || "Evento del Agent Bridge"}</span></div><span className="event-origin">AGENT BRIDGE</span></div>) : <div className="empty-state">No hay eventos recientes en el nodo.</div>}</div>;
+  return <div className="event-list">{demoEvents.map((event) => <div className="event-row" key={event.time}><time>{event.time}</time><i className={event.tone}/><div><strong>{event.kind}</strong><span>{event.detail}</span></div><span className="event-origin">REGISTRO DOCUMENTAL</span></div>)}</div>;
 }
 function Capability({icon,title,text}:{icon:ReactNode;title:string;text:string}) {
   return <div className="capability"><div>{icon}</div><strong>{title}</strong><span>{text}</span></div>;
