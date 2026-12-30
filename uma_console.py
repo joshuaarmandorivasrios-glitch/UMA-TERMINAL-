@@ -332,7 +332,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             if not self._local_request():
                 return
             if self.command != "POST":
-                return self._json(405, {"error": "método no permitido"})
+                return self._json(405, {"error": "consola de solo lectura; método no permitido"})
             parsed = urllib.parse.urlsplit(self.path)
             if parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active":
                 origin = self.headers.get("Origin", "")
