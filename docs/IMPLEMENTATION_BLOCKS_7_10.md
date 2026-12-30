@@ -97,7 +97,7 @@ El AgentRuntime ahora ofrece un kill switch persistente en el directorio de esta
 
 ### Pendiente antes de declarar completos los bloques 7–10
 - Identidad criptográfica por agente, scopes por operación y cuotas independientes por agente/proyecto. Hoy existe un token de agente por instancia/proyecto y límites compartidos del runtime.
-- Aprobaciones de un solo uso con caducidad y vínculo explícito a solicitante/proyecto; la aprobación actual está ligada al índice y huella del paso, pero no implementa todavía todos esos atributos.
+- Identidad independiente del solicitante y cuotas por agente: las aprobaciones ya son de un solo uso, caducan a los cinco minutos y se ligan a job, proyecto, índice y huella; todavía no incorporan una identidad criptográfica separada del agente solicitante.
 - Manifiesto firmado/autenticado de respaldos, cifrado opcional y pruebas de recuperación completa en Termux.
 - MCP validado con un cliente/SDK real; el adaptador actual tiene pruebas internas y solo transporte stdio local.
 - Flujos declarativos con zona horaria, calendario/DST, condiciones, reintentos e idempotencia durable de extremo a extremo. El scheduler actual es de intervalos fijos y política at-most-once conservadora.
