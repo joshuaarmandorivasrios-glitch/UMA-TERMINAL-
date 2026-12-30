@@ -308,6 +308,7 @@ class AgentRuntime:
 
     def cancel(self, job_id):
         process = None
+        immediate = False
         with self.lock:
             job = self.jobs.get(job_id)
             if not job:
@@ -322,16 +323,17 @@ class AgentRuntime:
                 job["status"] = "cancelled"
                 self.cancel_requested.discard(job_id)
                 job["cancel_requested"] = False
-                self._save()
-                self._event(job_id, "job.cancelled", {"cursor": job.get("cursor", 0)})
-            else:
-                self._save()
-                self._event(job_id, "job.cancel_requested", {"cursor": job.get("cursor", 0)})
-        if process is not None:
-            try:
-                process.terminate()
-            except OSError:
-                pass
+                immediate = True
+            # Terminate before persistence/audit so storage failure cannot prevent stop.
+            if process is not None:
+                try:
+                    process.terminate()
+                except OSError:
+                    pass
+            self._save()
+            event_type = "job.cancelled" if immediate else "job.cancel_requested"
+            detail = {"cursor": job.get("cursor", 0)}
+        self._event(job_id, event_type, detail)
         return self.get(job_id)
 
     def resume(self, job_id):
@@ -435,10 +437,18 @@ class AgentRuntime:
                         self._event(job_id, "approval.required", {"index": index, "op": step["op"], "fingerprint": fp})
                         return
                     job.pop("approved", None)
+                try:
+                    self._event(job_id, "step.started", {"index": index, "op": step["op"]})
+                except AgentError:
+                    # Do not execute a step if its start cannot be audited.
+                    job["status"] = "failed"
+                    job["error"] = "Auditoría local no disponible; paso no ejecutado"
+                    job["updated"] = time.time()
+                    self._save()
+                    return
                 job["status"] = "running"
                 job["updated"] = time.time()
                 self._save()
-                self._event(job_id, "step.started", {"index": index, "op": step["op"]})
             try:
                 result = self._execute(step, job_id=job_id)
                 with self.lock:
