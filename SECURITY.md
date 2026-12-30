@@ -4,7 +4,7 @@
 - La consola web y Agent Bridge están restringidos a loopback. Agent Bridge rechaza cualquier bind distinto de 127.0.0.1.
 - El token Bearer del agente y el token de aprobación humana son credenciales distintas. El adaptador MCP solo recibe el token del agente.
 - Los archivos de credenciales del bridge se guardan con permisos privados; el bridge no debe imprimir sus valores en logs.
-- Las operaciones sensibles del runtime (escritura, creación, borrado y ejecución) requieren aprobación humana ligada al índice y a la huella del paso.
+- Las operaciones sensibles del runtime (escritura, creación, borrado y ejecución) requieren aprobación humana de un solo uso, ligada al trabajo, proyecto, índice y huella del paso; caduca a los cinco minutos.
 - El scheduler crea automatizaciones desactivadas y usa el mismo motor de trabajos/aprobación.
 
 ## Protecciones implementadas
