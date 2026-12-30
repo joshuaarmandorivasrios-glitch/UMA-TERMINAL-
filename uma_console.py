@@ -1,0 +1,282 @@
+"""Consola web local de solo lectura para UMA.
+
+Sirve el build de Vite y expone una API same-origin que consulta Agent Bridge.
+Nunca entrega tokens al navegador ni expone endpoints de aprobación/escritura.
+"""
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import json
+import mimetypes
+import os
+import socket
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+
+def is_loopback_host(host: str) -> bool:
+    value = (host or "").strip("[]").lower()
+    if value == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(value).is_loopback
+    except ValueError:
+        return False
+
+
+def validate_bridge_url(value: str) -> str:
+    parsed = urllib.parse.urlsplit(value)
+    if parsed.scheme != "http" or not parsed.hostname or not is_loopback_host(parsed.hostname):
+        raise ValueError("UMA Agent Bridge debe usar HTTP en una dirección loopback local")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("URL del Agent Bridge no válida")
+    if parsed.path not in ("", "/"):
+        raise ValueError("La URL del Agent Bridge no debe incluir rutas")
+    if parsed.port is not None and not 1 <= parsed.port <= 65535:
+        raise ValueError("Puerto del Agent Bridge no válido")
+    return value.rstrip("/")
+
+
+class BridgeClient:
+    def __init__(self, url: str, token_file: Path):
+        self.url = validate_bridge_url(url)
+        self.token_file = token_file
+
+    def _token(self) -> str:
+        try:
+            token = self.token_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            raise RuntimeError("No se encontró el token local del agente") from None
+        if len(token) < 24:
+            raise RuntimeError("El token local del agente no es válido")
+        return token
+
+    def get(self, path: str):
+        if not path.startswith("/") or ".." in path.split("/"):
+            raise RuntimeError("Ruta interna no válida")
+        request = urllib.request.Request(
+            self.url + path,
+            headers={"Authorization": "Bearer " + self._token(), "Accept": "application/json"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=3) as response:
+                if response.status != 200:
+                    raise RuntimeError("Agent Bridge no disponible")
+                raw = response.read(1_000_001)
+                if len(raw) > 1_000_000:
+                    raise RuntimeError("Respuesta del Agent Bridge demasiado grande")
+                value = json.loads(raw.decode("utf-8"))
+                if not isinstance(value, dict):
+                    raise RuntimeError("Respuesta del Agent Bridge no válida")
+                return value
+        except (OSError, urllib.error.URLError, ValueError, UnicodeError):
+            raise RuntimeError("No se pudo consultar el Agent Bridge local") from None
+
+
+def safe_jobs(value):
+    rows = value.get("jobs", [])
+    if not isinstance(rows, list):
+        return []
+    result = []
+    for job in rows[:50]:
+        if not isinstance(job, dict):
+            continue
+        job_id = job.get("id")
+        if not isinstance(job_id, str) or len(job_id) > 64:
+            continue
+        steps = job.get("steps", [])
+        results = job.get("results", [])
+        result.append({
+            "id": job_id,
+            "title": str(job.get("title", "Trabajo UMA"))[:120],
+            "status": str(job.get("status", "unknown"))[:32],
+            "created": job.get("created") if isinstance(job.get("created"), (int, float)) else None,
+            "updated": job.get("updated") if isinstance(job.get("updated"), (int, float)) else None,
+            "step_count": len(steps) if isinstance(steps, list) else 0,
+            "completed_count": len(results) if isinstance(results, list) else 0,
+            "approval_required": job.get("status") == "approval_required",
+        })
+    return result
+
+
+def safe_events(value):
+    rows = value.get("events", [])
+    if not isinstance(rows, list):
+        return {"events": [], "next": 0}
+    result = []
+    for event in rows[:100]:
+        if not isinstance(event, dict):
+            continue
+        detail = event.get("detail")
+        safe_detail = {}
+        if isinstance(detail, dict):
+            if isinstance(detail.get("op"), str) and len(detail["op"]) <= 24:
+                safe_detail["op"] = detail["op"]
+            if type(detail.get("index")) is int:
+                safe_detail["index"] = detail["index"]
+            if type(detail.get("steps")) is int:
+                safe_detail["steps"] = detail["steps"]
+        result.append({
+            "time": event.get("time") if isinstance(event.get("time"), (int, float)) else None,
+            "job_id": str(event.get("job_id", ""))[:64],
+            "type": str(event.get("type", "event"))[:48],
+            "detail": safe_detail,
+        })
+    next_value = value.get("next", 0)
+    return {"events": result, "next": next_value if type(next_value) is int else 0}
+
+
+def make_handler(dist: Path, bridge: BridgeClient):
+    root = dist.resolve()
+
+    class Handler(SimpleHTTPRequestHandler):
+        server_version = "UMA-Console/1"
+        sys_version = ""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(root), **kwargs)
+
+        def log_message(self, fmt, *args):
+            # Evitar registrar tokens, cabeceras o parámetros de consulta.
+            sys.stderr.write("UMA console: " + (fmt % args).split("?", 1)[0] + "\n")
+
+        def _json(self, status, payload):
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(raw)
+
+        def _local_request(self):
+            host = self.headers.get("Host", "")
+            hostname = host.rsplit(":", 1)[0].strip("[]") if ":" in host and not host.startswith("[") else host.strip("[]")
+            if not is_loopback_host(hostname):
+                self._json(403, {"error": "host no permitido"})
+                return False
+            origin = self.headers.get("Origin")
+            if origin:
+                parsed = urllib.parse.urlsplit(origin)
+                origin_host = parsed.hostname or ""
+                if parsed.scheme not in ("http", "https") or not is_loopback_host(origin_host):
+                    self._json(403, {"error": "origen no permitido"})
+                    return False
+                host_port = host.lower()
+                origin_port = parsed.port
+                if origin_host.lower() not in ("localhost", "127.0.0.1", "::1") or (
+                    origin_port is not None and not host_port.endswith(":" + str(origin_port))
+                ):
+                    self._json(403, {"error": "origen no coincidente"})
+                    return False
+            return True
+
+        def do_GET(self):
+            if not self._local_request():
+                return
+            parsed = urllib.parse.urlsplit(self.path)
+            if parsed.path == "/api/status":
+                try:
+                    value = bridge.get("/health")
+                    return self._json(200, {
+                        "connected": value.get("status") == "ready",
+                        "name": "UMA Agent Bridge",
+                        "version": str(value.get("version", ""))[:16],
+                    })
+                except RuntimeError as exc:
+                    return self._json(503, {"connected": False, "error": str(exc)})
+            if parsed.path == "/api/jobs":
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    limit = max(1, min(int(query.get("limit", ["20"])[0]), 50))
+                    value = bridge.get("/v1/jobs?limit=" + str(limit))
+                    return self._json(200, {"jobs": safe_jobs(value)})
+                except (RuntimeError, ValueError):
+                    return self._json(503, {"error": "No se pudieron consultar los trabajos"})
+            if parsed.path == "/api/events":
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    after = max(0, int(query.get("after", ["0"])[0]))
+                    limit = max(1, min(int(query.get("limit", ["30"])[0]), 100))
+                    value = bridge.get("/v1/events?after=%d&limit=%d" % (after, limit))
+                    return self._json(200, safe_events(value))
+                except (RuntimeError, ValueError):
+                    return self._json(503, {"error": "No se pudo consultar la actividad"})
+            if parsed.path.startswith("/api/"):
+                return self._json(404, {"error": "ruta API no encontrada"})
+            if parsed.path.startswith("/.") or "/../" in parsed.path or parsed.path.endswith("/.."):
+                return self._json(404, {"error": "recurso no encontrado"})
+            return super().do_GET()
+
+        def do_HEAD(self):
+            if not self._local_request():
+                return
+            if self.path.startswith("/api/"):
+                self._json(405, {"error": "método no permitido"})
+                return
+            return super().do_HEAD()
+
+        def do_POST(self):
+            if not self._local_request():
+                return
+            self._json(405, {"error": "consola de solo lectura; usa el CLI local para aprobar"})
+
+        def do_PUT(self):
+            return self.do_POST()
+
+        def do_DELETE(self):
+            return self.do_POST()
+
+        def end_headers(self):
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            super().end_headers()
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description="UMA local read-only web console")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=4174)
+    parser.add_argument("--dist", default=str(Path(__file__).parent / "apps" / "web" / "dist"))
+    parser.add_argument("--state", default=os.environ.get("UMA_STATE", str(Path.home() / ".uma")))
+    parser.add_argument("--agent-url", default=os.environ.get("UMA_AGENT_URL", "http://127.0.0.1:8766"))
+    args = parser.parse_args()
+    if not is_loopback_host(args.host):
+        parser.error("Por seguridad, la consola solo puede escuchar en loopback (127.0.0.1 o ::1)")
+    if not 1 <= args.port <= 65535:
+        parser.error("Puerto no válido")
+    dist = Path(args.dist).expanduser()
+    if not (dist / "index.html").is_file():
+        parser.error("No existe apps/web/dist/index.html; ejecuta npm run build en apps/web")
+    try:
+        bridge = BridgeClient(args.agent_url, Path(args.state).expanduser() / "agent.token")
+    except ValueError as exc:
+        parser.error(str(exc))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(dist, bridge))
+    server.daemon_threads = True
+    print("UMA Console local: http://%s:%d" % (args.host, args.port), flush=True)
+    print("Modo: solo lectura; aprobaciones únicamente con agentctl.py en Termux.", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
