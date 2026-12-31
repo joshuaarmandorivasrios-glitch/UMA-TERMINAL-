@@ -45,37 +45,91 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         workspace = File(filesDir, "workspace").apply { mkdirs() }
         buildInterface()
-        webView.loadUrl("file:///android_asset/terminal.html")
         startPythonRuntime()
     }
 
+
+    @Volatile private var pythonServicesStarted = false
 
     private fun startPythonRuntime() {
         thread(name = "uma-python-bootstrap", isDaemon = true) {
             try {
                 val py = Python.getInstance()
-                val result = py.getModule("uma_android_runtime")
-                    .callAttr("self_test", filesDir.absolutePath)
-                val summary = result.toString()
-                Log.i("UMA_PYTHON", "PYTHON_RUNTIME_READY $summary")
-                val report = JSONObject(summary)
-                if (report.optBoolean("ok")) {
-                    Log.i("UMA_PYTHON", "PYTHON_CORE_IMPORTS_OK")
-                    mainHandler.post {
-                        if (::status.isInitialized && status.text.toString().startsWith("PREPARANDO")) {
-                            status.text = "NÚCLEO PYTHON ACTIVO"
-                        }
-                    }
-                } else {
-                    Log.e("UMA_PYTHON", "PYTHON_CORE_IMPORTS_FAILED $summary")
-                }
-                if (report.optBoolean("subprocess_ok")) {
-                    Log.i("UMA_PYTHON", "PYTHON_SUBPROCESS_OK")
-                } else {
-                    Log.e("UMA_PYTHON", "PYTHON_SUBPROCESS_UNAVAILABLE $summary")
+                val report = JSONObject(py.getModule("uma_android_runtime")
+                    .callAttr("self_test", filesDir.absolutePath).toString())
+                Log.i("UMA_PYTHON", "PYTHON_RUNTIME_READY $report")
+                if (!report.optBoolean("ok")) throw IOException("Fallaron imports del núcleo: " + report.optJSONObject("failures"))
+                if (!report.optBoolean("subprocess_ok")) throw IOException("subprocess no está disponible: " + report.optString("subprocess_error"))
+
+                val distDir = File(filesDir, "operations-studio")
+                if (distDir.exists()) distDir.deleteRecursively()
+                copyAssetTree("operations-studio", distDir)
+                if (!File(distDir, "index.html").isFile) throw IOException("No se encontró Operations Studio empaquetado")
+
+                val result = JSONObject(py.getModule("uma_android_runtime")
+                    .callAttr("start_services", workspace.absolutePath,
+                        File(filesDir, "uma-state").absolutePath, distDir.absolutePath).toString())
+                if (!result.optBoolean("ok")) throw IOException(result.optString("error", "No se pudo iniciar el núcleo UMA"))
+                val port = result.getInt("console_port")
+                pythonServicesStarted = true
+                Log.i("UMA_PYTHON", "PYTHON_CORE_IMPORTS_OK")
+                Log.i("UMA_PYTHON", "PYTHON_SUBPROCESS_OK")
+                Log.i("UMA_APP", "OPERATIONS_STUDIO_SERVER_READY port=$port")
+                mainHandler.post {
+                    status.text = "NÚCLEO UMA ACTIVO"
+                    webView.loadUrl("http://127.0.0.1:$port/")
                 }
             } catch (error: Exception) {
                 Log.e("UMA_PYTHON", "PYTHON_RUNTIME_FAILED", error)
+                mainHandler.post {
+                    status.text = "MODO DE RECUPERACIÓN"
+                    webView.loadUrl("file:///android_asset/terminal.html")
+                }
+            }
+        }
+    }
+
+    private fun copyAssetTree(assetPath: String, target: File) {
+        val children = assets.list(assetPath) ?: emptyArray()
+        if (children.isEmpty()) {
+            target.parentFile?.mkdirs()
+            assets.open(assetPath).use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            return
+        }
+        target.mkdirs()
+        for (child in children) {
+            copyAssetTree("$assetPath/$child", File(target, child))
+        }
+    }
+
+    private fun restartServices() {
+        stopPythonRuntime()
+        startPythonRuntime()
+    }
+
+    private fun stopServicesFromUi() {
+        thread(name = "uma-stop-services", isDaemon = true) {
+            try {
+                if (Python.isStarted()) Python.getInstance().getModule("uma_android_runtime").callAttr("stop_services")
+            } catch (error: Exception) {
+                Log.w("UMA_PYTHON", "PYTHON_STOP_FAILED", error)
+            }
+            pythonServicesStarted = false
+            mainHandler.post { status.text = "SERVICIOS DETENIDOS" }
+        }
+    }
+
+    private fun stopPythonRuntime() {
+        if (!pythonServicesStarted) return
+        thread(name = "uma-python-shutdown", isDaemon = true) {
+            try {
+                if (Python.isStarted()) Python.getInstance().getModule("uma_android_runtime").callAttr("stop_services")
+            } catch (error: Exception) {
+                Log.w("UMA_PYTHON", "PYTHON_STOP_FAILED", error)
+            } finally {
+                pythonServicesStarted = false
             }
         }
     }
@@ -98,7 +152,7 @@ class MainActivity : Activity() {
         }
         header.addView(brand)
         status = TextView(this).apply {
-            text = "PREPARANDO PTY…"
+            text = "INICIANDO UMA…"
             textSize = 10f
             setTextColor(0xFF0F766E.toInt())
             setPadding(dp(10), 0, dp(6), 0)
@@ -106,11 +160,11 @@ class MainActivity : Activity() {
         header.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(Button(this).apply {
             text = "Reiniciar"
-            setOnClickListener { stopShell(); startShell() }
+            setOnClickListener { restartServices() }
         })
         header.addView(Button(this).apply {
             text = "Detener"
-            setOnClickListener { stopShell() }
+            setOnClickListener { stopServicesFromUi() }
         })
         root.addView(header)
 
@@ -127,15 +181,27 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
-                    view.evaluateJavascript("(typeof window.umaWrite === 'function')") { result ->
-                        if (result == "true") {
-                            terminalReady = true
-                            Log.i("UMA_PTY", "XTERM_READY")
-                            view.evaluateJavascript("window.umaFit && window.umaFit()", null)
-                            startShell()
-                        } else {
-                            status.text = "XTERM NO DISPONIBLE"
-                            Log.e("UMA_PTY", "XTERM_ASSETS_MISSING")
+                    if (url.startsWith("http://127.0.0.1:")) {
+                        view.evaluateJavascript("(document.getElementById('root') !== null)") { result ->
+                            if (result == "true") {
+                                Log.i("UMA_APP", "OPERATIONS_STUDIO_READY")
+                                status.text = "OPERATIONS STUDIO · ACTIVO"
+                            } else {
+                                Log.e("UMA_APP", "OPERATIONS_STUDIO_ROOT_MISSING")
+                                status.text = "ERROR DE INTERFAZ"
+                            }
+                        }
+                    } else {
+                        view.evaluateJavascript("(typeof window.umaWrite === 'function')") { result ->
+                            if (result == "true") {
+                                terminalReady = true
+                                Log.i("UMA_PTY", "XTERM_READY")
+                                view.evaluateJavascript("window.umaFit && window.umaFit()", null)
+                                startShell()
+                            } else {
+                                status.text = "XTERM NO DISPONIBLE"
+                                Log.e("UMA_PTY", "XTERM_ASSETS_MISSING")
+                            }
                         }
                     }
                 }
@@ -145,7 +211,7 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         val footer = TextView(this).apply {
-            text = "PTY NATIVA · XTERM LOCAL · SIN TERMUX · SIN RED"
+            text = "NÚCLEO PYTHON · OPERATIONS STUDIO · API LOOPBACK"
             textSize = 9f
             setTextColor(0xFF64748B.toInt())
             setPadding(0, dp(7), 0, 0)
@@ -301,6 +367,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         stopShell()
+        stopPythonRuntime()
         terminalReady = false
         writerExecutor.shutdownNow()
         if (::webView.isInitialized) webView.destroy()

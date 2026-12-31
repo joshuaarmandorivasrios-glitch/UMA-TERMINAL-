@@ -78,3 +78,10 @@ Se incorporó Chaquopy 17.2.0 como integración Gradle del intérprete Python 3.
 La primera prueba de runtime importa los módulos principales (runtime, bridge, consola, proyectos, Git, seguridad, backups, scheduler, toolchain y diagnósticos) y ejecuta una llamada fija de prueba a /system/bin/sh. La disponibilidad de subprocess en Android está sujeta a restricciones de plataforma; se debe probar cada función que dependa de procesos, señales o IPC y sustituir las rutas incompatibles por adaptadores Android nativos. No se habilitan aún Agent Bridge ni servicios de red hasta terminar la integración y el control de ciclo de vida.
 
 Referencias técnicas: https://chaquo.com/chaquopy/doc/current/android.html ; https://chaquo.com/chaquopy/license/ ; https://docs.python.org/3.14/using/android.html.
+
+
+## Operations Studio dentro de Android — integración inicial
+
+El workflow construye el bundle React/Vite y lo empaqueta en los assets de la APK. En el arranque, el runtime Python embebido inicializa AgentRuntime, LocalScheduler, Agent Bridge, ProjectRegistry, TerminalManager, DiagnosticStore, AgentRegistry y la API de Operations Studio; los servidores enlazan exclusivamente a 127.0.0.1 en puertos efímeros. WebView abre el mismo origen loopback y no depende de Termux ni Vercel. El workspace inicial se guarda en el sandbox privado de la aplicación.
+
+La APK requiere permiso INTERNET para loopback y una Network Security Config que permite HTTP solo a 127.0.0.1/localhost; el backend no escucha en interfaces LAN. Las acciones de aprobación humana se integrarán con un diálogo nativo antes de habilitar escrituras y ejecución desde la UI Android. La persistencia de servicios y el ciclo de vida prolongado siguen sujetos a pruebas del dispositivo.

@@ -39,3 +39,6 @@ El APK de depuración se genera en `android/app/build/outputs/apk/debug/app-debu
 La APK incorpora Chaquopy 17.2.0 para ejecutar el núcleo Python dentro del proceso de la aplicación, con Python 3.14 y ABI arm64-v8a/x86_64. Chaquopy se distribuye como software libre y abierto; la página oficial de licencia indica que se eliminaron las restricciones de licencia desde 12.0.1. Se mantienen las atribuciones/licencias de CPython y de cada dependencia empaquetada. Fuentes: https://chaquo.com/chaquopy/license/ y https://chaquo.com/chaquopy/doc/current/android.html.
 
 La prueba Android comprueba importación de módulos del núcleo y una llamada controlada a /system/bin/sh mediante subprocess. La disponibilidad de subprocess en Android no debe confundirse con soporte oficial completo de todas las APIs POSIX: las operaciones de procesos, señales, IPC y runtimes externos se validarán por separado antes de habilitar funciones completas.
+
+
+La APK incluye ahora el build de Operations Studio y arranca el Agent Runtime, Agent Bridge, scheduler y API de consola en loopback dentro del proceso de la aplicación. El acceso HTTP se limita a 127.0.0.1 y la política de red de Android permite cleartext solo para loopback. La interfaz se sirve desde el mismo origen local para evitar CORS y no se abre ningún puerto LAN/Internet.

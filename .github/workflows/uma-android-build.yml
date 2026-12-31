@@ -9,6 +9,9 @@ on:
       - "android/build.gradle"
       - "android/settings.gradle"
       - "android/gradle.properties"
+      - "apps/web/src/**"
+      - "apps/web/package.json"
+      - "apps/web/package-lock.json"
       - ".github/workflows/uma-android-build.yml"
 permissions:
   contents: read
@@ -48,8 +51,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Install locked xterm.js assets
+      - name: Install locked web dependencies
         run: npm ci --prefix apps/web --no-audit --no-fund
+      - name: Build Operations Studio for Android
+        run: npm run build --prefix apps/web
       - name: Build debug APK
         run: gradle -p android assembleDebug --no-daemon
       - name: Verify APK exists

@@ -69,6 +69,11 @@ tasks.register("syncUmaPythonSources", Sync) {
     into("$buildDir/generated/umaPython")
 }
 
+tasks.register("copyOperationsAssets", Copy) {
+    from(file("../../apps/web/dist")) { into "operations-studio" }
+    into("src/main/assets")
+}
+
 tasks.register("copyTerminalAssets", Copy) {
     from(file("../../apps/web/node_modules/@xterm/xterm/lib/xterm.js")) { into "xterm" }
     from(file("../../apps/web/node_modules/@xterm/xterm/css/xterm.css")) { into "xterm" }
@@ -76,5 +81,9 @@ tasks.register("copyTerminalAssets", Copy) {
     into("src/main/assets")
 }
 tasks.named("preBuild").configure {
-    dependsOn("copyTerminalAssets", "syncUmaPythonSources")
+    dependsOn("copyTerminalAssets", "copyOperationsAssets", "syncUmaPythonSources")
+}
+
+tasks.matching { it.name == "mergeDebugPythonSources" || it.name == "mergeReleasePythonSources" }.configureEach {
+    dependsOn("syncUmaPythonSources")
 }
