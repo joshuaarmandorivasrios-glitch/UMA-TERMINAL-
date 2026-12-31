@@ -277,6 +277,53 @@ def _project(registry, project_id):
     return item, root
 
 
+def _terminate_process_tree(process, grace_seconds=2):
+    """Stop a project task and its POSIX descendants without leaving orphaned builds."""
+    import signal
+    if os.name == "posix":
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            try: process.terminate()
+            except OSError: pass
+    else:
+        try: process.terminate()
+        except OSError: pass
+    try:
+        process.wait(timeout=grace_seconds)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    if os.name == "posix":
+        try: os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError: pass
+        except OSError:
+            try: process.kill()
+            except OSError: pass
+    else:
+        try: process.kill()
+        except OSError: pass
+    try: process.wait(timeout=2)
+    except subprocess.TimeoutExpired: pass
+
+def _run_task_process(argv, cwd, timeout):
+    options = {"cwd": str(cwd), "shell": False}
+    if os.name == "posix":
+        options["start_new_session"] = True
+    elif os.name == "nt":
+        options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    process = subprocess.Popen(argv, **options)
+    try:
+        return process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _terminate_process_tree(process)
+        raise
+    except KeyboardInterrupt:
+        _terminate_process_tree(process)
+        raise
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="UMA Project Runner: detecta y ejecuta tareas de proyectos")
     parser.add_argument("--state", default=os.environ.get("UMA_STATE", str(Path.home() / ".uma")))
@@ -331,7 +378,7 @@ def main(argv=None):
         print("UMA ejecutando en %s: %s" % (item["name"], " ".join(argv_out)))
         print("La ejecución usa los permisos locales del usuario; no es un sandbox.")
         try:
-            return subprocess.run(argv_out, cwd=str(root), timeout=timeout, shell=False).returncode
+            return _run_task_process(argv_out, root, timeout)
         except subprocess.TimeoutExpired:
             print("UMA: tiempo límite agotado; el proceso fue detenido.", file=sys.stderr)
             return 124

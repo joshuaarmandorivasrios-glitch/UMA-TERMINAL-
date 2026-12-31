@@ -63,20 +63,23 @@ class ProjectRunnerTests(unittest.TestCase):
 
     def test_run_python_task_uses_argv_and_registered_project_root(self):
         self.write("main.py", "print('hello')\n")
-        fake = Mock(return_value=Mock(returncode=0))
-        with patch("uma_run.subprocess.run", fake):
+        fake = Mock()
+        fake.wait.return_value = 0
+        with patch("uma_run.subprocess.Popen", return_value=fake) as popen:
             result = main(["--state", str(self.state), "run", self.project["id"], "python:run"])
         self.assertEqual(result, 0)
-        args, kwargs = fake.call_args
+        args, kwargs = popen.call_args
         self.assertEqual(args[0][-1], "main.py")
         self.assertEqual(kwargs["cwd"], str(self.root))
         self.assertIs(kwargs["shell"], False)
+        if os.name == "posix":
+            self.assertIs(kwargs["start_new_session"], True)
 
     def test_node_task_uses_detected_package_manager(self):
         self.write("package.json", json.dumps({"scripts": {"dev": "vite"}}))
         self.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
         fake = Mock(return_value=Mock(returncode=0))
-        with patch("uma_run.shutil.which", return_value="/usr/bin/pnpm"), patch("uma_run.subprocess.run", fake):
+        with patch("uma_run.shutil.which", return_value="/usr/bin/pnpm"), patch("uma_run.subprocess.Popen", fake):
             result = main(["--state", str(self.state), "run", self.project["id"], "node:dev"])
         self.assertEqual(result, 0)
         args, kwargs = fake.call_args
@@ -84,11 +87,12 @@ class ProjectRunnerTests(unittest.TestCase):
         self.assertIs(kwargs["shell"], False)
 
     def test_generic_exec_requires_explicit_argv_and_never_uses_shell(self):
-        fake = Mock(return_value=Mock(returncode=7))
-        with patch("uma_run.subprocess.run", fake):
+        fake = Mock()
+        fake.wait.return_value = 7
+        with patch("uma_run.subprocess.Popen", return_value=fake) as popen:
             result = main(["--state", str(self.state), "exec", self.project["id"], "--", "python", "-V"])
         self.assertEqual(result, 7)
-        args, kwargs = fake.call_args
+        args, kwargs = popen.call_args
         self.assertEqual(args[0], ["python", "-V"])
         self.assertIs(kwargs["shell"], False)
 
@@ -150,6 +154,20 @@ class ProjectRunnerTests(unittest.TestCase):
         self.assertEqual(result, 2)
         fake.assert_not_called()
 
+
+    def test_timeout_terminates_entire_posix_process_group(self):
+        if os.name != "posix":
+            self.skipTest("POSIX process groups only")
+        import signal
+        import subprocess
+        from uma_run import _run_task_process
+        fake = Mock()
+        fake.pid = 12345
+        fake.wait.side_effect = [subprocess.TimeoutExpired(["fake"], 1), -15]
+        with patch("uma_run.subprocess.Popen", return_value=fake), patch("uma_run.os.killpg") as killpg:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                _run_task_process(["fake"], self.root, 1)
+        self.assertEqual([call.args[1] for call in killpg.call_args_list], [signal.SIGTERM])
 
 if __name__ == "__main__":
     unittest.main()
