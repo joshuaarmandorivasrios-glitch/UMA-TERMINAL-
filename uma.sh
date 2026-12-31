@@ -8,7 +8,6 @@ if [ -L "$S" ]; then
 fi
 mkdir -p -m 700 "$S"
 [ -d "$S" ] && [ ! -L "$S" ] || { echo "La carpeta de estado UMA no es segura." >&2; exit 1; }
-chmod 700 "$S"
 
 pid_matches() {
   local file="$1" script="$2" pid args
