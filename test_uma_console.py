@@ -351,6 +351,18 @@ class ConsoleTests(unittest.TestCase):
         status, raw = self.request("/api/telemetry")
         self.assertEqual(status, 200, raw.decode("utf-8"))
 
+    def test_tool_inventory_api_is_read_only_and_does_not_expose_host_paths(self):
+        status, raw = self.request("/api/tools")
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        payload = json.loads(raw)
+        self.assertEqual(payload["source"], "local-host")
+        self.assertFalse(payload["mutations_enabled"])
+        self.assertIsInstance(payload["tools"], list)
+        self.assertIsInstance(payload["managers"], list)
+        encoded = raw.decode("utf-8")
+        self.assertNotIn("/usr/bin/", encoded)
+        self.assertNotIn(str(self.root), encoded)
+
     def test_vite_development_origin_can_read_api_through_local_proxy(self):
         status, raw = self.request("/api/status", headers={"Origin": "http://127.0.0.1:5173"})
         self.assertEqual(status, 200, raw.decode("utf-8"))
