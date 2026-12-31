@@ -843,14 +843,19 @@ class AgentRuntime:
                 raise AgentError("Falta query")
             found = []
             base = self.path(step.get("path", "."))
+            scanned = 0
+            total_bytes = 0
             for p in base.rglob("*"):
-                if len(found) >= 100:
+                if len(found) >= 100 or scanned >= 5000 or total_bytes >= 16 * 1024 * 1024:
                     break
-                if not p.is_file():
+                scanned += 1
+                if not p.is_file() or p.is_symlink():
                     continue
                 try:
                     relative = str(p.relative_to(self.root))
-                    data = self._read_project_bytes(relative, 256_000)
+                    remaining = 16 * 1024 * 1024 - total_bytes
+                    data = self._read_project_bytes(relative, min(256_000, remaining))
+                    total_bytes += len(data)
                     if b"\0" not in data and needle.lower() in data.decode("utf-8").lower():
                         found.append(relative)
                 except (OSError, UnicodeError, AgentError):
