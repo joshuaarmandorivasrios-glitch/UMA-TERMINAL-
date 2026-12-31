@@ -70,6 +70,25 @@ class McpAdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 BridgeConnection(state)
 
+    def test_bridge_connection_rejects_symlink_and_oversized_token_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            target = state / "target.token"
+            target.write_text("a" * 36, encoding="utf-8")
+            os.chmod(target, 0o600)
+            link = state / "agent.token"
+            try:
+                link.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable")
+            with self.assertRaises(ValueError):
+                BridgeConnection(state)
+            link.unlink()
+            link.write_text("a" * 4097, encoding="utf-8")
+            os.chmod(link, 0o600)
+            with self.assertRaises(ValueError):
+                BridgeConnection(state)
+
     def test_bridge_connection_rejects_non_loopback_or_prefixed_urls(self):
         with tempfile.TemporaryDirectory() as tmp:
             token = Path(tmp) / "agent.token"
