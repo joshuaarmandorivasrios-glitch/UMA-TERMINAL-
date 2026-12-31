@@ -20,6 +20,7 @@ from pathlib import Path
 MAX_PROJECTS = 100
 MAX_ENTRIES = 300
 MAX_FILE_BYTES = 256 * 1024
+MAX_REGISTRY_BYTES = 1024 * 1024
 PROTECTED_PARTS = {
     ".git", ".uma", ".ssh", ".aws", ".config", ".gnupg",
     ".npm", ".pki", "keychains", "node_modules", ".venv",
@@ -45,7 +46,11 @@ def _safe_component(value: str) -> bool:
 class ProjectRegistry:
     def __init__(self, state_dir=None):
         self.state_dir = Path(state_dir or (Path.home() / ".uma")).expanduser()
+        if self.state_dir.is_symlink():
+            raise ProjectError("La carpeta de estado no puede ser un enlace simbólico")
         self.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not self.state_dir.is_dir() or self.state_dir.is_symlink():
+            raise ProjectError("La carpeta de estado no es segura")
         os.chmod(self.state_dir, 0o700)
         self.file = self.state_dir / "projects.json"
         self.projects = []
@@ -53,11 +58,35 @@ class ProjectRegistry:
         self._load()
 
     def _load(self):
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0)
         try:
-            os.chmod(self.file, 0o600)
-            raw = json.loads(self.file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            fd = os.open(str(self.file), flags)
+        except FileNotFoundError:
             raw = {}
+        except OSError:
+            raise ProjectError("El registro de proyectos no se puede abrir de forma segura") from None
+        else:
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_REGISTRY_BYTES:
+                    raise ProjectError("El registro de proyectos no es regular o supera el límite")
+                chunks = []
+                total = 0
+                while total <= MAX_REGISTRY_BYTES:
+                    chunk = os.read(fd, min(65536, MAX_REGISTRY_BYTES + 1 - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                if total > MAX_REGISTRY_BYTES:
+                    raise ProjectError("El registro de proyectos supera el límite")
+                try:
+                    raw = json.loads(b"".join(chunks).decode("utf-8"))
+                except (ValueError, UnicodeError, RecursionError):
+                    raise ProjectError("El registro de proyectos está dañado; se conserva sin sobrescribir") from None
+            finally:
+                os.close(fd)
         rows = raw.get("projects", []) if isinstance(raw, dict) else []
         active = raw.get("active_id") if isinstance(raw, dict) else None
         clean = []
@@ -98,6 +127,14 @@ class ProjectRegistry:
                 os.fsync(stream.fileno())
             os.replace(str(temp), str(self.file))
             os.chmod(self.file, 0o600)
+            try:
+                directory_fd = os.open(str(self.state_dir), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                pass
         finally:
             try:
                 temp.unlink()
