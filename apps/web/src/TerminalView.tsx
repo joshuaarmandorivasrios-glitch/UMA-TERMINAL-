@@ -28,6 +28,7 @@ const MAX_SESSION_BUFFER = 180000;
 
 export default function TerminalView({ onExit, projectId }: { onExit: () => void; projectId?: string }) {
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [activeLimit, setActiveLimit] = useState(6);
   const [activeId, setActiveId] = useState("");
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
@@ -53,6 +54,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
   const refresh = useCallback(async () => {
     const data = await api("/api/terminal/sessions") as SessionList;
     setSessions(data.sessions || []);
+    setActiveLimit(Number.isInteger(data.active_limit) ? data.active_limit : 6);
     return data.sessions || [];
   }, []);
 
@@ -168,6 +170,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
       bootPromiseRef.current = (async () => {
         const data = await api("/api/terminal/sessions") as SessionList;
         const rows = data.sessions || [];
+        setActiveLimit(Number.isInteger(data.active_limit) ? data.active_limit : 6);
         if (rows.some((item) => item.status === "running")) return rows;
         const terminal = termRef.current;
         const next = await api("/api/terminal/sessions", "POST", {
@@ -341,11 +344,11 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
     <header className="terminal-full-head">
       <div className="terminal-brand"><TerminalSquare size={18}/><div><strong>UMA TERMINAL</strong><span>{active ? active.title + " · " + (active.project_name || "UMA") + " · " + active.id.slice(0, 8) : "GESTOR DE SESIONES"}</span></div></div>
       <div className="terminal-controls">
-        <span className={connected ? "terminal-live" : "terminal-offline"}>{connected ? <Wifi size={14}/> : <WifiOff size={14}/>} {connected ? runningCount + " SESIÓN(ES) ACTIVA(S)" : "SIN SESIÓN ACTIVA"}</span>
+        <span className={connected ? "terminal-live" : "terminal-offline"}>{connected ? <Wifi size={14}/> : <WifiOff size={14}/>} {connected ? runningCount + " / " + activeLimit + " SESIÓN(ES) ACTIVA(S)" : "SIN SESIÓN ACTIVA"}</span>
         <button className="terminal-icon-btn" onClick={() => setExpanded(!expanded)} title={expanded ? "Salir de pantalla completa" : "Ampliar terminal"}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
         {active && <button className="terminal-icon-btn" onClick={() => active && openDialog("rename", active)} disabled={busy} title="Renombrar sesión"><Pencil size={15}/></button>}
         <button className="terminal-icon-btn" onClick={() => void refreshSessions()} disabled={refreshing} title="Actualizar sesiones"><RefreshCw size={15}/></button>
-        <button className="terminal-start" onClick={() => void createSession()} disabled={busy || runningCount >= 3}><Plus size={14}/> Nueva terminal</button>
+        <button className="terminal-start" onClick={() => void createSession()} disabled={busy || runningCount >= activeLimit}><Plus size={14}/> Nueva terminal</button>
         {active?.status === "running" && <button className="terminal-stop" onClick={() => void stop()} disabled={busy}><Square size={13}/> Detener</button>}
         <button className="terminal-exit" onClick={onExit}>Volver al panel</button>
       </div>
