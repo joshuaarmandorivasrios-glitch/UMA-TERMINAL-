@@ -259,6 +259,14 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw)["reports"][0]["id"], item["id"])
 
+    def test_diagnostics_api_fails_closed_when_local_report_store_is_corrupt(self):
+        diagnostics_path = self.state / "diagnostics.json"
+        diagnostics_path.write_text("{broken", encoding="utf-8")
+        status, raw = self.request("/api/diagnostics")
+        self.assertEqual(status, 503)
+        self.assertIn("no se sobrescribió", json.loads(raw)["error"])
+        self.assertEqual(diagnostics_path.read_text(encoding="utf-8"), "{broken")
+
     def test_diagnostics_api_rejects_cross_origin_report(self):
         status, _ = self.request("/api/diagnostics/report", method="POST",
                                  headers={"Origin":"https://attacker.example","Content-Type":"application/json"},
