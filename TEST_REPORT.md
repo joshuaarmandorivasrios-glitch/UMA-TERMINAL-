@@ -375,3 +375,5 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 ## Integración Android — intérprete Python embebido (en validación)
 
 Se añadió Chaquopy 17.2.0 y Python 3.14 a la APK, incluyendo los módulos Python del repositorio excluyendo pruebas. El bootstrap Android verifica importación de módulos del núcleo y una ejecución de prueba de subprocess. Esta incorporación todavía no acredita que el Agent Bridge, el scheduler, las toolchains ni la consola completa funcionen en Android; cada subsistema necesita adaptadores y pruebas específicas. La prueba del emulador debe registrar PYTHON_CORE_IMPORTS_OK y PYTHON_SUBPROCESS_OK además de XTERM_READY, PTY_STARTED y PTY_IO_OK.
+
+La prueba Android integrada ahora verifica la PTY Python real del núcleo y el arranque/renderizado de Operations Studio; no depende únicamente del shell JNI aislado.

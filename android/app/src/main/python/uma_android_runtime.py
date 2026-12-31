@@ -1,6 +1,7 @@
 """Embedded UMA runtime and local services for the standalone Android app."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import importlib
 import json
@@ -9,6 +10,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 
@@ -97,6 +99,21 @@ def start_services(project_root: str, state_dir: str, dist_dir: str) -> str:
         diagnostics = DiagnosticStore(state)
         agents = AgentRegistry(state)
         terminal = TerminalManager(root, state_dir=state / "terminal", project_registry=projects)
+        terminal_probe = terminal.create(title="Prueba interna Android")
+        try:
+            terminal.write(terminal_probe["id"], "printf 'UMA_ANDROID_CORE_PTY_OK\\n'\\n")
+            deadline = time.monotonic() + 6
+            terminal_output = ""
+            while time.monotonic() < deadline:
+                chunk = terminal.read(terminal_probe["id"], 0)
+                terminal_output = base64.b64decode(chunk["data"]).decode("utf-8", "replace")
+                if "UMA_ANDROID_CORE_PTY_OK" in terminal_output:
+                    break
+                time.sleep(0.1)
+            if "UMA_ANDROID_CORE_PTY_OK" not in terminal_output:
+                raise RuntimeError("La PTY Python no completó su prueba de entrada/salida")
+        finally:
+            terminal.close(terminal_probe["id"])
 
         bridge = ThreadingHTTPServer(
             ("127.0.0.1", 0),
@@ -130,6 +147,7 @@ def start_services(project_root: str, state_dir: str, dist_dir: str) -> str:
             "console_port": console.server_address[1],
             "agent_port": bridge.server_address[1],
             "project_count": len(projects.list_projects()["projects"]),
+            "terminal_smoke_ok": True,
             "python": sys.version.split()[0],
         }, separators=(",", ":"))
 

@@ -80,11 +80,11 @@ jobs:
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.uma.mobile.debug/com.uma.mobile.MainActivity
             sleep 5
-            adb logcat -d -s UMA_PTY:I UMA_PTY:E UMA_PYTHON:I UMA_PYTHON:E > /tmp/uma-pty-smoke.log
+            adb logcat -d -s UMA_PTY:I UMA_PTY:E UMA_PYTHON:I UMA_PYTHON:E UMA_APP:I UMA_APP:E > /tmp/uma-pty-smoke.log
             cat /tmp/uma-pty-smoke.log
             grep -q "PYTHON_RUNTIME_READY" /tmp/uma-pty-smoke.log
             grep -q "PYTHON_CORE_IMPORTS_OK" /tmp/uma-pty-smoke.log
             grep -q "PYTHON_SUBPROCESS_OK" /tmp/uma-pty-smoke.log
-            grep -q "XTERM_READY" /tmp/uma-pty-smoke.log
-            grep -q "PTY_STARTED" /tmp/uma-pty-smoke.log
-            grep -q "PTY_IO_OK" /tmp/uma-pty-smoke.log
+            grep -q "OPERATIONS_STUDIO_SERVER_READY" /tmp/uma-pty-smoke.log
+            grep -q "OPERATIONS_STUDIO_READY" /tmp/uma-pty-smoke.log
+            grep -q "PYTHON_CORE_PTY_OK" /tmp/uma-pty-smoke.log

@@ -42,3 +42,5 @@ La prueba Android comprueba importación de módulos del núcleo y una llamada c
 
 
 La APK incluye ahora el build de Operations Studio y arranca el Agent Runtime, Agent Bridge, scheduler y API de consola en loopback dentro del proceso de la aplicación. El acceso HTTP se limita a 127.0.0.1 y la política de red de Android permite cleartext solo para loopback. La interfaz se sirve desde el mismo origen local para evitar CORS y no se abre ningún puerto LAN/Internet.
+
+La validación integrada de Android inicia una sesión real con el TerminalManager Python, envía una instrucción fija, comprueba el eco de salida y cierra la sesión antes de mostrar Operations Studio. La PTY nativa JNI permanece como ruta de recuperación de la preview, no como sustituto del gestor de sesiones integrado.

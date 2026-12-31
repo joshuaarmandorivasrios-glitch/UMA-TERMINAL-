@@ -74,6 +74,7 @@ class MainActivity : Activity() {
                 pythonServicesStarted = true
                 Log.i("UMA_PYTHON", "PYTHON_CORE_IMPORTS_OK")
                 Log.i("UMA_PYTHON", "PYTHON_SUBPROCESS_OK")
+                if (result.optBoolean("terminal_smoke_ok")) Log.i("UMA_PYTHON", "PYTHON_CORE_PTY_OK")
                 Log.i("UMA_APP", "OPERATIONS_STUDIO_SERVER_READY port=$port")
                 mainHandler.post {
                     status.text = "NÚCLEO UMA ACTIVO"
