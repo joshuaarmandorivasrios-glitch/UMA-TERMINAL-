@@ -105,6 +105,20 @@ class ProjectRegistryTests(unittest.TestCase):
         with self.assertRaises(ProjectError):
             self.registry.workspace_read(project["id"], "folder")
 
+    def test_nul_bytes_and_backslash_paths_are_rejected(self):
+        project = self.registry.add("Proyecto Alfa", str(self.root))
+        binary = self.root / "binary.dat"
+        binary.write_bytes(b"safe\0secret")
+        listing = self.registry.workspace_list(project["id"], ".")
+        entry = next(item for item in listing["entries"] if item["name"] == "binary.dat")
+        self.assertFalse(entry["readable"])
+        with self.assertRaises(ProjectError):
+            self.registry.workspace_read(project["id"], "binary.dat")
+        with self.assertRaises(ProjectError):
+            self.registry.workspace_read(project["id"], r"src\main.py")
+        with self.assertRaises(ProjectError):
+            self.registry.workspace_read(project["id"], "src/\0main.py")
+
     def test_public_listing_does_not_expose_absolute_paths(self):
         self.registry.add("Proyecto Alfa", str(self.root))
         payload = json.dumps(self.registry.list_projects())
