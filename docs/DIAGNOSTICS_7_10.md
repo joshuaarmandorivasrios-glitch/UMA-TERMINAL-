@@ -1,62 +1,76 @@
 # Diagnósticos generales de los bloques 7–10
 
-Fecha de revisión: 30-12-2026  
-Rama: `feat/uma-real-workspace-v1`  
-Alcance: revisión estática del código y contratos guardados en GitHub. No sustituye la ejecución de CI ni las pruebas locales en Termux/Android.
+Fecha de actualización: 31-12-2026  
+Rama: feat/uma-complete-dev-terminal-v1  
+Alcance: dos auditorías estáticas del código y contratos del repositorio, complementadas con la matriz de CI. No sustituyen la ejecución local en Termux ni la validación manual del Samsung Android.
 
-## Diagnóstico 1 — seguridad y límites de confianza
+## Diagnóstico 1 — seguridad, almacenamiento y límites de confianza
 
-### Controles presentes en la rama
-- Agent Bridge rechaza binds distintos de `127.0.0.1`.
-- El token del agente y el token humano son distintos; los archivos se guardan con permisos privados y no se imprimen en los logs.
-- Los archivos de credenciales deben quedar fuera de la raíz del proyecto y no pueden compartir la misma ruta.
-- Las aprobaciones son de un solo uso, ligadas al trabajo, proyecto, índice y huella exacta; caducan a los cinco minutos.
-- El runtime valida los pasos y las rutas, rechaza enlaces simbólicos en los componentes existentes y limita tamaño y cantidad de trabajos.
-- Los procesos aprobados usan grupos POSIX para facilitar cancelación y limpieza de procesos hijos normales.
-- La auditoría SHA-256 detecta alteraciones; el kill switch bloquea nuevas tareas y solicita cancelar las activas.
-- Los archivos de estado tienen límites de tamaño, resultados compactados e historial de logs acotado.
-- La restauración rechaza rutas de escape, enlaces, archivos especiales, checksum enlazado y destino raíz; el backup requiere detener los servicios.
+### Controles verificados en el código actual
 
-### Riesgos residuales explícitos
-- UMA no es un sandbox: los comandos aprobados conservan los permisos del usuario.
-- La validación de rutas no elimina todas las carreras TOCTOU; un proceso hijo que cree una nueva sesión puede escapar de la gestión normal del grupo.
-- No hay identidad criptográfica, scopes ni cuotas independientes por agente. Los límites siguen siendo compartidos por instancia/proyecto.
-- Los tokens locales no tienen expiración ni rotación automática.
-- La auditoría tiene un límite de tamaño y falla de forma cerrada; todavía no hay una rotación/archivo de auditoría autenticado.
-- Los respaldos no están cifrados ni firmados. SHA-256 comprueba integridad respecto al sidecar, no la autenticidad del origen.
-- No hay transporte remoto seguro. No se debe exponer el Agent Bridge ni crear túneles públicos.
+- Agent Bridge escucha exclusivamente en loopback; no acepta bind público.
+- El token de agente y el token humano de aprobación son distintos. El token humano no se entrega a la consola web ni al complemento.
+- Las aprobaciones de operaciones sensibles se ligan al trabajo, proyecto, índice y huella exacta; son de un solo uso y caducan.
+- Lecturas de archivos, escrituras y borrados del runtime usan descriptores, rechazo de enlaces simbólicos y límites de tamaño. Las escrituras usan temporal exclusivo y reemplazo atómico; los borrados usan un nombre temporal de retirada y backup.
+- La apertura de las raíces del proyecto y del estado recorre componentes mediante descriptores sin seguir symlinks. El runtime rechaza carpetas de estado que sean raíz, ancestro o descendiente del proyecto.
+- Los backups de archivos modificados o eliminados se guardan bajo un directorio privado abierto mediante descriptor, con nombre aleatorio, creación exclusiva y sincronización.
+- La restauración de archivos de estado abre archivo y checksum sin seguir symlinks, verifica tamaño y SHA-256, copia el respaldo a una instantánea temporal y extrae exactamente esa instantánea. Solo admite archivos regulares y directorios, rechaza rutas de escape y límites excedidos, extrae en staging privado y cambia el estado mediante rename relativo al descriptor del directorio padre. Si el cambio falla, intenta restaurar el estado anterior.
+- La limpieza de staging y del estado anterior recorre directorios mediante descriptores y no sigue enlaces.
+- La auditoría mantiene una cadena SHA-256, valida registros antes de añadir nuevos y serializa verificaciones/escrituras entre instancias mediante un archivo de bloqueo privado y flock. Si la cadena o el bloqueo no se pueden verificar, falla de forma cerrada.
+- El kill switch se persiste con archivo temporal aleatorio exclusivo, descriptor de directorio, fsync y reemplazo atómico.
+- La consola web valida Host/Origin, escucha en loopback, limita respuestas, oculta contenido sensible y mantiene las aprobaciones fuera del navegador.
 
-### Resultado
-Los límites críticos de exposición local y separación de credenciales están reforzados. La seguridad sigue dependiendo del usuario local y del sistema operativo; no se declara aislamiento fuerte ni multiusuario.
+### Riesgos residuales que no se deben ocultar
 
-## Diagnóstico 2 — arquitectura, recuperación e integración
+- UMA no es un sandbox del sistema operativo. La terminal PTY y los comandos aprobados se ejecutan con los permisos del usuario local.
+- El proceso aprobado puede crear procesos hijos o sesiones separadas; los grupos POSIX no garantizan controlar procesos que se desacoplan deliberadamente.
+- Algunas operaciones de listado/búsqueda y metadatos todavía usan APIs de rutas. No se deben presentar como un aislamiento fuerte frente a un atacante local concurrente.
+- Los tokens locales no tienen expiración ni rotación automática. Faltan identidad criptográfica separada, scopes por herramienta y cuotas independientes por agente/dispositivo.
+- SHA-256 con sidecar detecta corrupción respecto al checksum, pero no autentica el origen del respaldo. Los respaldos aún no están cifrados ni firmados.
+- La auditoría aporta evidencia de alteración y serializa escritores cooperantes, pero un usuario/proceso con control completo del mismo directorio puede reemplazar tanto el log como el bloqueo.
+- El límite de auditoría requiere archivado verificado; todavía no existe rotación autenticada automática.
+- El relay remoto sigue experimental y no desplegado. No se permite abrir el Agent Bridge a LAN/Internet ni crear túneles improvisados.
 
-### Controles presentes en la rama
-- Los trabajos que quedan `queued` o `running` al reiniciar se marcan como fallidos y no se reproducen automáticamente.
-- Las aprobaciones anteriores se eliminan al recuperar o reanudar un trabajo.
-- El scheduler crea automatizaciones desactivadas, reclama los intervalos antes del despacho y prefiere omitir una ejecución a duplicarla tras un crash.
-- El scheduler valida registros, limita tamaño y revierte cambios en memoria si falla la persistencia en altas, activaciones o eliminaciones.
-- El MCP actual es un adaptador stdio local con catálogo acotado; no recibe el token humano.
-- La consola web sigue siendo una superficie de lectura; las operaciones sensibles pasan por CLI/Agent Bridge y aprobación local.
-- El contrato de plataforma identifica POSIX PTY como backend activo y Windows ConPTY como pendiente.
+### Resultado del diagnóstico 1
 
-### Límites de arquitectura
-- El scheduler usa intervalos fijos; no implementa cron, zonas horarias, DST, condiciones, reintentos ni idempotencia durable completa.
-- El despacho es conservador: puede omitirse un intervalo si el proceso cae después de reclamarlo y antes de enviar el trabajo.
-- MCP aún no se ha validado con SDK oficial ni con cliente real.
-- El cambio de proyecto en el explorador no cambia la raíz autorizada del Agent Bridge ya iniciado.
-- Windows ConPTY, aplicación Android nativa y empaquetado desktop no están implementados.
-- ChatGPT y otros agentes externos no están conectados al teléfono.
+Las rutas críticas de modificación, borrado, backup, restauración y auditoría ahora usan operaciones relativas a descriptores y pruebas negativas específicas. Se redujo el riesgo de symlink/TOCTOU, pero no se declara sandbox, protección frente al mismo usuario ni seguridad multiusuario.
 
-### Resultado
-La arquitectura local está delimitada y sus capacidades se describen sin prometer funciones ausentes. Los bloques 7–10 pueden considerarse implementados en su base local, pero no cerrados como entrega validada hasta superar CI y la prueba en Termux/Brave.
+## Diagnóstico 2 — arquitectura, recuperación, herramientas y producto
 
-## Puertas de cierre pendientes
+### Controles y capacidades verificadas
 
-1. CI del commit final en GitHub Actions: compilación, matriz Python y todos los tests.
-2. Sincronización de la rama en Termux y ejecución completa de `bash uma.sh test`.
-3. Validación manual en Brave: terminal, proyectos, Git de solo lectura, cola, aprobaciones, kill switch, auditoría, MCP stdio, scheduler y backup/restore en una carpeta de prueba.
-4. Revisión de cualquier fallo y segundo pase de pruebas.
-5. Solo después, decidir con autorización explícita si se instala un cliente MCP externo o se diseña un relay HTTPS.
+- Runtime local, Agent Bridge, scheduler, registro de proyectos, Git workspace, diagnósticos, consola local y terminal PTY tienen pruebas automatizadas.
+- La consola web se ejecuta localmente en el dispositivo: API en 127.0.0.1:4174 y Vite de desarrollo en 127.0.0.1:5173. Vercel no es necesario para el runtime ni la vista previa.
+- La terminal PTY es una sesión real del operador local; no es una simulación ni un shell entregado al Agent Bridge.
+- El workspace web lista y lee archivos permitidos; sigue siendo de solo lectura. Git en la web expone consultas; las mutaciones sensibles quedan en CLI con confirmación.
+- El Project Runner detecta tareas para Node.js (npm, pnpm, Yarn y Bun), Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make. Ejecuta argv sin shell=True, solo tras seleccionar una tarea. No instala paquetes automáticamente.
+- UMA ofrece detección de gestores de paquetes, planes de herramientas de desarrollo y entornos Linux rootless opcionales. Esas capas son adaptadores al sistema disponible, no un kernel Linux propio ni root real de Android.
+- El scheduler actual usa intervalos fijos, registros persistentes y política conservadora at-most-once; no implementa cron completo, zonas horarias/DST, reintentos ni idempotencia durable de extremo a extremo.
+- El adaptador MCP stdio local existe, pero no equivale a una conexión operativa de ChatGPT ni ha sido validado con un cliente real.
+- El complemento personal y privado UMA Companion ya existe (v0.1.0; ID plugins_6b35cbb243948191a1dac70932c60331), con cuatro Skills. El release actual es Skills-only: no expone herramientas operativas ni está conectado al dispositivo. Se actualizará ese mismo complemento después de estabilizar el núcleo y validar Android.
+- El relay HTTPS no está desplegado. No se ha abierto acceso remoto.
+- No existe todavía proyecto Gradle, AndroidManifest ni APK en esta rama. La app Android nativa y su runtime independiente siguen pendientes.
+- Windows ConPTY y el paquete desktop tampoco están implementados.
 
-No hacer merge a `main`, despliegues ni conexiones externas como parte de estos diagnósticos.
+### Resultado del diagnóstico 2
+
+UMA ya supera una terminal básica en amplitud de arquitectura: integra proyectos, agentes, trabajos con aprobación, scheduler, auditoría, backups, Git, terminal PTY, diagnóstico y detección/ejecución de tareas multi-lenguaje. Sin embargo, todavía no se puede afirmar que la entrega instalada sea más avanzada que Termux hasta probar el producto Android independiente y completar sus adaptadores.
+
+## Validación automatizada
+
+- Agent Bridge Tests run 52995620648: success en Python 3.9, 3.11 y 3.14.
+- Incluye runtime, Agent Bridge, proyectos, Git, agentes, diagnósticos, consola, PTY, relay, capacidades, auditoría con bloqueo concurrente, restauración de respaldos, MCP, scheduler, Project Runner y sintaxis Bash.
+- Web Console Build run 52979284877: TypeScript y Vite build aprobados.
+- La validación CI no demuestra que el entorno Android tenga todas las herramientas disponibles; falta prueba en el dispositivo real.
+
+## Puertas de cierre antes del diseño y APK
+
+1. Sincronizar la rama de trabajo en Termux y ejecutar la suite local completa con `bash uma.sh test`.
+2. Levantar la vista previa local con `bash uma-web.sh dev` y validar en Brave la API, proyectos, workspace, Git de lectura, PTY, trabajos, eventos y diagnósticos.
+3. Validar backup/restore con una carpeta de prueba, scheduler, kill switch, auditoría y permisos; nunca usar datos importantes en la primera restauración.
+4. Registrar errores reales y corregirlos en un bloque integrado; repetir CI y suite local.
+5. Ejecutar un segundo diagnóstico general sobre el resultado observado en el Samsung.
+6. Solo después cerrar la arquitectura Android nativa, definir el diseño final, crear el logo y empaquetar el APK.
+7. Actualizar UMA Companion y validar conexión solo después de que el núcleo local y los permisos estén estabilizados.
+
+No hacer merge a main, despliegues ni conexiones remotas como parte de estos diagnósticos. GitHub sigue siendo repositorio y CI opcional; UMA debe funcionar localmente.
