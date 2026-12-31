@@ -507,12 +507,45 @@ class AgentRuntime:
         self.kill_switch_engaged = True
         persisted = False
         try:
-            payload = json.dumps({"engaged": True, "time": time.time()}) + "\n"
-            tmp = self.kill_switch_file.with_suffix(".tmp")
-            tmp.write_text(payload, encoding="utf-8")
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, self.kill_switch_file)
-            persisted = True
+            required = (os.open, os.rename, os.unlink)
+            if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
+                    or any(fn not in getattr(os, "supports_dir_fd", set()) for fn in required)):
+                raise OSError("descriptor-relative file operations are unavailable")
+            state_fd = os.open(
+                str(self.state),
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+            )
+            temp_name = ".kill-switch-" + secrets.token_hex(16) + ".tmp"
+            temp_fd = None
+            try:
+                temp_fd = os.open(
+                    temp_name,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                    0o600,
+                    dir_fd=state_fd,
+                )
+                payload = (json.dumps({"engaged": True, "time": time.time()}) + "\n").encode("utf-8")
+                view = memoryview(payload)
+                while view:
+                    written = os.write(temp_fd, view)
+                    if written <= 0:
+                        raise OSError("short write")
+                    view = view[written:]
+                os.fsync(temp_fd)
+                os.close(temp_fd)
+                temp_fd = None
+                os.rename(temp_name, self.kill_switch_file.name,
+                          src_dir_fd=state_fd, dst_dir_fd=state_fd)
+                os.fsync(state_fd)
+                persisted = True
+            finally:
+                if temp_fd is not None:
+                    os.close(temp_fd)
+                try:
+                    os.unlink(temp_name, dir_fd=state_fd)
+                except FileNotFoundError:
+                    pass
+                os.close(state_fd)
         except OSError:
             # The in-memory switch remains engaged for this process lifetime.
             pass
