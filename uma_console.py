@@ -38,6 +38,28 @@ def is_loopback_host(host: str) -> bool:
         return False
 
 
+
+
+def is_allowed_local_origin(origin: str, hostname: str, host_port: int | None,
+                            server_port: int) -> bool:
+    """Accept same-origin requests and the one fixed local Vite development origin."""
+    try:
+        parsed = urllib.parse.urlsplit(origin)
+        origin_host = parsed.hostname or ""
+        origin_port = parsed.port
+    except ValueError:
+        return False
+    if (parsed.scheme != "http" or not is_loopback_host(origin_host)
+            or parsed.username or parsed.password or parsed.path not in ("", "/")
+            or parsed.query or parsed.fragment):
+        return False
+    same_origin = (origin_host.lower() == hostname.lower()
+                   and origin_port == host_port == server_port)
+    vite_dev_origin = (origin == "http://127.0.0.1:5173"
+                       and hostname.lower() == "127.0.0.1"
+                       and host_port == server_port)
+    return same_origin or vite_dev_origin
+
 def validate_bridge_url(value: str) -> str:
     parsed = urllib.parse.urlsplit(value)
     if parsed.scheme != "http" or not parsed.hostname or not is_loopback_host(parsed.hostname):
@@ -285,22 +307,10 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                 self._json(403, {"error": "host no permitido"})
                 return False
             origin = self.headers.get("Origin")
-            if origin:
-                try:
-                    parsed = urllib.parse.urlsplit(origin)
-                    origin_host = parsed.hostname or ""
-                    origin_port = parsed.port
-                except ValueError:
-                    self._json(403, {"error": "origen no permitido"})
-                    return False
-                if (parsed.scheme != "http" or not is_loopback_host(origin_host)
-                        or parsed.username or parsed.password or parsed.path not in ("", "/")
-                        or parsed.query or parsed.fragment or origin_port != self.server.server_port):
-                    self._json(403, {"error": "origen no permitido"})
-                    return False
-                if origin_host.lower() != hostname.lower() or origin_port != host_port:
-                    self._json(403, {"error": "origen no coincidente"})
-                    return False
+            if origin and not is_allowed_local_origin(
+                    origin, hostname, host_port, self.server.server_port):
+                self._json(403, {"error": "origen local no permitido"})
+                return False
             return True
 
         def translate_path(self, path):
@@ -470,11 +480,9 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                 origin = self.headers.get("Origin", "")
                 host = self.headers.get("Host", "")
                 try:
-                    o = urllib.parse.urlsplit(origin)
                     h = urllib.parse.urlsplit("//" + host)
-                    same = (o.scheme == "http" and is_loopback_host(o.hostname or "")
-                            and (o.hostname or "").lower() == (h.hostname or "").lower()
-                            and o.port == h.port)
+                    same = is_allowed_local_origin(
+                        origin, h.hostname or "", h.port, self.server.server_port)
                 except ValueError:
                     same = False
                 if not same:
