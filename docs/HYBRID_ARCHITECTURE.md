@@ -61,6 +61,8 @@ Termux es el entorno temporal de desarrollo y validación en Android. No será e
 | Android nativo/APK | Pendiente; no hay proyecto Gradle |
 | Desktop Windows/ConPTY | Pendiente |
 
+La arquitectura de la aplicación Android independiente, su Toolchain Manager y las puertas de aceptación están especificadas en `docs/ANDROID_RUNTIME_PLAN.md`.
+
 ## Criterio de finalización
 
 No se declara UMA terminada solo por compilar. Se requiere CI, pruebas negativas, validación manual en Termux/Brave, dos diagnósticos generales, recuperación y auditoría. El empaquetado Android y la integración ChatGPT solo se aceptarán después de existir artefactos y pruebas de extremo a extremo.
