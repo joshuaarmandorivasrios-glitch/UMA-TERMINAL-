@@ -42,3 +42,13 @@ android {
         }
     }
 }
+
+tasks.register("copyTerminalAssets", Copy) {
+    from(file("../../apps/web/node_modules/@xterm/xterm/lib/xterm.js")) { into "xterm" }
+    from(file("../../apps/web/node_modules/@xterm/xterm/css/xterm.css")) { into "xterm" }
+    from(file("../../apps/web/node_modules/@xterm/addon-fit/lib/addon-fit.js")) { into "xterm" }
+    into("src/main/assets")
+}
+tasks.named("preBuild").configure {
+    dependsOn("copyTerminalAssets")
+}

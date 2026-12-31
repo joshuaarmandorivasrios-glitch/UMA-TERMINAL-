@@ -35,6 +35,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Install locked xterm.js assets
+        run: npm ci --prefix apps/web --no-audit --no-fund
       - name: Build debug APK
         run: gradle -p android assembleDebug --no-daemon
       - name: Smoke-test native PTY on Android emulator
