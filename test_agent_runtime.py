@@ -97,6 +97,18 @@ class AgentRuntimeTests(unittest.TestCase):
             AgentRuntime(self.root, linked, self.token)
         self.assertEqual(list(outside.iterdir()), [])
 
+    def test_secure_dir_fd_rejects_absolute_paths(self):
+        outside = Path(self.tmp.name) / "outside"
+        outside.mkdir()
+        with self.assertRaises(AgentError):
+            self.runtime._secure_dir_fd(str(outside))
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_project_reads_fail_closed_without_descriptor_relative_open(self):
+        with patch("agent_runtime.os.open", None):
+            with self.assertRaises(AgentError):
+                self.runtime._read_project_bytes("missing.txt", 1024)
+
     def test_corrupted_jobs_registry_fails_closed(self):
         self.runtime.jobs_file.write_text("{not-json", encoding="utf-8")
         with self.assertRaises(AgentError):
