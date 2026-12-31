@@ -13,6 +13,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from uma_audit import AuditError, HashChainAuditLog
+
 
 def inspect_token(path: Path):
     """Valida un token privado sin seguir symlinks ni devolver su contenido."""
@@ -91,10 +93,29 @@ def diagnose(state: Path, root: Path):
     add("OK" if python_ok else "ERROR", "Python",
         sys.version.split()[0] + (" · compatible" if python_ok else " · se requiere Python 3.10 o superior"))
 
-    for filename in ("agent_bridge.py", "agent_runtime.py", "uma_console.py", "uma_terminal.py", "uma_scheduler.py"):
+    for filename in (
+        "agent_bridge.py", "agent_runtime.py", "uma_console.py", "uma_terminal.py",
+        "uma_scheduler.py", "uma_backup.py", "uma_audit.py", "uma_mcp.py",
+        "uma_projects.py", "uma_run.py", "uma_devtools.py", "uma_packages.py",
+        "uma_linux_env.py", "agentctl.py",
+    ):
         add("OK" if (root / filename).is_file() else "ERROR",
             "Código " + filename,
             "Encontrado." if (root / filename).is_file() else "Falta el archivo.")
+
+    audit_path = state / "agent-audit.jsonl"
+    if state_safe and audit_path.is_symlink():
+        add("ERROR", "Auditoría local", "El archivo de auditoría es un enlace simbólico.")
+    elif state_safe and audit_path.is_file():
+        try:
+            audit = HashChainAuditLog(audit_path)
+            report = audit.verify()
+            add("OK" if report.get("valid") else "ERROR", "Auditoría local",
+                "%s registro(s) verificados." % report.get("records", 0))
+        except (AuditError, OSError):
+            add("ERROR", "Auditoría local", "No se pudo verificar la cadena; no se modificó el registro.")
+    else:
+        add("WARN", "Auditoría local", "Todavía no existe un registro persistido.")
 
     for label, filename in (("Token Agent Bridge", "agent.token"),
                             ("Token de aprobación", "agent-approval.token")):
