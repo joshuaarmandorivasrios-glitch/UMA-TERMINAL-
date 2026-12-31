@@ -79,6 +79,18 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(recovered["status"], "failed")
         self.assertIn("reinicio", recovered["error"])
 
+    def test_runtime_rejects_symlinked_state_directory(self):
+        outside = Path(self.tmp.name) / "outside-state"
+        outside.mkdir()
+        linked = Path(self.tmp.name) / "linked-state"
+        try:
+            linked.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AgentError):
+            AgentRuntime(self.root, linked, self.token)
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_corrupted_jobs_registry_fails_closed(self):
         self.runtime.jobs_file.write_text("{not-json", encoding="utf-8")
         with self.assertRaises(AgentError):
