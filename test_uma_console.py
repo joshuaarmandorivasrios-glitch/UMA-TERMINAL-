@@ -342,6 +342,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(status, 503)
         payload = json.loads(raw)
         self.assertRegex(payload["diagnostic_id"], r"^UMA-\d{8}-[A-F0-9]{6}$")
+        self.assertIn("simulated bridge failure", payload["error"])
         status, raw = self.request("/api/diagnostics")
         self.assertEqual(status, 200)
         reports = json.loads(raw)["reports"]
