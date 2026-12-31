@@ -27,6 +27,7 @@ from uma_git import GitWorkspace, GitError
 from uma_diagnostics import DiagnosticStore
 from uma_agents import AgentRegistry
 from uma_telemetry import collect_telemetry
+from uma_tool_inventory import collect_tool_inventory
 
 
 def is_loopback_host(host: str) -> bool:
@@ -344,6 +345,8 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             parsed = urllib.parse.urlsplit(self.path)
             if parsed.path == "/api/telemetry":
                 return self._json(200, collect_telemetry())
+            if parsed.path == "/api/tools":
+                return self._json(200, collect_tool_inventory())
             if parsed.path == "/api/status":
                 try:
                     value = bridge.get("/health")
