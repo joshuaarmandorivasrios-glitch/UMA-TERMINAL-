@@ -83,7 +83,9 @@ class TerminalManager:
                     raw = json.loads(b"".join(chunks).decode("utf-8"))
                 except (ValueError, UnicodeError, RecursionError):
                     raise TerminalError("El historial de terminal está dañado; se conserva sin sobrescribir") from None
-                rows = raw.get("sessions", []) if isinstance(raw, dict) else []
+                if not isinstance(raw, dict) or not isinstance(raw.get("sessions", []), list):
+                    raise TerminalError("El historial de terminal tiene una estructura inválida; se conserva sin sobrescribir")
+                rows = raw.get("sessions", [])
             finally:
                 os.close(fd)
         clean = []
