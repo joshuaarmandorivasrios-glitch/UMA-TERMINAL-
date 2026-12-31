@@ -77,7 +77,7 @@ def build_command(manager, action, package=None, *, confirmed=False):
     if action in {"install", "remove", "search"}:
         package = _valid_name(package)
     template = getattr(manager, action)
-    args = [part.replace("{name}", package) for part in template]
+    args = [part.replace("{name}", package or "") for part in template]
     if confirmed and action in {"install", "remove", "update", "upgrade"}:
         confirmation = {
             "winget": ("--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"),

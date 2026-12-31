@@ -73,5 +73,15 @@ class PackageManagerTests(unittest.TestCase):
         self.assertEqual(packages.build_command(pacman, "install", "git", confirmed=True),
                          ["/usr/bin/pacman", "-S", "git", "--noconfirm"])
 
+    def test_update_upgrade_and_list_work_without_package_name(self):
+        manager = packages.Manager("apt", "/usr/bin/apt", "debian", ("install", "{name}"),
+                                   ("remove", "{name}"), ("search", "{name}"), ("update",),
+                                   ("upgrade",), ("list", "--installed"))
+        self.assertEqual(packages.build_command(manager, "update"), ["/usr/bin/apt", "update"])
+        self.assertEqual(packages.build_command(manager, "upgrade", confirmed=True),
+                         ["/usr/bin/apt", "upgrade", "-y"])
+        self.assertEqual(packages.build_command(manager, "list"),
+                         ["/usr/bin/apt", "list", "--installed"])
+
 if __name__ == "__main__":
     unittest.main()
