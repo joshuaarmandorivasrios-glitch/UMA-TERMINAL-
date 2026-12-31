@@ -55,3 +55,10 @@
 - Esta vista previa no es una aplicación Android nativa. El repositorio aún necesita un proyecto Android, empaquetado reproducible, gestión del ciclo de vida en segundo plano, permisos y pruebas de instalación/actualización antes de poder generar una APK fiable.
 - El complemento privado de ChatGPT versión 0.1.1 contiene instrucciones/skills, no herramientas operativas conectadas. La conexión autorizada requiere implementar y probar su servicio de integración; no debe anunciarse como terminada hasta completar pruebas de extremo a extremo.
 - GitHub Actions ha presentado ejecuciones `startup_failure` sin jobs creados. Eso apunta a un fallo previo al inicio de los jobs; no demuestra que los tests fallen ni permite afirmar que hayan pasado. La ejecución local de la batería completa es necesaria mientras se investiga la infraestructura.
+
+
+## Telemetría local del host
+
+La API local `/api/telemetry` y Operations Studio muestran una instantánea de bajo riesgo con plataforma, arquitectura, versión de Python, núcleos lógicos, carga promedio cuando el host la ofrece, memoria disponible cuando puede leerse desde el sistema y espacio libre/total del volumen HOME. La captura no recopila lista de procesos, nombres de usuario, rutas de proyectos ni contenido de archivos y funciona aunque Agent Bridge esté apagado.
+
+Límites: no representa porcentaje instantáneo de uso de CPU, temperatura, batería, GPU ni sensores específicos del fabricante. En Android, los valores dependen de lo que el proceso de la aplicación pueda leer; los campos no disponibles se muestran como tales. La telemetría no sustituye los permisos ni el diagnóstico del sistema operativo.
