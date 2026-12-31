@@ -34,11 +34,30 @@ def _require_safe_dirfd():
 
 
 def _open_directory(path, create=False):
-    """Open every absolute path component without following symlinks."""
+    """Open every absolute path component without following symlinks.
+
+    Android/Termux may deny opening '/' even though the app-private directory
+    is accessible. In that case, anchor traversal at the exact Android app
+    data directory alias and continue descriptor-relative from there.
+    """
     absolute = Path(os.path.abspath(os.fspath(path)))
-    fd = os.open(os.path.sep, _DIR_FLAGS)
     try:
-        for part in absolute.parts[1:]:
+        fd = os.open(os.path.sep, _DIR_FLAGS)
+        remaining = absolute.parts[1:]
+    except PermissionError:
+        parts = absolute.parts
+        if (len(parts) < 4 or parts[1:3] != ("data", "data")
+                or not parts[3] or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for ch in parts[3])):
+            raise
+        android_root = Path("/data/user/0") / parts[3]
+        expected = android_root.joinpath(*parts[4:])
+        canonical = Path(os.path.realpath(absolute))
+        if canonical != expected:
+            raise BackupError("La ruta Android no coincide con el directorio privado esperado")
+        fd = os.open(android_root, _DIR_FLAGS)
+        remaining = parts[4:]
+    try:
+        for part in remaining:
             if part in ("", ".", ".."):
                 raise BackupError("Ruta de directorio no válida")
             try:
