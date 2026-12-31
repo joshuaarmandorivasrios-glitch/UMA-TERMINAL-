@@ -31,7 +31,7 @@ La inspección lee manifiestos pequeños mediante descriptores y rechaza enlaces
 ```bash
 bash uma.sh run ID_DEL_PROYECTO node:dev
 bash uma.sh run ID_DEL_PROYECTO python:run
-bash uma.sh run ID_DEL_PROYECTO cargo:test --timeout 900
+bash uma.sh run ID_DEL_PROYECTO --timeout 900 cargo:test
 bash uma.sh run ID_DEL_PROYECTO node:dev -- --host 127.0.0.1
 bash uma.sh exec ID_DEL_PROYECTO -- python -m unittest discover -v
 ```
