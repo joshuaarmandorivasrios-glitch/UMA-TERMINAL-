@@ -78,7 +78,7 @@ class MainActivity : Activity() {
                 val indexFile = File(distDir, "index.html")
                 if (!indexFile.isFile) throw IOException("No se encontró Operations Studio empaquetado")
                 val indexHtml = indexFile.readText(Charsets.UTF_8)
-                val csp = "<meta http-equiv=\\"Content-Security-Policy\\" content=\\"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'\\">"
+                val csp = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'\">"
                 if (!indexHtml.contains("Content-Security-Policy")) {
                     if (!indexHtml.contains("<head>")) throw IOException("El HTML de Operations Studio no contiene head")
                     indexFile.writeText(indexHtml.replaceFirst("<head>", "<head>\n$csp"), Charsets.UTF_8)
