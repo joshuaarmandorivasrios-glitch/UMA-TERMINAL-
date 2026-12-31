@@ -406,8 +406,23 @@ class TerminalManager:
             return self._record(session)
 
     def close(self, sid):
+        """Close a live session or mark a persisted, already-ended session closed."""
+        if not isinstance(sid, str) or len(sid) != 32:
+            raise TerminalError("Sesión no válida")
+        with self.lock:
+            session = self.sessions.get(sid)
+            historical = next((item for item in self.history if item["id"] == sid), None)
+            if session is None:
+                if historical is None:
+                    raise TerminalError("Sesión no encontrada")
+                result = dict(historical)
+                result["status"] = "closed"
+                result["updated"] = time.time()
+                self._upsert_record(result)
+                return result
         result = self.stop(sid)
         result["status"] = "closed"
+        result["updated"] = time.time()
         with self.lock:
             self.sessions.pop(sid, None)
             self._upsert_record(result)
