@@ -24,7 +24,7 @@
 - La terminal POSIX PTY está implementada y fue probada manualmente en Termux/Android con Brave para comandos habituales.
 - La consola ahora usa xterm.js para interpretar ANSI, cursores, selección y entrada interactiva, con una barra táctil para teclas comunes. Aun así, no se garantiza compatibilidad total con todas las aplicaciones TUI: el transporte actual consulta la salida periódicamente y algunos programas complejos pueden requerir ajustes.
 - Windows ConPTY está identificado como adaptador planeado; no existe backend Windows funcional ni prueba en Windows.
-- Existe una vista previa Android nativa independiente en android/, con PTY POSIX JNI/C/NDK y xterm.js empaquetado offline, ejecutando /system/bin/sh sin depender de Termux. La preview es de una sola sesión y todavía no integra Python Agent Runtime, Agent Bridge, toolchains, SAF, servicios persistentes ni Operations Studio completo. No es todavía la aplicación UMA final.
+- La preview Android ya integra Python 3.14/Chaquopy, AgentRuntime, Agent Bridge, scheduler, ProjectRegistry, TerminalManager Python, diagnósticos, agentes y Operations Studio empaquetado; mantiene PTY JNI/C y xterm.js offline como recuperación. API y Bridge escuchan solo en loopback, con token efímero para /api, CSP y bloqueo de recursos externos. Siguen pendientes SAF, instalador de toolchains Android, servicio foreground, gestión UI de backup/auditoría/scheduler y validación física en Samsung. La APK no es aún la versión final.
 - El diseño visual definitivo permanece pendiente de la referencia visual que aportará el usuario.
 
 ## Automatizaciones
@@ -52,7 +52,7 @@
 
 ## Vista previa local y empaquetado
 - La consola web se puede desarrollar y revisar en Termux/Brave sin Vercel mediante `bash uma-web.sh install`, `build` y `dev`. El servidor de desarrollo escucha solo en loopback; las rutas `/api` se reenvían a la API local en el puerto 4174.
-- El proyecto Android nativo ya existe y CI construye una APK debug de vista previa. Falta validar instalación/actualización, PTY/xterm, señales y procesos en el Samsung; completar ciclo de vida/servicios, SAF, toolchains, Agent Runtime y Operations Studio integrado. La APK preview no representa la versión final ni sustituye la consola web completa.
+- CI ya compila y publica una APK debug de preview con el runtime Python y Operations Studio integrados. El run 53040527840 completó build y upload; su smoke test de emulador seguía en ejecución al actualizar esta nota. Falta validación en Samsung, SAF, servicio foreground, toolchain manager Android y completar la gestión de backups/auditoría/scheduler desde la UI. La APK preview no representa la versión final.
 - El complemento privado de ChatGPT versión 0.1.1 contiene instrucciones/skills, no herramientas operativas conectadas. La conexión autorizada requiere implementar y probar su servicio de integración; no debe anunciarse como terminada hasta completar pruebas de extremo a extremo.
 - GitHub Actions ha presentado ejecuciones `startup_failure` sin jobs creados. Eso apunta a un fallo previo al inicio de los jobs; no demuestra que los tests fallen ni permite afirmar que hayan pasado. La ejecución local de la batería completa es necesaria mientras se investiga la infraestructura.
 

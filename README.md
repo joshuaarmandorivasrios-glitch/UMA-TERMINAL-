@@ -296,7 +296,7 @@ El perfil `nova` comprueba Python, pip y Git, y muestra herramientas opcionales 
 
 Ejecuta `bash uma.sh doctor` para revisar Python, archivos del núcleo, permisos de tokens, Agent Bridge, API de consola, cola local, build web y vista previa. El comando es local, no muestra credenciales y no envía información a Internet. Los servicios apagados se informan como avisos o errores según el componente.
 
-Existe una vista previa nativa Android independiente en android/, con PTY POSIX nativa y xterm.js offline para /system/bin/sh dentro del sandbox privado, sin dependencia de Termux. Se construye como APK debug y se prueba en emulador mediante el workflow UMA Android Debug APK. Aún no integra Agent Runtime Python, toolchains, proyectos, servicios persistentes ni Operations Studio completo; todavía no es el APK final. Alcance y pendientes: android/README.md y docs/ANDROID_RUNTIME_PLAN.md.
+La preview Android en `android/` ya empaqueta Python 3.14/Chaquopy, AgentRuntime, Agent Bridge, scheduler, proyectos, sesiones PTY Python, diagnósticos y Operations Studio; conserva PTY JNI/C + xterm.js offline como recuperación. La API queda en loopback y exige token efímero; WebView aplica CSP y bloquea recursos externos. CI ya compiló y subió una APK preview; el smoke test del emulador seguía en ejecución y falta validar el Samsung físico. SAF, toolchains Android y servicio foreground siguen pendientes. Alcance: `android/README.md` y `docs/ANDROID_RUNTIME_PLAN.md`.
 
 ## Vista previa local en Android/Termux (sin Vercel)
 

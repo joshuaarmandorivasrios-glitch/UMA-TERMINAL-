@@ -63,7 +63,7 @@ UMA ya supera una terminal básica en amplitud de arquitectura: integra proyecto
 
 - Agent Bridge Tests run 53034226166: success en Python 3.9, 3.11 y 3.14. Incluye inventario de herramientas, gestores de paquetes, Project Runner, terminal, runtime, seguridad, backups, MCP, scheduler y bridge. Run 53034622857 vuelve a validar el ajuste más reciente de cierre de grupos de procesos.
 - Operations Studio build run 53033276500: success en TypeScript y Vite sobre la revisión que incorpora el inventario de herramientas sin rutas absolutas.
-- Android Debug APK: run 53032423746 compiló APK y xterm, pero el emulador no apareció en ADB sobre Ubuntu 26.04; el smoke test falló por infraestructura. Run 53034159958 se detuvo por HTTP 429 de Maven Central. Se fijó Ubuntu 24.04/API 34 y se añadió un espejo Maven; run 53034685104 debe validar la nueva ejecución.
+- Android Debug APK: run 53040527840 compiló Operations Studio, generó APK y subió el artefacto `uma-mobile-debug-apk-preview`. Al actualizar esta nota, el smoke test del emulador seguía en ejecución; no se declara aprobado. La ejecución usa Ubuntu 24.04, Android API 34 y Gradle 8.11.1.
 - La validación CI no demuestra que el entorno Android tenga todas las herramientas disponibles; falta prueba en el dispositivo real.
 
 ## Puertas de cierre antes del diseño y APK

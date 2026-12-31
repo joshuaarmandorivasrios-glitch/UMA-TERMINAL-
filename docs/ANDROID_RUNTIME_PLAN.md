@@ -48,18 +48,21 @@ Una instalación limpia de la APK debe iniciar UMA y ejecutar sus funciones sopo
 
 ## Estado de implementación — 31-12-2026
 
-Se añadió android/ con una aplicación Kotlin nativa independiente de Termux. La preview Android ahora incorpora backend PTY POSIX nativo JNI/C/NDK y xterm.js empaquetado offline en WebView. Ejecuta /system/bin/sh dentro del sandbox privado, transmite entrada/salida, redimensiona el PTY y cierra el grupo de procesos. El workflow instala JDK 17, Node 22, Android SDK 35, NDK 27.0.12077973 y CMake 3.22.1.
+La aplicación Android ya no es solo el shell JNI inicial. La APK integra Chaquopy/Python 3.14, importa los módulos principales del núcleo, arranca AgentRuntime, Agent Bridge, LocalScheduler, ProjectRegistry, TerminalManager, DiagnosticStore, AgentRegistry y Operations Studio. El gestor PTY Python ejecuta una prueba real de entrada/salida al arrancar; la PTY JNI/xterm.js offline queda como modo de recuperación. Los servicios escuchan solo en loopback y la API local exige un token efímero de 256 bits.
 
-Esta entrega es una base ejecutable, no el runtime UMA completo. La vista ahora utiliza xterm.js local, conectado al PTY nativo mediante un puente JavaScript sin red. La preview mantiene una sola sesión visible y cierra procesos al cerrar la Activity. No conserva sesiones en segundo plano ni integra el Agent Runtime. Tampoco incorpora todavía Python Agent Runtime, Agent Bridge, gestor de toolchains, Storage Access Framework, notificaciones/ciclo de vida prolongado ni Operations Studio empaquetado.
+La consola se sirve desde assets privados empaquetados, con CSP restrictiva y WebView bloqueando solicitudes HTTP(S) fuera del origen loopback. Las operaciones sensibles muestran un diálogo nativo que enseña el paso exacto y autoriza una sola vez. El reinicio de servicios espera al cierre anterior para evitar carreras.
+
+La compilación Android y la subida del artefacto APK de preview ya terminaron correctamente en el run 53040527840. El smoke test del emulador sigue en ejecución; por tanto, no se considera todavía validado el arranque integrado. Tampoco se ha probado en el Samsung físico.
 
 ### Pendientes obligatorios antes de declarar el bloque Android terminado
 
-1. Validar el backend PTY y el renderer xterm.js en el Samsung físico, incluidos TUI, resize, señales y cierre de procesos.
-2. Integrar el núcleo local y el motor de trabajos con runtime compatible con Android/Bionic, sin asumir que los módulos POSIX actuales funcionan dentro de una APK.
-3. Implementar acceso a carpetas autorizadas por el usuario mediante Storage Access Framework, sin permisos amplios innecesarios.
-4. Añadir lifecycle seguro, recuperación y política de procesos en segundo plano.
-5. Integrar Operations Studio, Toolchain Manager, proyectos, agentes, scheduler, backups y auditoría en el runtime de la aplicación.
-6. Construir, instalar y probar la APK en el Samsung Android del usuario; validar offline, reinicio, sesiones, archivos, seguridad y recuperación.
+1. Terminar y aprobar el smoke test Android Emulator sobre la revisión actual; después validar en el Samsung físico PTY, resize, señales, sesiones, cierre y recuperación.
+2. Validar el runtime Chaquopy en dispositivo Android real, incluidos procesos, permisos POSIX y comportamiento Bionic durante una sesión prolongada.
+3. Implementar Storage Access Framework para abrir carpetas elegidas por el usuario sin permisos amplios; integrar esas URI con el workspace de forma segura.
+4. Completar ciclo de vida Android con servicio foreground cuando corresponda, notificación visible, cierre ordenado y recuperación tras interrupción del proceso.
+5. Completar Toolchain Manager Android con catálogo verificable, compatibilidad ARM64, hashes/licencias y operaciones explícitas de instalación, actualización y desinstalación.
+6. Exponer y validar en Operations Studio las funciones de scheduler, auditoría y backup/restore, con aprobación y recuperación seguras.
+7. Instalar y probar la APK en el Samsung: funcionamiento offline, reinicio, almacenamiento, seguridad, sesiones y límites.
 
 No anunciar la preview como UMA terminada ni como sustituto de Termux.
 
@@ -75,7 +78,7 @@ No anunciar la preview como UMA terminada ni como sustituto de Termux.
 
 Se incorporó Chaquopy 17.2.0 como integración Gradle del intérprete Python 3.14 dentro de la APK, con ABI arm64-v8a para dispositivos Android actuales y x86_64 para emulador. La documentación oficial confirma compatibilidad de Chaquopy 17.2 con AGP 7.3–9.5, Python 3.14 y esas ABI; la licencia oficial declara que el SDK es libre y de código abierto desde 12.0.1. Esto permite reutilizar los módulos Python existentes sin instalar Termux. No convierte automáticamente todos los módulos en compatibles con Android: la app debe comprobar imports y capacidades del sistema.
 
-La primera prueba de runtime importa los módulos principales (runtime, bridge, consola, proyectos, Git, seguridad, backups, scheduler, toolchain y diagnósticos) y ejecuta una llamada fija de prueba a /system/bin/sh. La disponibilidad de subprocess en Android está sujeta a restricciones de plataforma; se debe probar cada función que dependa de procesos, señales o IPC y sustituir las rutas incompatibles por adaptadores Android nativos. No se habilitan aún Agent Bridge ni servicios de red hasta terminar la integración y el control de ciclo de vida.
+La prueba de runtime importa los módulos principales y ejecuta una llamada fija a /system/bin/sh. AgentRuntime, Agent Bridge, scheduler y consola ya se inician en loopback dentro de la app; el smoke test exige comprobar esos servicios y la PTY Python integrada. La disponibilidad de subprocess en Android está sujeta a restricciones de plataforma: cada función que dependa de procesos, señales o IPC debe validarse en emulador y dispositivo real.
 
 Referencias técnicas: https://chaquo.com/chaquopy/doc/current/android.html ; https://chaquo.com/chaquopy/license/ ; https://docs.python.org/3.14/using/android.html.
 
@@ -84,7 +87,7 @@ Referencias técnicas: https://chaquo.com/chaquopy/doc/current/android.html ; ht
 
 El workflow construye el bundle React/Vite y lo empaqueta en los assets de la APK. En el arranque, el runtime Python embebido inicializa AgentRuntime, LocalScheduler, Agent Bridge, ProjectRegistry, TerminalManager, DiagnosticStore, AgentRegistry y la API de Operations Studio; los servidores enlazan exclusivamente a 127.0.0.1 en puertos efímeros. WebView abre el mismo origen loopback y no depende de Termux ni Vercel. El workspace inicial se guarda en el sandbox privado de la aplicación.
 
-La APK requiere permiso INTERNET para loopback y una Network Security Config que permite HTTP solo a 127.0.0.1/localhost; el backend no escucha en interfaces LAN. Las acciones de aprobación humana se integrarán con un diálogo nativo antes de habilitar escrituras y ejecución desde la UI Android. La persistencia de servicios y el ciclo de vida prolongado siguen sujetos a pruebas del dispositivo.
+La APK requiere permiso INTERNET para loopback y una Network Security Config que permite HTTP solo a 127.0.0.1/localhost; el backend no escucha en interfaces LAN. Las rutas API exigen token efímero por ejecución. Las acciones sensibles muestran un diálogo nativo de aprobación de un solo uso; el fingerprint permanece dentro del runtime Python. El ciclo de vida prolongado sigue pendiente.
 
 La inicialización Android ejecuta una prueba funcional del TerminalManager Python: crea PTY, escribe un comando de prueba, verifica la salida y cierra la sesión. El smoke test de emulador exige además que Operations Studio se sirva y renderice desde el mismo origen local.
 
@@ -97,3 +100,8 @@ Operations Studio muestra un control de aprobación solo cuando existe una opera
 ### Protección de la API local Android
 
 El servidor de consola embebido recibe un token aleatorio de 256 bits generado en memoria por MainActivity. Todas las rutas /api/ requieren la cabecera X-UMA-Local-Token, además de host loopback y validación de origen. El token se obtiene desde el puente JavaScript nativo de la WebView local y no se persiste ni se registra. Las ejecuciones Termux/desktop conservan su modo loopback/same-origin sin exigir este token adicional.
+
+
+### Estado CI de la preview integrada
+
+Run 53040527840: Build Operations Studio, Build debug APK, verificación del APK y subida del artefacto completados con éxito. El smoke test del emulador continúa en ejecución y no se marca como aprobado hasta que GitHub Actions publique su conclusión final. Artefacto: uma-mobile-debug-apk-preview.

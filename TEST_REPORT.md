@@ -377,3 +377,10 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 Se añadió Chaquopy 17.2.0 y Python 3.14 a la APK, incluyendo los módulos Python del repositorio excluyendo pruebas. El bootstrap Android verifica importación de módulos del núcleo y una ejecución de prueba de subprocess. Esta incorporación todavía no acredita que el Agent Bridge, el scheduler, las toolchains ni la consola completa funcionen en Android; cada subsistema necesita adaptadores y pruebas específicas. La prueba del emulador debe registrar PYTHON_CORE_IMPORTS_OK y PYTHON_SUBPROCESS_OK además de XTERM_READY, PTY_STARTED y PTY_IO_OK.
 
 La prueba Android integrada ahora verifica la PTY Python real del núcleo y el arranque/renderizado de Operations Studio; no depende únicamente del shell JNI aislado.
+
+
+## Integración Android de núcleo y Operations Studio — 31-12-2026
+
+La APK ahora empaqueta Python 3.14 mediante Chaquopy y el build de Operations Studio. El runtime inicia AgentRuntime, Agent Bridge, scheduler, ProjectRegistry, TerminalManager Python, diagnósticos y perfiles de agentes en loopback. Se añadió prueba funcional PTY de entrada/salida en el arranque, token efímero de 256 bits para las rutas API, diálogo nativo de aprobación de un solo uso y política WebView/CSP que bloquea recursos externos. El reinicio de servicios se serializa para evitar iniciar una segunda instancia antes del cierre de la anterior.
+
+Run 53040527840: build de Operations Studio, APK debug, verificación y upload del artefacto aprobados; smoke test del emulador seguía en ejecución al momento de esta nota. No se considera todavía validado el runtime Android hasta que el smoke test termine y se pruebe en el Samsung físico. Pendientes: SAF, servicio foreground, Toolchain Manager Android y exponer gestión de scheduler/auditoría/backup en la UI.

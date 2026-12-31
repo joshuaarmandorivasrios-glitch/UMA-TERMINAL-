@@ -1,30 +1,33 @@
 # UMA Mobile Preview (Android)
 
-Este módulo es una aplicación Kotlin nativa e independiente de Termux. Incluye un backend PTY POSIX nativo mediante JNI/C/NDK y un emulador xterm.js empaquetado localmente. No necesita descargar la interfaz desde Internet ni solicita root.
+Esta aplicación Kotlin es independiente de Termux. Integra un runtime Python 3.14 embebido mediante Chaquopy, Operations Studio empaquetado offline, AgentRuntime, Agent Bridge, scheduler local, registro de proyectos, gestor de sesiones PTY Python, diagnósticos y perfiles de agentes. Mantiene además un backend PTY POSIX JNI/C/NDK como terminal local de recuperación. No solicita root.
 
-## Alcance implementado
+## Alcance implementado en la preview
 
-- APK Android debug con Gradle, Kotlin, Android SDK 35, NDK 27.0.12077973 y CMake 3.22.1.
-- Shell /system/bin/sh dentro del sandbox privado de UMA.
-- PTY nativa: /dev/ptmx, fork/setsid/execve, entrada/salida no bloqueante, resize ioctl y cierre del grupo de procesos.
-- xterm.js y addon-fit incluidos como assets offline desde dependencias fijadas del proyecto web.
-- Puente JavaScript limitado a entrada/salida y redimensionado PTY; Content Security Policy sin conexiones de red.
-- Smoke test Android Emulator: verifica que xterm.js cargue y que la PTY arranque y complete una prueba de entrada/salida.
+- APK Android debug con JDK 17, Gradle 8.11.1, Android SDK 35, NDK 27.0.12077973 y CMake 3.22.1.
+- Python 3.14 embebido con Chaquopy para cargar módulos UMA dentro del proceso de la app.
+- Inicio local de AgentRuntime, Agent Bridge, LocalScheduler, ProjectRegistry, TerminalManager, DiagnosticStore, AgentRegistry y Operations Studio.
+- API y Agent Bridge enlazados únicamente a 127.0.0.1 en puertos efímeros.
+- Token aleatorio efímero de 256 bits para las rutas /api; no se persiste ni se comparte con Agent Bridge.
+- Diálogo Android nativo para revisar el paso exacto y aprobar una sola operación sensible.
+- TerminalManager Python crea una PTY real, ejecuta una prueba de entrada/salida y cierra la sesión antes de presentar la consola.
+- Operations Studio y sus recursos se copian dentro del almacenamiento privado de la app; no requiere Vercel ni conexión externa.
+- WebView limita navegación y subrecursos HTTP(S) al origen loopback, permite solo assets empaquetados, y aplica CSP restrictiva al HTML de la consola.
+- PTY JNI/C y xterm.js local se conservan como ruta de recuperación si falla el arranque del runtime Python.
 
 ## Límites explícitos de esta vista previa
 
-- Es una sola sesión visible; todavía no hay administrador multi-sesión persistente ni procesos garantizados en segundo plano.
-- El shell es /system/bin/sh y solo puede ejecutar herramientas que Android o el sandbox de UMA tengan disponibles. No incluye aún un gestor de toolchains con runtimes Node/Python/Git instalables.
-- No integra todavía Python Agent Runtime, Agent Bridge, scheduler, backup/restore, auditoría, proyectos/Git ni Operations Studio completo dentro de la APK.
-- No integra Storage Access Framework para abrir carpetas seleccionadas por el usuario.
-- xterm.js interpreta ANSI y resize PTY, pero la compatibilidad con todas las aplicaciones TUI, señales y procesos desacoplados requiere pruebas en dispositivo real.
-- La Activity cierra la PTY al salir; no conserva sesiones tras cerrar la aplicación o reiniciar Android.
-
-Por tanto, **esta APK es una terminal Android nativa funcional de vista previa, no la versión final de UMA ni una sustitución completa de Termux**. La integración del núcleo UMA, herramientas, proyectos, agentes, automatizaciones, seguridad y ciclo de vida Android sigue siendo obligatoria.
+- Todavía no incluye Storage Access Framework para trabajar directamente con carpetas elegidas por el usuario; el workspace inicial vive en el sandbox privado de la app.
+- No incluye aún un instalador de toolchains Android con catálogo de artefactos, hashes, licencias y actualización/desinstalación ARM64.
+- El scheduler, backups y auditoría están disponibles en el núcleo Python; todavía falta exponer y validar todos sus flujos de gestión desde la interfaz Android.
+- No hay servicio foreground ni garantía de procesos en segundo plano tras cierre del proceso Android. Las sesiones activas no sobreviven a la terminación del proceso; el historial marca sesiones interrumpidas.
+- La compatibilidad con todas las aplicaciones TUI, señales y procesos prolongados necesita validación en el Samsung físico.
+- La vista Git de Operations Studio es de consulta; las operaciones de escritura Git siguen en el CLI local.
+- La preview no es la versión final de UMA ni sustituye todas las capacidades de Termux.
 
 ## Construcción
 
-Con JDK 17, Node.js 22, npm, Android SDK platform 35, NDK 27.0.12077973, CMake 3.22.1 y Gradle 8.9:
+Con JDK 17, Node.js 22, npm, Android SDK platform 35, NDK 27.0.12077973, CMake 3.22.1 y Gradle 8.11.1:
 
 ```bash
 npm ci --prefix apps/web
