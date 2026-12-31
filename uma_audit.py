@@ -1,7 +1,7 @@
-"""Hash-chained, bounded local audit log for UMA.
+"""Descriptor-relative, bounded hash-chained local audit log for UMA.
 
-This provides tamper evidence, not protection against an attacker who can rewrite
-both the file and the running user's files. The state directory must stay private.
+The chain provides tamper evidence, not protection against an attacker who can
+rewrite both the file and the running user's files. Keep the state directory private.
 """
 from __future__ import annotations
 
@@ -15,23 +15,56 @@ import time
 from pathlib import Path
 
 MAX_AUDIT_BYTES = 5_000_000
+_DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
 
 
 class AuditError(RuntimeError):
     """Audit log cannot safely accept or verify records."""
 
 
+def _open_directory(path, create=False):
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+        raise AuditError("El sistema no permite abrir directorios sin seguir enlaces")
+    required = (os.open, os.mkdir)
+    if any(fn not in getattr(os, "supports_dir_fd", set()) for fn in required):
+        raise AuditError("El sistema no permite operaciones seguras relativas al directorio")
+    fd = os.open(os.path.sep, _DIR_FLAGS)
+    try:
+        for part in absolute.parts[1:]:
+            if part in ("", ".", ".."):
+                raise AuditError("Ruta de auditoría no válida")
+            try:
+                next_fd = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(part, 0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                next_fd = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
 class HashChainAuditLog:
     def __init__(self, path, max_bytes=MAX_AUDIT_BYTES):
-        self.path = Path(path).expanduser()
+        self.path = Path(os.path.abspath(os.path.expanduser(os.fspath(path))))
+        if self.path.name in ("", ".", ".."):
+            raise AuditError("Nombre de archivo de auditoría no válido")
         self.max_bytes = max(1024, int(max_bytes))
         self.lock = threading.RLock()
-        if self.path.parent.is_symlink() or self.path.is_symlink():
-            raise AuditError("La ruta de auditoría no puede contener enlaces simbólicos")
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if not self.path.parent.is_dir() or self.path.parent.is_symlink():
-            raise AuditError("La carpeta de auditoría no es segura")
-        os.chmod(self.path.parent, 0o700)
+        parent_fd = _open_directory(self.path.parent, create=True)
+        try:
+            os.fchmod(parent_fd, 0o700)
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
         self.verify()
 
     @staticmethod
@@ -40,12 +73,12 @@ class HashChainAuditLog:
         raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()
 
-    def _read_audit_bytes(self):
+    def _read_audit_bytes(self, parent_fd):
         if not hasattr(os, "O_NOFOLLOW"):
             raise AuditError("El sistema no permite leer auditoría sin seguir enlaces")
         flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
         try:
-            fd = os.open(str(self.path), flags)
+            fd = os.open(self.path.name, flags, dir_fd=parent_fd)
         except FileNotFoundError:
             return None
         except OSError:
@@ -70,69 +103,85 @@ class HashChainAuditLog:
         finally:
             os.close(fd)
 
+    def _verify_locked(self, parent_fd):
+        raw = self._read_audit_bytes(parent_fd)
+        if raw is None:
+            return {"valid": True, "records": 0, "head": "0" * 64}
+        previous = "0" * 64
+        count = 0
+        for number, line in enumerate(raw.splitlines(), 1):
+            if not line:
+                continue
+            try:
+                record = json.loads(line.decode("utf-8"))
+            except (ValueError, UnicodeError):
+                raise AuditError("Registro de auditoría ilegible en la línea %d" % number) from None
+            if not isinstance(record, dict) or record.get("seq") != count + 1:
+                raise AuditError("Secuencia de auditoría alterada en la línea %d" % number)
+            if not hmac.compare_digest(str(record.get("prev", "")), previous):
+                raise AuditError("Cadena de auditoría rota en la línea %d" % number)
+            expected = self._digest(record)
+            if not hmac.compare_digest(str(record.get("hash", "")), expected):
+                raise AuditError("Huella de auditoría inválida en la línea %d" % number)
+            previous = expected
+            count += 1
+        return {"valid": True, "records": count, "head": previous}
+
     def verify(self):
         with self.lock:
-            raw = self._read_audit_bytes()
-            if raw is None:
-                return {"valid": True, "records": 0, "head": "0" * 64}
-            previous = "0" * 64
-            count = 0
-            for number, line in enumerate(raw.splitlines(), 1):
-                if not line:
-                    continue
-                try:
-                    record = json.loads(line.decode("utf-8"))
-                except (ValueError, UnicodeError):
-                    raise AuditError("Registro de auditoría ilegible en la línea %d" % number) from None
-                if not isinstance(record, dict) or record.get("seq") != count + 1:
-                    raise AuditError("Secuencia de auditoría alterada en la línea %d" % number)
-                if not hmac.compare_digest(str(record.get("prev", "")), previous):
-                    raise AuditError("Cadena de auditoría rota en la línea %d" % number)
-                expected = self._digest(record)
-                if not hmac.compare_digest(str(record.get("hash", "")), expected):
-                    raise AuditError("Huella de auditoría inválida en la línea %d" % number)
-                previous = expected
-                count += 1
-            return {"valid": True, "records": count, "head": previous}
+            try:
+                parent_fd = _open_directory(self.path.parent)
+            except OSError:
+                raise AuditError("La carpeta de auditoría no está disponible de forma segura") from None
+            try:
+                return self._verify_locked(parent_fd)
+            finally:
+                os.close(parent_fd)
 
     def append(self, event):
         if not isinstance(event, dict):
             raise AuditError("El evento de auditoría debe ser un objeto")
         with self.lock:
-            state = self.verify()
-            record = {
-                "seq": state["records"] + 1,
-                "time": time.time(),
-                "prev": state["head"],
-                "event": event,
-            }
-            record["hash"] = self._digest(record)
-            encoded = (json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-            if not hasattr(os, "O_NOFOLLOW"):
-                raise AuditError("El sistema no permite escribir auditoría sin seguir enlaces")
-            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
             try:
-                fd = os.open(str(self.path), flags, 0o600)
+                parent_fd = _open_directory(self.path.parent)
             except OSError:
-                raise AuditError("No se pudo abrir la auditoría para escritura segura") from None
+                raise AuditError("La carpeta de auditoría no está disponible de forma segura") from None
             try:
-                info = os.fstat(fd)
-                if not stat.S_ISREG(info.st_mode):
-                    raise AuditError("La auditoría no es un archivo regular")
-                if info.st_size + len(encoded) > self.max_bytes:
-                    raise AuditError("Auditoría llena; archiva y verifica antes de continuar")
-                os.fchmod(fd, 0o600)
-                view = memoryview(encoded)
-                while view:
-                    written = os.write(fd, view)
-                    if written <= 0:
-                        raise AuditError("No se pudo completar la escritura de auditoría")
-                    view = view[written:]
-                os.fsync(fd)
+                state = self._verify_locked(parent_fd)
+                record = {
+                    "seq": state["records"] + 1,
+                    "time": time.time(),
+                    "prev": state["head"],
+                    "event": event,
+                }
+                record["hash"] = self._digest(record)
+                encoded = (json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+                if len(encoded) > self.max_bytes or state["records"] and len(encoded) > self.max_bytes:
+                    raise AuditError("El evento supera el límite de auditoría")
+                if not hasattr(os, "O_NOFOLLOW"):
+                    raise AuditError("El sistema no permite escribir auditoría sin seguir enlaces")
+                flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+                try:
+                    fd = os.open(self.path.name, flags, 0o600, dir_fd=parent_fd)
+                except OSError:
+                    raise AuditError("No se pudo abrir la auditoría para escritura segura") from None
+                try:
+                    info = os.fstat(fd)
+                    if not stat.S_ISREG(info.st_mode):
+                        raise AuditError("La auditoría no es un archivo regular")
+                    if info.st_size + len(encoded) > self.max_bytes:
+                        raise AuditError("Auditoría llena; archiva y verifica antes de continuar")
+                    os.fchmod(fd, 0o600)
+                    view = memoryview(encoded)
+                    while view:
+                        written = os.write(fd, view)
+                        if written <= 0:
+                            raise AuditError("No se pudo completar la escritura de auditoría")
+                        view = view[written:]
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+                os.fsync(parent_fd)
+                return {"seq": record["seq"], "hash": record["hash"]}
             finally:
-                os.close(fd)
-            try:
-                os.chmod(self.path, 0o600)
-            except OSError:
-                pass
-            return {"seq": record["seq"], "hash": record["hash"]}
+                os.close(parent_fd)
