@@ -36,7 +36,7 @@ bash uma.sh run ID_DEL_PROYECTO node:dev -- --host 127.0.0.1
 bash uma.sh exec ID_DEL_PROYECTO -- python -m unittest discover -v
 ```
 
-El comando seleccionado se ejecuta desde la raíz del proyecto registrado, con argv y shell=False. Se puede pasar un límite de 1 a 3600 segundos a run. exec requiere escribir explícitamente el programa y sus argumentos.
+El comando seleccionado se ejecuta desde la raíz del proyecto registrado, con argv y shell=False. Se puede pasar un límite de 1 a 3600 segundos a run. exec requiere escribir explícitamente el programa y sus argumentos; run y exec aceptan límites de 1 a 3600 segundos.
 
 ## Seguridad y límites
 
