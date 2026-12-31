@@ -116,25 +116,24 @@ class MainActivity : Activity() {
     }
 
     private fun restartServices() {
-        stopPythonRuntime()
-        startPythonRuntime()
+        status.text = "REINICIANDO NÚCLEO…"
+        stopPythonRuntime {
+            startPythonRuntime()
+        }
     }
 
     private fun stopServicesFromUi() {
-        thread(name = "uma-stop-services", isDaemon = true) {
-            try {
-                if (Python.isStarted()) Python.getInstance().getModule("uma_android_runtime").callAttr("stop_services")
-            } catch (error: Exception) {
-                Log.w("UMA_PYTHON", "PYTHON_STOP_FAILED", error)
-            }
-            pythonServicesStarted = false
+        stopPythonRuntime {
             mainHandler.post { status.text = "SERVICIOS DETENIDOS" }
         }
     }
 
-    private fun stopPythonRuntime() {
-        if (!pythonServicesStarted) return
+    private fun stopPythonRuntime(onStopped: (() -> Unit)? = null) {
         consolePort = -1
+        if (!pythonServicesStarted) {
+            onStopped?.invoke()
+            return
+        }
         thread(name = "uma-python-shutdown", isDaemon = true) {
             try {
                 if (Python.isStarted()) Python.getInstance().getModule("uma_android_runtime").callAttr("stop_services")
@@ -142,6 +141,7 @@ class MainActivity : Activity() {
                 Log.w("UMA_PYTHON", "PYTHON_STOP_FAILED", error)
             } finally {
                 pythonServicesStarted = false
+                onStopped?.let { callback -> mainHandler.post { callback() } }
             }
         }
     }
