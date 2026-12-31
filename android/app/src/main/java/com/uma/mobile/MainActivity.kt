@@ -19,6 +19,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
@@ -88,7 +89,7 @@ class MainActivity : Activity() {
             typeface = Typeface.MONOSPACE
             setTextColor(0xFFE2E8F0.toInt())
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         scroll.addView(output)
         root.addView(scroll, LinearLayout.LayoutParams(
@@ -96,7 +97,7 @@ class MainActivity : Activity() {
         ))
         command = EditText(this).apply {
             hint = "Escribe un comando…"
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             imeOptions = EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, actionId, _ ->
@@ -192,11 +193,14 @@ class MainActivity : Activity() {
     private fun stopShell() {
         try { writer?.close() } catch (_: Exception) {}
         writer = null
-        shell?.destroy()
+        val active = shell
+        active?.destroy()
         try {
-            if (shell?.waitFor() == false) shell?.destroyForcibly()
+            if (active != null && !active.waitFor(800, TimeUnit.MILLISECONDS)) {
+                active.destroyForcibly()
+            }
         } catch (_: Exception) {
-            shell?.destroyForcibly()
+            active?.destroyForcibly()
         }
         shell = null
         status.text = "SHELL DETENIDA"
