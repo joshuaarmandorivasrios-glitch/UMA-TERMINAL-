@@ -131,6 +131,14 @@ class ProjectRegistryTests(unittest.TestCase):
         payload = json.dumps(self.registry.list_projects())
         self.assertNotIn(str(self.base), payload)
 
+    def test_existing_registry_permissions_are_restricted_on_load(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        registry_file = self.state / "projects.json"
+        registry_file.write_text('{"projects":[],"active_id":null}', encoding="utf-8")
+        registry_file.chmod(0o644)
+        ProjectRegistry(self.state)
+        self.assertEqual(registry_file.stat().st_mode & 0o777, 0o600)
+
     def test_registry_symlink_is_rejected_without_reading_target(self):
         target = self.base / "external-registry.json"
         target.write_text(json.dumps({"projects": []}), encoding="utf-8")
