@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import sys
+import threading
 import tempfile
 import time
 import unittest
@@ -315,6 +316,25 @@ class AgentRuntimeTests(unittest.TestCase):
             time.sleep(0.05)
         else:
             self.fail("El proceso hijo de exec siguió activo después de terminar el trabajo")
+
+    def test_concurrent_state_saves_keep_registry_atomic(self):
+        errors = []
+
+        def save():
+            try:
+                self.runtime._save()
+            except Exception as exc:
+                errors.append(exc)
+
+        workers = [threading.Thread(target=save) for _ in range(24)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=5)
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        persisted = json.loads(self.runtime.jobs_file.read_text(encoding="utf-8"))
+        self.assertEqual(persisted, self.runtime.jobs)
 
     def test_running_exec_can_be_cancelled(self):
         job = self.runtime.submit("proceso largo", [{
