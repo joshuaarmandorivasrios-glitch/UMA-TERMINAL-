@@ -40,6 +40,18 @@ class HashChainAuditTests(unittest.TestCase):
             for index in range(100):
                 tiny.append({"type": "event", "payload": "x" * 100})
 
+    def test_audit_rejects_symlink_without_touching_target(self):
+        outside = Path(self.tmp.name) / "outside.jsonl"
+        outside.write_text("private", encoding="utf-8")
+        self.path.unlink(missing_ok=True)
+        try:
+            self.path.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AuditError):
+            HashChainAuditLog(self.path)
+        self.assertEqual(outside.read_text(encoding="utf-8"), "private")
+
     def test_private_file_permissions_on_posix(self):
         if __import__("os").name == "posix":
             self.audit.append({"type": "permission-check"})
