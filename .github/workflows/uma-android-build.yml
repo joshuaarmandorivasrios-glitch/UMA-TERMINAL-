@@ -6,6 +6,8 @@ on:
       - feat/uma-complete-dev-terminal-v1
     paths:
       - "android/app/**"
+      - "agent_runtime.py"
+      - "uma_audit.py"
       - "android/build.gradle"
       - "android/settings.gradle"
       - "android/gradle.properties"
