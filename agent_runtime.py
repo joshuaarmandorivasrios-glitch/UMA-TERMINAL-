@@ -6,6 +6,7 @@ El transporte HTTP se implementa en agent_bridge.py.
 from __future__ import annotations
 
 import hashlib
+import heapq
 import hmac
 import json
 import math
@@ -784,34 +785,39 @@ class AgentRuntime:
                 return
 
     def workspace_list(self, relative="."):
-        """Lista metadatos de una carpeta autorizada, sin seguir enlaces simbólicos."""
+        """Lista hasta 300 metadatos sin acumular un directorio completo en memoria."""
         base = self.path(relative)
         if not base.is_dir():
             raise AgentError("La ruta no es un directorio")
-        entries = []
-        for item in base.iterdir():
-            if self._protected_name(item.name) or item.is_symlink():
-                continue
-            rel = str(item.relative_to(self.root))
-            try:
-                safe = self.path(rel)
-                info = safe.stat()
-            except (OSError, AgentError):
-                continue
-            is_dir = safe.is_dir()
-            is_file = safe.is_file()
-            if not (is_dir or is_file):
-                continue
-            entries.append({
-                "name": item.name,
-                "type": "directory" if is_dir else "file",
-                "size": info.st_size if is_file else None,
-                "modified": info.st_mtime,
-                "readable": bool(is_file and info.st_size <= 262144),
-            })
-        entries.sort(key=lambda row: (row["type"] != "directory", row["name"].lower()))
+
+        def candidate_entries():
+            for item in base.iterdir():
+                if self._protected_name(item.name) or item.is_symlink():
+                    continue
+                rel = str(item.relative_to(self.root))
+                try:
+                    safe = self.path(rel)
+                    info = safe.stat()
+                except (OSError, AgentError):
+                    continue
+                is_dir = safe.is_dir()
+                is_file = safe.is_file()
+                if not (is_dir or is_file):
+                    continue
+                yield {
+                    "name": item.name,
+                    "type": "directory" if is_dir else "file",
+                    "size": info.st_size if is_file else None,
+                    "modified": info.st_mtime,
+                    "readable": bool(is_file and info.st_size <= MAX_WORKSPACE_READ_BYTES),
+                }
+
+        entries = heapq.nsmallest(
+            300, candidate_entries(),
+            key=lambda row: (row["type"] != "directory", row["name"].lower())
+        )
         return {"path": "." if str(base) == str(self.root) else str(base.relative_to(self.root)),
-                "entries": entries[:300]}
+                "entries": entries}
 
     def workspace_read(self, relative):
         """Lee únicamente archivos de texto pequeños dentro del proyecto."""
@@ -830,8 +836,9 @@ class AgentRuntime:
         op = step["op"]
         if op == "list":
             p = self.path(step.get("path", "."))
-            return sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir()
-                          if not self._protected_name(x.name) and not x.is_symlink())[:500]
+            return heapq.nsmallest(500,
+                                   (x.name + ("/" if x.is_dir() else "") for x in p.iterdir()
+                                    if not self._protected_name(x.name) and not x.is_symlink()))
         if op == "read":
             data = self._read_project_bytes(step["path"], MAX_TEXT)
             if b"\0" in data:
