@@ -355,6 +355,26 @@ class TerminalManager:
             self._upsert_record(result)
         return result
 
+    def delete(self, sid):
+        """Stop a session if needed and permanently remove its local history entry."""
+        if not isinstance(sid, str) or len(sid) != 32:
+            raise TerminalError("Sesión no válida")
+        with self.lock:
+            session = self.sessions.get(sid)
+            known = session is not None or any(item["id"] == sid for item in self.history)
+            if not known:
+                raise TerminalError("Sesión no encontrada")
+        if session is not None:
+            self.stop(sid)
+        with self.lock:
+            self.sessions.pop(sid, None)
+            previous = len(self.history)
+            self.history = [item for item in self.history if item["id"] != sid]
+            if len(self.history) == previous:
+                raise TerminalError("No se encontró el registro de la sesión")
+            self._save_metadata()
+        return {"id": sid, "deleted": True}
+
     def close_all(self):
         with self.lock:
             self.closed = True
