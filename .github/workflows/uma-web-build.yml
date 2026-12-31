@@ -4,6 +4,7 @@ on:
     branches:
       - feat/uma-hybrid-platform-foundation
       - feat/uma-real-workspace-v1
+      - feat/uma-complete-dev-terminal-v1
     paths:
       - "apps/web/**"
       - ".github/workflows/uma-web-build.yml"
