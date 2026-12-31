@@ -253,3 +253,15 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadieron pruebas unitarias del borrado persistente y de la ruta HTTP local.
 - Commits de implementación: `c8246eacac05bccdf95f03c5442f45aaf4f31350`, `e07394beb4e203d349051ce91713b95d4b5050a4`, `e0a9ff9d7e33216263b098402b89e6578d706a4d`, `a86360560685f22ab53ff0f1253cdc1612db97c7`, `76052d4770dc1dce77aad507f218e59ef2b6252d`.
 - **Validación pendiente:** no se obtuvo una ejecución CI satisfactoria para el último commit. El estado Vercel reportó `failure` con destino de build-rate-limit; el workflow de build web previo terminó en `startup_failure`. No se considera aprobado hasta una nueva ejecución válida y pruebas en Termux/Brave.
+
+
+## Bloque de robustez PTY y experiencia móvil — 2026-12-30
+
+- Se sustituyeron los cuadros nativos del navegador por diálogos propios y táctiles para renombrar, cerrar y borrar sesiones de terminal.
+- La cancelación de trabajos ahora también usa un diálogo propio con confirmación explícita.
+- Cerrar una sesión conserva su historial; borrarla elimina el registro local y aclara que no modifica archivos del proyecto.
+- Se endureció el inicio PTY: si falla la resolución de shell, el ajuste del terminal o el arranque del proceso, se cierran los descriptores y se termina el proceso parcial cuando corresponda.
+- La entrada PTY rechaza tipos que no sean texto antes de codificarlos.
+- Se añadieron dos pruebas: cierre de descriptores ante fallo de shell y rechazo de entrada no textual.
+- Commits de este bloque: `21bd1ad731340a1ae6988e216fb1d7adf95f3bd8`, `c7fdfdb6ddcaeadc745471678d1600c8ade3ab37`, `882e9a146fcc89e01790ff377ea0ad18144bd766`, `12c2398a8d030e9f07a7a0eee825cb3ea7502a20`, `a03c451f5df480e363ae0d71effde92d1d81529d`, `7a092da432f98eb80f476afaa45e8c2fdc6e5527`, `dd48c4f49c29326468589b5b24dec8760eae033c`, `8443c80c02062fbdc18ad8f5b47a17321a3059d3`.
+- **Validación pendiente:** UMA Web Console Build run 296 y UMA Agent Bridge Tests run 339 terminaron en `startup_failure`, sin jobs ejecutados. El estado Vercel continúa limitado por cuota de builds. Las pruebas añadidas no se han ejecutado en Termux ni en un runner válido; no se declara aprobación.
