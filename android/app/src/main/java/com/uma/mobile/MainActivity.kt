@@ -22,6 +22,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.json.JSONObject
+import com.chaquo.python.Python
 
 /**
  * Independent Android terminal preview. Native PTY is provided by the NDK;
@@ -45,6 +46,32 @@ class MainActivity : Activity() {
         workspace = File(filesDir, "workspace").apply { mkdirs() }
         buildInterface()
         webView.loadUrl("file:///android_asset/terminal.html")
+        startPythonRuntime()
+    }
+
+
+    private fun startPythonRuntime() {
+        thread(name = "uma-python-bootstrap", isDaemon = true) {
+            try {
+                val py = Python.getInstance()
+                val result = py.getModule("uma_android_runtime")
+                    .callAttr("self_test", filesDir.absolutePath)
+                val summary = result.toString()
+                Log.i("UMA_PYTHON", "PYTHON_RUNTIME_READY $summary")
+                if (summary.contains("\"ok\": true") || summary.contains("'ok': True")) {
+                    Log.i("UMA_PYTHON", "PYTHON_CORE_IMPORTS_OK")
+                    mainHandler.post {
+                        if (::status.isInitialized && status.text.toString().startsWith("PREPARANDO")) {
+                            status.text = "NÚCLEO PYTHON ACTIVO"
+                        }
+                    }
+                } else {
+                    Log.e("UMA_PYTHON", "PYTHON_CORE_IMPORTS_FAILED $summary")
+                }
+            } catch (error: Exception) {
+                Log.e("UMA_PYTHON", "PYTHON_RUNTIME_FAILED", error)
+            }
+        }
     }
 
     private fun buildInterface() {

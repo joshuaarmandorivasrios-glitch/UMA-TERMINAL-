@@ -1,6 +1,7 @@
 plugins {
     id "com.android.application"
     id "org.jetbrains.kotlin.android"
+    id "com.chaquo.python"
 }
 
 android {
@@ -14,6 +15,7 @@ android {
         targetSdk 35
         versionCode 1
         versionName "0.1.0"
+        ndk { abiFilters "arm64-v8a", "x86_64" }
     }
 
     buildTypes {
@@ -43,6 +45,30 @@ android {
     }
 }
 
+chaquopy {
+    defaultConfig {
+        version = "3.14"
+    }
+    sourceSets {
+        getByName("main") {
+            srcDir("$buildDir/generated/umaPython")
+        }
+    }
+}
+
+tasks.register("syncUmaPythonSources", Sync) {
+    from(file("../../")) {
+        include "*.py"
+        exclude "test_*.py"
+    }
+    from(file("../../relay")) {
+        include "*.py"
+        exclude "test_*.py"
+        into "relay"
+    }
+    into("$buildDir/generated/umaPython")
+}
+
 tasks.register("copyTerminalAssets", Copy) {
     from(file("../../apps/web/node_modules/@xterm/xterm/lib/xterm.js")) { into "xterm" }
     from(file("../../apps/web/node_modules/@xterm/xterm/css/xterm.css")) { into "xterm" }
@@ -50,5 +76,5 @@ tasks.register("copyTerminalAssets", Copy) {
     into("src/main/assets")
 }
 tasks.named("preBuild").configure {
-    dependsOn("copyTerminalAssets")
+    dependsOn("copyTerminalAssets", "syncUmaPythonSources")
 }
