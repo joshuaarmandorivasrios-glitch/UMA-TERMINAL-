@@ -26,24 +26,31 @@ class RunError(RuntimeError):
 
 
 def _open_root(root):
+    """Open an accessible project root without requiring access to Android's /.
+
+    Parent symlinks are rejected by comparing the lexical absolute path with
+    its canonical path; O_NOFOLLOW protects the final directory component.
+    The opened descriptor is then checked to be a directory.
+    """
     if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
         raise RunError("Este sistema no ofrece lectura segura de proyectos")
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-    if os.open not in getattr(os, "supports_dir_fd", set()):
-        raise RunError("Este sistema no ofrece lectura segura de proyectos")
-    current = os.open(os.path.sep, flags)
+    absolute = os.path.abspath(os.fspath(root))
     try:
-        for part in Path(os.path.abspath(os.fspath(root))).parts[1:]:
-            nxt = os.open(part, flags, dir_fd=current)
-            os.close(current)
-            current = nxt
-        result, current = current, None
-        return result
+        canonical = os.path.realpath(absolute)
+        if canonical != absolute:
+            raise RunError("No se permiten enlaces simbólicos en la ruta raíz del proyecto")
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        fd = os.open(absolute, flags)
+        import stat
+        info = os.fstat(fd)
+        if not stat.S_ISDIR(info.st_mode):
+            os.close(fd)
+            raise RunError("La raíz del proyecto no es un directorio")
+        return fd
+    except RunError:
+        raise
     except OSError:
         raise RunError("No se pudo abrir la raíz del proyecto de forma segura") from None
-    finally:
-        if current is not None:
-            os.close(current)
 
 
 def _read_small(root_fd, relative, optional=True):
@@ -128,7 +135,7 @@ def _manager(root_fd):
 
 
 def discover(root):
-    root = Path(root).resolve()
+    root = Path(os.path.abspath(os.fspath(root)))
     root_fd = _open_root(root)
     tasks = []
     detected = []
@@ -258,9 +265,9 @@ def _project(registry, project_id):
         item = registry.get(project_id)
     except ProjectError as exc:
         raise RunError(str(exc)) from None
-    root = Path(item["path"]).resolve()
-    if not root.is_dir():
-        raise RunError("La carpeta registrada ya no existe")
+    root = Path(os.path.abspath(os.fspath(item["path"])))
+    root_fd = _open_root(root)
+    os.close(root_fd)
     return item, root
 
 
