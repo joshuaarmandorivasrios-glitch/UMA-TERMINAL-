@@ -122,7 +122,7 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 ## Estado verificado al 31-12-2026
 
 - La consola web local y la terminal PTY están implementadas; la build web y la matriz completa CI están aprobadas.
-- Agent Bridge Tests run 52978804558: success en Python 3.9, 3.11 y 3.14.
+- Agent Bridge Tests run 52979478686: success en Python 3.9, 3.11 y 3.14.
 - Web Console Build run 52978379143: success.
 - El runtime local no depende de Vercel ni de GitHub; GitHub es repositorio y CI opcional.
 - La validación manual del dispositivo Android/Termux/Brave continúa pendiente.
