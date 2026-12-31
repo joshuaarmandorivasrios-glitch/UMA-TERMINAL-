@@ -28,6 +28,7 @@ type LiveEvent = { time: number | null; job_id: string; type: string; detail: { 
 type WorkspaceEntry = { name: string; type: "file" | "directory"; size: number | null; modified: number | null; readable: boolean };
 type Project = { id: string; name: string; location: string; created: number; active: boolean };
 type WorkspaceFile = { path: string; content: string; size: number; sha256: string };
+type HostTelemetry = { platform: string; architecture: string; cpu_count: number | null; load_average: number[] | null; memory: { total_bytes: number | null; available_bytes: number | null }; disk_home: { total_bytes: number | null; free_bytes: number | null }; uptime_seconds: number | null; sampled_at: number; source: string };
 
 export default function App() {
   const [section, setSection] = useState<Section>("overview");
@@ -39,6 +40,7 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [bridgeStatus, setBridgeStatus] = useState<{ connected: boolean; name?: string; version?: string }>({ connected: false });
   const [consoleApiReachable, setConsoleApiReachable] = useState(false);
+  const [hostTelemetry, setHostTelemetry] = useState<HostTelemetry | null>(null);
   const [liveJobs, setLiveJobs] = useState<LiveJob[]>([]);
   const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
   const [bridgeError, setBridgeError] = useState("Esperando conexión con el Agent Bridge local.");
@@ -148,6 +150,23 @@ export default function App() {
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 1000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadTelemetry = async () => {
+      try {
+        const response = await fetch("/api/telemetry", { cache: "no-store" });
+        if (!response.ok) throw new Error("telemetría local no disponible");
+        const value = await response.json() as HostTelemetry;
+        if (active && value && value.source === "local-host") setHostTelemetry(value);
+      } catch {
+        if (active) setHostTelemetry(null);
+      }
+    };
+    void loadTelemetry();
+    const timer = window.setInterval(() => void loadTelemetry(), 15000);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
   useEffect(() => {
@@ -469,6 +488,10 @@ export default function App() {
                   <HealthRow label="Agent Bridge / Runtime" value={bridgeStatus.connected ? "Salud confirmada" : "Sin conexión verificada"} tone={bridgeStatus.connected ? "good" : "warn"}/>
                   <HealthRow label="API de consola" value={consoleApiReachable ? "Respondió en local" : "Sin respuesta verificada"} tone={consoleApiReachable ? "good" : "warn"}/>
                   <HealthRow label="Interfaz web" value="Cargada" tone="good"/>
+                  <HealthRow label="Host / arquitectura" value={hostTelemetry ? hostTelemetry.platform + " · " + hostTelemetry.architecture : "Sin telemetría"} tone={hostTelemetry ? "good" : "warn"}/>
+                  <HealthRow label="CPU / núcleos lógicos" value={hostTelemetry ? String(hostTelemetry.cpu_count ?? "No disponible") : "No disponible"} tone={hostTelemetry ? "good" : "muted"}/>
+                  <HealthRow label="Memoria disponible" value={hostTelemetry?.memory.available_bytes != null ? formatBytes(hostTelemetry.memory.available_bytes) : "No disponible"} tone={hostTelemetry?.memory.available_bytes != null ? "good" : "muted"}/>
+                  <HealthRow label="Almacenamiento libre (HOME)" value={hostTelemetry?.disk_home.free_bytes != null ? formatBytes(hostTelemetry.disk_home.free_bytes) : "No disponible"} tone={hostTelemetry?.disk_home.free_bytes != null ? "good" : "muted"}/>
                   <HealthRow label="Relay local" value="Experimental" tone="warn"/>
                   <HealthRow label="ChatGPT Companion" value="Pendiente" tone="muted"/>
                 </div>
@@ -524,12 +547,22 @@ export default function App() {
 
           {section === "security" && <section className="panel full-panel"><div className="panel-head"><div><h2>Seguridad y permisos</h2><p>Controles obligatorios antes de habilitar operaciones remotas.</p></div><ShieldCheck size={20} className="muted-icon"/></div>{[["Aprobación ligada al hash de la operación exacta","IMPLEMENTADO"],["Validación de rutas y límites por proyecto","IMPLEMENTADO · EN AUDITORÍA"],["Auditoría local encadenada y respaldos","IMPLEMENTADO · EN AUDITORÍA"],["Kill switch local del runtime","IMPLEMENTADO"],["Identidad y revocación de dispositivos","PENDIENTE"],["Relay remoto autenticado","EXPERIMENTAL"]].map(([label,state])=><div className="security-row" key={label}><ShieldCheck size={17}/><span>{label}</span><b>{state}</b></div>)}<div className="notice warning"><ShieldCheck size={17}/> UMA no es un sandbox del sistema operativo. Tanto los comandos aprobados como la terminal interactiva conservan los permisos del usuario y pueden acceder a archivos fuera de la carpeta inicial.</div></section>}
 
-          <footer><span>UMA OPERATIONS STUDIO <b>0.2.1-preview</b></span><span>Vista actualizada: {lastSync.toLocaleTimeString("es-HN", {hour:"2-digit",minute:"2-digit",second:"2-digit"})} · SIN TELEMETRÍA DEL SISTEMA</span></footer>
+          <footer><span>UMA OPERATIONS STUDIO <b>0.2.1-preview</b></span><span>Vista actualizada: {lastSync.toLocaleTimeString("es-HN", {hour:"2-digit",minute:"2-digit",second:"2-digit"})} · {hostTelemetry ? "TELEMETRÍA LOCAL ACTIVA" : "TELEMETRÍA NO DISPONIBLE"}</span></footer>
         </div>
       </main>
     </div>
     </ErrorBoundary>
   );
+}
+
+function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return "No disponible";
+  if (value < 1024) return value + " B";
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let size = value / 1024;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit += 1; }
+  return size.toFixed(1) + " " + units[unit];
 }
 
 const descriptions: Record<Section, string> = {
