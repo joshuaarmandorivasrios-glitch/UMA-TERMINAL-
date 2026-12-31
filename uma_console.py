@@ -306,7 +306,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
         def translate_path(self, path):
             raw_path = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
             raw_parts = [part for part in raw_path.split("/") if part]
-            if any(part in (".", "..") or part.startswith(".") or "\\\\" in part or "\\0" in part
+            if any(part in (".", "..") or part.startswith(".") or "\\" in part or "\0" in part
                    for part in raw_parts):
                 return str(root / "__not_found__")
             candidate = root
