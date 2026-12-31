@@ -6,12 +6,19 @@ aprobación local para write/mkdir/delete/exec.
 import argparse
 import json
 import os
+import re
+import secrets
+import stat
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
+
+
+MAX_HTTP_BYTES = 1_000_000
+_ID_RE = re.compile(r"^[a-f0-9]{24}$")
 
 
 def http_json(url, method="GET", data=None, headers=None, timeout=20):
@@ -23,36 +30,123 @@ def http_json(url, method="GET", data=None, headers=None, timeout=20):
     req = urllib.request.Request(url, data=raw, headers=h, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
-            return json.loads(response.read())
+            body = response.read(MAX_HTTP_BYTES + 1)
+        if len(body) > MAX_HTTP_BYTES:
+            raise RuntimeError("La respuesta supera el límite permitido")
+        value = json.loads(body.decode("utf-8"))
+        if not isinstance(value, dict):
+            raise RuntimeError("La respuesta JSON no es un objeto")
+        return value
     except urllib.error.HTTPError as exc:
         try:
-            detail = json.loads(exc.read())
-        except ValueError:
-            detail = {"error": str(exc)}
-        raise RuntimeError("HTTP %s: %s" % (exc.code, detail.get("error", detail))) from None
-    except OSError as exc:
-        raise RuntimeError("No se pudo conectar: " + str(exc)) from None
+            detail = json.loads(exc.read(65536).decode("utf-8"))
+        except (ValueError, UnicodeError):
+            detail = {"error": "respuesta HTTP no válida"}
+        raise RuntimeError("HTTP %s: %s" % (exc.code, str(detail.get("error", "error"))[:240])) from None
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise RuntimeError("No se pudo completar la solicitud local/remota (%s)" % type(exc).__name__) from None
+
+
+def _validated_url(url, schemes, hosts=None):
+    try:
+        parsed = urlparse(url)
+        port_ok = parsed.port is None or 1 <= parsed.port <= 65535
+    except ValueError:
+        return None
+    if (parsed.scheme not in schemes or not parsed.hostname or not port_ok
+            or parsed.username or parsed.password or parsed.query or parsed.fragment
+            or parsed.path not in ("", "/")):
+        return None
+    if hosts is not None and parsed.hostname.lower() not in hosts:
+        return None
+    return parsed
 
 
 def require_secure_url(url):
-    parsed = urlparse(url)
-    if parsed.scheme == "https":
+    parsed = _validated_url(url, {"https"})
+    if parsed:
         return
-    if parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"}:
+    parsed = _validated_url(url, {"http"}, {"127.0.0.1", "localhost", "::1"})
+    if parsed:
         return
-    raise RuntimeError("El relay remoto debe usar HTTPS. HTTP solo se permite en loopback.")
+    raise RuntimeError("El relay remoto debe usar HTTPS sin credenciales ni rutas; HTTP solo se permite en loopback.")
+
+
+def require_local_bridge_url(url):
+    if not _validated_url(url, {"http"}, {"127.0.0.1", "localhost"}):
+        raise RuntimeError("Agent Bridge solo puede usar HTTP loopback; no se enviará el token a un host remoto.")
+
+
+def read_private_text(path, max_bytes=4096):
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise RuntimeError("El sistema no permite abrir credenciales sin seguir enlaces")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError:
+        raise RuntimeError("No se pudo abrir el archivo privado de forma segura") from None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > max_bytes:
+            raise RuntimeError("El archivo privado no es regular, seguro o supera el límite")
+        raw = os.read(fd, max_bytes + 1)
+        if len(raw) > max_bytes:
+            raise RuntimeError("El archivo privado supera el límite")
+        try:
+            return raw.decode("utf-8").strip()
+        except UnicodeError:
+            raise RuntimeError("El archivo privado no contiene UTF-8 válido") from None
+    finally:
+        os.close(fd)
+
+
+def read_private_json(path, max_bytes=1_000_000):
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise RuntimeError("El sistema no permite abrir estado sin seguir enlaces")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise RuntimeError("No se pudo abrir el estado local de forma segura") from None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > max_bytes:
+            raise RuntimeError("El estado local no es regular, privado o supera el límite")
+        chunks, total = [], 0
+        while total <= max_bytes:
+            chunk = os.read(fd, min(65536, max_bytes + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        if total > max_bytes:
+            raise RuntimeError("El estado local supera el límite")
+        try:
+            value = json.loads(b"".join(chunks).decode("utf-8"))
+        except (ValueError, UnicodeError, RecursionError):
+            raise RuntimeError("El estado local está dañado; no se sobrescribe") from None
+        if not isinstance(value, dict):
+            raise RuntimeError("El estado local tiene una estructura inválida")
+        return value
+    finally:
+        os.close(fd)
 
 
 class RelayNode:
     def __init__(self, relay, agent_url, state, name):
+        require_secure_url(relay)
+        require_local_bridge_url(agent_url)
         self.relay = relay.rstrip("/")
         self.agent_url = agent_url.rstrip("/")
         self.state = Path(state).expanduser()
+        if self.state.is_symlink():
+            raise RuntimeError("La carpeta de estado del relay no puede ser un enlace simbólico")
         self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
-        try:
-            os.chmod(self.state, 0o700)
-        except OSError:
-            pass
+        if not self.state.is_dir() or self.state.is_symlink():
+            raise RuntimeError("La carpeta de estado del relay no es segura")
+        os.chmod(self.state, 0o700)
         self.device_file = self.state / "relay-device.json"
         self.mapping_file = self.state / "relay-jobs.json"
         self.name = name
@@ -60,10 +154,13 @@ class RelayNode:
         self.mapping = self._load_mapping()
 
     def _load_device(self):
-        if self.device_file.exists():
-            data = json.loads(self.device_file.read_text(encoding="utf-8"))
-            if data.get("relay") != self.relay or not data.get("device_token"):
-                raise RuntimeError("El archivo de dispositivo no coincide con este relay")
+        data = read_private_json(self.device_file)
+        if data is not None:
+            token = data.get("device_token")
+            device_id = data.get("device_id")
+            if (data.get("relay") != self.relay or not isinstance(token, str) or len(token) < 32
+                    or not isinstance(device_id, str) or not _ID_RE.fullmatch(device_id)):
+                raise RuntimeError("El archivo de dispositivo no coincide o no es válido")
             return data
         enroll = os.environ.get("UMA_RELAY_ENROLL_TOKEN", "")
         if len(enroll) < 32:
@@ -77,20 +174,46 @@ class RelayNode:
         return data
 
     def _load_mapping(self):
-        if not self.mapping_file.exists():
+        value = read_private_json(self.mapping_file)
+        if value is None:
             return {}
-        try:
-            value = json.loads(self.mapping_file.read_text(encoding="utf-8"))
-            return value if isinstance(value, dict) else {}
-        except ValueError:
-            raise RuntimeError("El archivo de trabajos locales está dañado; no lo sobrescribo")
+        if len(value) > 10000 or any(not isinstance(key, str) or not _ID_RE.fullmatch(key)
+                                     or not isinstance(job, str) or not _ID_RE.fullmatch(job)
+                                     for key, job in value.items()):
+            raise RuntimeError("El archivo de trabajos locales tiene una estructura inválida")
 
     @staticmethod
     def _save_json(path, value):
-        tmp = path.with_suffix(path.suffix + ".tmp")
-        tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        raw = json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")
+        if len(raw) > 1_000_000:
+            raise RuntimeError("El estado local supera el límite")
+        if path.parent.is_symlink() or not path.parent.is_dir():
+            raise RuntimeError("La carpeta de estado local no es segura")
+        temp = path.parent / ("." + path.name + "-" + secrets.token_hex(12) + ".tmp")
+        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            view = memoryview(raw)
+            while view:
+                count = os.write(fd, view)
+                if count <= 0:
+                    raise RuntimeError("No se pudo guardar el estado completo")
+                view = view[count:]
+            os.fsync(fd)
+            os.close(fd)
+            fd = -1
+            os.replace(str(temp), str(path))
+            directory_fd = os.open(str(path.parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        finally:
+            if fd >= 0:
+                os.close(fd)
+            try:
+                temp.unlink()
+            except OSError:
+                pass
 
     @property
     def device_auth(self):
@@ -102,17 +225,19 @@ class RelayNode:
 
     def submit_local(self, command):
         token_path = self.state / "agent.token"
-        if not token_path.is_file():
-            raise RuntimeError("No existe agent.token. Primero inicia UMA con: bash uma.sh agent-start RUTA")
-        token = token_path.read_text(encoding="utf-8").strip()
+        token = read_private_text(token_path)
+        if len(token) < 24:
+            raise RuntimeError("Token local ausente o inválido. Primero inicia UMA con: bash uma.sh agent-start RUTA")
         result = http_json(self.agent_url + "/v1/jobs", "POST", command,
                            {"Authorization": "Bearer " + token})
         job = result.get("job")
-        if not isinstance(job, dict) or not job.get("id"):
-            raise RuntimeError("Agent Bridge devolvió un trabajo inválido")
+        if not isinstance(job, dict) or not isinstance(job.get("id"), str) or not _ID_RE.fullmatch(job["id"]):
+            raise RuntimeError("Agent Bridge devolvió un identificador de trabajo inválido")
         return job["id"], token
 
     def get_local_job(self, job_id, token):
+        if not isinstance(job_id, str) or not _ID_RE.fullmatch(job_id):
+            raise RuntimeError("Identificador de trabajo local no válido")
         result = http_json(self.agent_url + "/v1/jobs/" + job_id,
                            headers={"Authorization": "Bearer " + token})
         return result.get("job", {})
@@ -143,6 +268,10 @@ class RelayNode:
         return {"job_status": job.get("status"), "steps": items}
 
     def send_result(self, command_id, status, summary, job_id=None):
+        if not isinstance(command_id, str) or not _ID_RE.fullmatch(command_id):
+            raise RuntimeError("Identificador de comando remoto no válido")
+        if job_id is not None and (not isinstance(job_id, str) or not _ID_RE.fullmatch(job_id)):
+            raise RuntimeError("Identificador de trabajo local no válido")
         body = {"status": status, "summary": summary[:6000] if isinstance(summary, str) else summary}
         if job_id:
             body["local_job_id"] = job_id
@@ -150,6 +279,10 @@ class RelayNode:
                   "POST", body, self.device_auth)
 
     def handle(self, item):
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not _ID_RE.fullmatch(item["id"]):
+            raise RuntimeError("Comando remoto con identificador no válido")
+        if not isinstance(item.get("payload"), dict):
+            raise RuntimeError("Comando remoto sin carga válida")
         command_id = item["id"]
         if command_id in self.mapping:
             local_id = self.mapping[command_id]
@@ -160,7 +293,7 @@ class RelayNode:
             self._save_json(self.mapping_file, self.mapping)
             print("Trabajo recibido:", item["payload"].get("title"), "| local:", local_id)
 
-        token = (self.state / "agent.token").read_text(encoding="utf-8").strip()
+        token = read_private_text(self.state / "agent.token")
         last_status = None
         while True:
             job = self.get_local_job(local_id, token)
@@ -212,7 +345,7 @@ def main():
     args = parser.parse_args()
     try:
         require_secure_url(args.relay)
-        require_secure_url(args.agent_url)
+        require_local_bridge_url(args.agent_url)
         node = RelayNode(args.relay, args.agent_url, args.state, args.name)
         node.run(args.interval, args.once)
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
