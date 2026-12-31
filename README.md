@@ -272,7 +272,7 @@ bash uma.sh inspect ID
 bash uma.sh tasks ID
 bash uma.sh run ID node:dev
 bash uma.sh run ID python:run
-bash uma.sh run ID cargo:test --timeout 900
+bash uma.sh run ID --timeout 900 cargo:test
 bash uma.sh exec ID -- python -m unittest discover -v
 ```
 
