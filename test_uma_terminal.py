@@ -147,6 +147,15 @@ class TerminalManagerTests(unittest.TestCase):
         with self.assertRaises(TerminalError):
             TerminalManager(Path(self.tmp.name), state_dir=self.state)
         self.assertEqual(metadata.read_bytes(), original)
+    def test_valid_json_with_invalid_terminal_history_shape_fails_closed(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        metadata = self.state / "sessions.json"
+        original = b'{"sessions": 42}'
+        metadata.write_bytes(original)
+        with self.assertRaises(TerminalError):
+            TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        self.assertEqual(metadata.read_bytes(), original)
+
 
     def test_oversized_terminal_history_fails_closed(self):
         self.state.mkdir(parents=True, exist_ok=True)
