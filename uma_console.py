@@ -92,8 +92,21 @@ class BridgeClient:
                 return value
         except urllib.error.HTTPError as exc:
             raise RuntimeError("Agent Bridge rechazó la operación (HTTP %s)" % exc.code) from None
-        except (OSError, urllib.error.URLError, ValueError, UnicodeError):
-            raise RuntimeError("No se pudo consultar el Agent Bridge local") from None
+        except ConnectionRefusedError:
+            raise RuntimeError("Conexión rechazada: Agent Bridge no está escuchando en el puerto configurado") from None
+        except TimeoutError:
+            raise RuntimeError("Tiempo de espera agotado al consultar Agent Bridge") from None
+        except urllib.error.URLError as exc:
+            reason = exc.reason
+            if isinstance(reason, ConnectionRefusedError):
+                message = "Conexión rechazada: Agent Bridge no está escuchando"
+            elif isinstance(reason, TimeoutError):
+                message = "Tiempo de espera agotado al consultar Agent Bridge"
+            else:
+                message = "No se pudo conectar con Agent Bridge (" + type(reason).__name__ + ")"
+            raise RuntimeError(message) from None
+        except (OSError, ValueError, UnicodeError) as exc:
+            raise RuntimeError("Respuesta local no válida o fallo de E/S (" + type(exc).__name__ + ")") from None
 
 
 def safe_jobs(value):
