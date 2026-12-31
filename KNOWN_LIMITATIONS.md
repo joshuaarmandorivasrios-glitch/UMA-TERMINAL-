@@ -28,7 +28,7 @@
 - El diseño visual definitivo permanece pendiente de la referencia visual que aportará el usuario.
 
 ## Automatizaciones
-- El scheduler actual admite intervalos fijos de 60 segundos a 30 días, no expresiones cron ni horarios de calendario con zona horaria/DST.
+- El scheduler actual admite intervalos fijos de 60 segundos a 30 días, no expresiones cron ni horarios de calendario con zona horaria/DST. El registro de automatizaciones usa apertura y reemplazo descriptor-relativos, sin seguir symlinks.
 - Las automatizaciones están desactivadas al crearse y solo se ejecutan mientras el Agent Bridge está activo.
 - La recuperación es conservadora y evita reejecutar un despacho reclamado; si el proceso cae entre reclamar el intervalo y enviar el trabajo, puede saltarse esa ejecución.
 - No hay webhooks remotos ni notificaciones externas.
@@ -41,7 +41,7 @@
 
 
 ## Toolchain de desarrollo
-- Los perfiles de desarrollo diagnostican herramientas del host y generan planes de instalación revisables. No instalan ni actualizan herramientas automáticamente.
+- Los perfiles de desarrollo diagnostican herramientas del host y generan planes de instalación revisables. No instalan ni actualizan herramientas automáticamente. El gestor de paquetes sí permite acciones CLI explícitas; solo añade flags no interactivos cuando el operador confirma con `--yes`.
 - Los perfiles y nombres de paquetes son una base práctica, no garantía de disponibilidad en cada repositorio, arquitectura o versión de distribución.
 
 

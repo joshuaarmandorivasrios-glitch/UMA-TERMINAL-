@@ -50,7 +50,7 @@ Las rutas críticas de modificación, borrado, backup, restauración y auditorí
 - UMA ofrece detección de gestores de paquetes, planes de herramientas de desarrollo y entornos Linux rootless opcionales. Esas capas son adaptadores al sistema disponible, no un kernel Linux propio ni root real de Android.
 - El scheduler actual usa intervalos fijos, registros persistentes y política conservadora at-most-once; no implementa cron completo, zonas horarias/DST, reintentos ni idempotencia durable de extremo a extremo.
 - El adaptador MCP stdio local existe, pero no equivale a una conexión operativa de ChatGPT ni ha sido validado con un cliente real.
-- El complemento personal y privado UMA Companion ya existe (v0.1.0; ID plugins_6b35cbb243948191a1dac70932c60331), con cuatro Skills. El release actual es Skills-only: no expone herramientas operativas ni está conectado al dispositivo. Se actualizará ese mismo complemento después de estabilizar el núcleo y validar Android.
+- El complemento personal y privado UMA Companion ya existe (v0.1.1; ID plugins_6b35cbb243948191a1dac70932c60331), con cuatro Skills. El release actual es Skills-only: no expone herramientas operativas ni está conectado al dispositivo. Se actualizará ese mismo complemento después de estabilizar el núcleo y validar Android.
 - El relay HTTPS no está desplegado. No se ha abierto acceso remoto.
 - Existe proyecto Android Gradle/Kotlin con PTY POSIX JNI/C/NDK, xterm.js offline y smoke test de arranque e I/O en emulador. Ejecuta /system/bin/sh dentro del sandbox, independiente de Termux. No integra todavía Python Agent Runtime, Agent Bridge, toolchain manager, SAF, multi-sesión persistente ni Operations Studio; falta validación en Samsung físico.
 - Windows ConPTY y el paquete desktop tampoco están implementados.
@@ -61,9 +61,9 @@ UMA ya supera una terminal básica en amplitud de arquitectura: integra proyecto
 
 ## Validación automatizada actualizada — 31-12-2026
 
-- Agent Bridge Tests run 53029893432: success completo en Python 3.9, 3.11 y 3.14. Incluye las nuevas pruebas de terminal ampliada y entrada PTY larga, inventario local de herramientas, API de consola y suite existente de runtime, seguridad, backups, MCP, scheduler y Project Runner.
-- Operations Studio build run 53029524234: success en TypeScript y Vite; corresponde a un commit anterior a la actualización del límite dinámico de terminal y debe repetirse sobre el HEAD actual.
-- Android Debug APK: run 53030872684 compiló correctamente la primera PTY nativa y publicó un artifact. Se está validando la versión siguiente con xterm.js offline, prueba de I/O en emulador, cierre seguro de procesos y NDK/CMake; revisar el run más reciente antes de declarar aprobada la versión final de preview.
+- Agent Bridge Tests run 53034226166: success en Python 3.9, 3.11 y 3.14. Incluye inventario de herramientas, gestores de paquetes, Project Runner, terminal, runtime, seguridad, backups, MCP, scheduler y bridge. Run 53034622857 vuelve a validar el ajuste más reciente de cierre de grupos de procesos.
+- Operations Studio build run 53033276500: success en TypeScript y Vite sobre la revisión que incorpora el inventario de herramientas sin rutas absolutas.
+- Android Debug APK: run 53032423746 compiló APK y xterm, pero el emulador no apareció en ADB sobre Ubuntu 26.04; el smoke test falló por infraestructura. Run 53034159958 se detuvo por HTTP 429 de Maven Central. Se fijó Ubuntu 24.04/API 34 y se añadió un espejo Maven; run 53034685104 debe validar la nueva ejecución.
 - La validación CI no demuestra que el entorno Android tenga todas las herramientas disponibles; falta prueba en el dispositivo real.
 
 ## Puertas de cierre antes del diseño y APK

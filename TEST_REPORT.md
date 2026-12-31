@@ -357,3 +357,16 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - El inicio de la Activity verifica que xterm.js esté disponible antes de iniciar la shell; una prueba local fija ejecuta echo UMA_ANDROID_PTY_IO_OK y registra el resultado para el smoke test.
 - Se añadió ejecución en emulador Android API 35 para comprobar XTERM_READY, PTY_STARTED y PTY_IO_OK antes de subir el APK.
 - Sigue pendiente validar en el Samsung físico, completar multi-sesión/ciclo de vida, integrar el Agent Runtime y Toolchain Manager y empaquetar Operations Studio.
+
+
+## UMA ULTIMATE — cierre de auditoría y validación acumulada (31-12-2026)
+
+- Se corrigió la exposición accidental de rutas absolutas de ejecutables en el inventario de herramientas: la API solo devuelve el nombre del ejecutable. La prueba exige que no se devuelvan rutas.
+- El gestor de paquetes ahora añade las opciones de confirmación propias de cada gestor solo cuando el operador usa `--yes`. Se corrigió además el caso de `update`, `upgrade` y `list`, que no requieren nombre de paquete.
+- Project Runner crea un grupo de procesos POSIX y detiene el grupo completo al vencer el timeout o recibir interrupción; el cierre envía SIGTERM y después SIGKILL a los descendientes que sigan activos. En Windows solo se puede garantizar el cierre del proceso directo hasta implementar un adaptador de árbol de procesos propio.
+- El scheduler ahora abre su carpeta y registro mediante descriptores relativos, rechaza enlaces simbólicos también en componentes padre y guarda con temporal exclusivo, fsync y reemplazo relativo al descriptor.
+- Agent Bridge Tests run 53034226166: success en Python 3.9, 3.11 y 3.14, incluyendo las mejoras de inventario, gestor de paquetes y Project Runner anteriores al último ajuste de espera de procesos. La revisión más reciente (run 53034622857) vuelve a validar el ajuste final.
+- Operations Studio Checks run 53033276500: success en TypeScript y Vite.
+- Android: el build y la PTY/xterm ya compilaron en una ejecución anterior; el smoke test no arrancó porque el emulador no apareció en ADB en Ubuntu 26.04. El siguiente runner se fijó a Ubuntu 24.04 y API 34. Su ejecución 53034159958 se detuvo antes de producir APK por HTTP 429 de Maven Central. Se añadió un espejo de Maven Central y el run 53034685104 debe confirmar compilación, artefacto y smoke test.
+- La APK Android actual sigue siendo una vista previa de terminal de una sola sesión, no el runtime UMA completo. Falta integrar Agent Runtime, proyectos, toolchains, SAF, servicios/lifecycle y Operations Studio; falta la prueba física en Samsung.
+- Ninguna de estas pruebas de CI sustituye la instalación y validación manual en el dispositivo del usuario.

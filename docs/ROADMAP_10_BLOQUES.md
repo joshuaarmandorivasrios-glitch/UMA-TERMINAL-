@@ -23,7 +23,7 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 
 ## Entrega del bloque 1 — Terminal inmersiva
 - PTY POSIX local iniciado por la consola local.
-- Máximo de tres sesiones activas y buffer de salida limitado.
+- Hasta seis sesiones activas por defecto (configurable; máximo absoluto de ocho) y buffer de salida limitado.
 - Entrada acotada, redimensionamiento del PTY y parada del grupo de procesos.
 - Rutas API exclusivas de terminal, same-origin obligatorio para operaciones POST y loopback obligatorio.
 - Sin endpoint de terminal en Agent Bridge; los agentes no pueden usar esta shell.
@@ -37,13 +37,13 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 
 
 ## Entrega del bloque 2 — Gestor de sesiones
-- Hasta tres pseudo-terminales PTY activas e independientes en paralelo.
+- Hasta seis pseudo-terminales PTY activas e independientes en paralelo por defecto; el límite configurable no supera ocho.
 - Pestañas para cambiar de sesión sin detener los procesos de las demás.
 - Crear, renombrar, detener y cerrar sesiones desde la consola local.
 - Historial de comandos ↑/↓ aislado por sesión durante la vida de la vista; no se guarda en disco para evitar persistir posibles secretos.
 - Metadatos mínimos persistentes en `~/.uma/terminal/sessions.json`: identificador, nombre, fechas y estado. Directorio `0700`, archivo `0600`, escritura atómica.
 - Al reiniciar la consola, las sesiones que estaban activas se recuperan como `interrupted`; los procesos PTY no se restauran ni se simula que siguen vivos.
-- Se conserva el límite de buffer de salida por sesión y el máximo de tres procesos activos.
+- Se conserva el límite de buffer de salida por sesión; máximo de seis sesiones activas por defecto y ocho como tope configurable.
 - CI validado en Python 3.9, 3.11 y 3.14, compilación TypeScript/Vite y prueba manual confirmada por el usuario en Android/Termux/Brave.
 
  

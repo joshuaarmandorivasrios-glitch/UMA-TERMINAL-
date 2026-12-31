@@ -62,3 +62,10 @@ Esta entrega es una base ejecutable, no el runtime UMA completo. La vista ahora 
 6. Construir, instalar y probar la APK en el Samsung Android del usuario; validar offline, reinicio, sesiones, archivos, seguridad y recuperación.
 
 No anunciar la preview como UMA terminada ni como sustituto de Termux.
+
+## Actualización de la validación Android — 31-12-2026
+
+- El workflow se ejecuta ahora en Ubuntu 24.04 y Android API 34 para evitar el fallo de arranque de emulador observado en Ubuntu 26.04/API 35.
+- El APK preview se publica como artifact antes de la prueba del emulador, para separar la disponibilidad del binario de la infraestructura de emulación.
+- Maven Central respondió HTTP 429 durante el build de Ubuntu 24.04. Se añadió un mirror de Maven Central para reducir la dependencia del endpoint que limitó solicitudes; la ejecución siguiente debe confirmarlo.
+- La prueba de emulador exige XTERM_READY, PTY_STARTED y PTY_IO_OK. Una compilación correcta por sí sola no acredita la PTY ejecutándose.
