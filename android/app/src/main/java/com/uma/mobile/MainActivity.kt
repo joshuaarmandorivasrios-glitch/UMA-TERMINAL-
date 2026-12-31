@@ -13,6 +13,8 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -73,7 +75,14 @@ class MainActivity : Activity() {
                 val distDir = File(filesDir, "operations-studio")
                 if (distDir.exists()) distDir.deleteRecursively()
                 copyAssetTree("operations-studio", distDir)
-                if (!File(distDir, "index.html").isFile) throw IOException("No se encontró Operations Studio empaquetado")
+                val indexFile = File(distDir, "index.html")
+                if (!indexFile.isFile) throw IOException("No se encontró Operations Studio empaquetado")
+                val indexHtml = indexFile.readText(Charsets.UTF_8)
+                val csp = "<meta http-equiv=\\"Content-Security-Policy\\" content=\\"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'\\">"
+                if (!indexHtml.contains("Content-Security-Policy")) {
+                    if (!indexHtml.contains("<head>")) throw IOException("El HTML de Operations Studio no contiene head")
+                    indexFile.writeText(indexHtml.replaceFirst("<head>", "<head>\\n$csp"), Charsets.UTF_8)
+                }
 
                 val result = JSONObject(py.getModule("uma_android_runtime")
                     .callAttr("start_services", workspace.absolutePath,
@@ -196,6 +205,24 @@ class MainActivity : Activity() {
                     val localConsole = uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == consolePort
                     val bundledFallback = uri.toString() == "file:///android_asset/terminal.html"
                     return !(localConsole || bundledFallback)
+                }
+
+                override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): WebResourceResponse? {
+                    val uri = request.url
+                    if (uri.scheme == "http" || uri.scheme == "https") {
+                        val localConsole = uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == consolePort
+                        if (!localConsole) {
+                            return WebResourceResponse("text/plain", "UTF-8", 403, "Blocked by UMA WebView policy",
+                                emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                        }
+                    } else if (uri.scheme == "file") {
+                        val bundledAsset = uri.host.isNullOrEmpty() && uri.path?.startsWith("/android_asset/") == true
+                        if (!bundledAsset) {
+                            return WebResourceResponse("text/plain", "UTF-8", 403, "Blocked by UMA WebView policy",
+                                emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                        }
+                    }
+                    return super.shouldInterceptRequest(view, request)
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
