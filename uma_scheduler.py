@@ -9,8 +9,10 @@ import json
 import math
 import os
 import secrets
+import stat
 import threading
 import time
+import uuid
 from pathlib import Path
 
 
@@ -35,17 +37,13 @@ class LocalScheduler:
     def __init__(self, runtime, state_dir, poll_seconds=5):
         self.runtime = runtime
         self.state = Path(state_dir).expanduser()
+        if self.state.is_symlink():
+            raise SchedulerError("La carpeta de automatizaciones no puede ser un enlace simbólico")
         self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
-        try:
-            os.chmod(self.state, 0o700)
-        except OSError:
-            pass
+        if not self.state.is_dir() or self.state.is_symlink():
+            raise SchedulerError("La carpeta de automatizaciones no es segura")
+        os.chmod(self.state, 0o700)
         self.path = self.state / "schedules.json"
-        if self.path.exists():
-            try:
-                os.chmod(self.path, 0o600)
-            except OSError:
-                pass
         self.poll_seconds = max(1, min(int(poll_seconds), 60))
         self.lock = threading.RLock()
         self.stop_event = threading.Event()
@@ -60,18 +58,37 @@ class LocalScheduler:
             self._save()
 
     def _load(self):
-        if not self.path.exists():
-            return {}
-        if self.path.is_symlink() or not self.path.is_file():
-            raise SchedulerError("El registro de automatizaciones no es un archivo regular")
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0)
         try:
-            if self.path.stat().st_size > self.MAX_FILE_BYTES:
+            fd = os.open(str(self.path), flags)
+        except FileNotFoundError:
+            return {}
+        except OSError:
+            raise SchedulerError("El registro de automatizaciones no se puede abrir de forma segura") from None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > self.MAX_FILE_BYTES:
+                raise SchedulerError("El registro de automatizaciones no es regular o supera el límite")
+            os.fchmod(fd, 0o600)
+            chunks = []
+            total = 0
+            while total <= self.MAX_FILE_BYTES:
+                chunk = os.read(fd, min(65536, self.MAX_FILE_BYTES + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            if total > self.MAX_FILE_BYTES:
                 raise SchedulerError("El registro de automatizaciones supera el límite de tamaño")
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, UnicodeError, RecursionError):
-            raise SchedulerError("El registro de automatizaciones está dañado") from None
+            try:
+                data = json.loads(b"".join(chunks).decode("utf-8"))
+            except (ValueError, UnicodeError, RecursionError):
+                raise SchedulerError("El registro de automatizaciones está dañado; se conserva sin sobrescribir") from None
+        finally:
+            os.close(fd)
         if not isinstance(data, dict) or len(data) > self.MAX_SCHEDULES:
-            raise SchedulerError("El registro de automatizaciones no es válido")
+            raise SchedulerError("El registro de automatizaciones no es válido; se conserva sin sobrescribir")
         allowed_states = {"disabled", "scheduled", "dispatching", "dispatch_interrupted",
                           "dispatch_failed", "queued", "running", "approval_required",
                           "completed", "failed", "cancelled", "submitted"}
@@ -115,17 +132,29 @@ class LocalScheduler:
         raw = json.dumps(self.items, ensure_ascii=False, indent=2).encode("utf-8")
         if len(raw) > self.MAX_FILE_BYTES:
             raise SchedulerError("El registro de automatizaciones alcanzó el límite de 16 MB")
-        tmp = self.path.with_name(".schedules-%d.tmp" % os.getpid())
-        with tmp.open("wb") as stream:
-            stream.write(raw)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.path)
+        temp = self.state / (".schedules-%d-%s.tmp" % (os.getpid(), uuid.uuid4().hex))
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
+        fd = os.open(str(temp), flags, 0o600)
         try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(str(temp), str(self.path))
             os.chmod(self.path, 0o600)
-        except OSError:
-            pass
+            try:
+                directory_fd = os.open(str(self.state), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                pass
+        finally:
+            try:
+                temp.unlink()
+            except FileNotFoundError:
+                pass
 
     def add(self, title, interval_seconds, steps):
         if not isinstance(title, str) or not title.strip() or len(title) > 200:
