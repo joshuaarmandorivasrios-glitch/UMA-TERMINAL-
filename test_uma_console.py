@@ -260,6 +260,16 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw)["status"], "closed")
 
+    def test_terminal_input_api_rejects_non_string_payload(self):
+        session = self.terminal.create(title="Entrada inválida")
+        status, raw = self.request(
+            "/api/terminal/input", "POST",
+            {"Origin": self.url, "Content-Type": "application/json"},
+            {"id": session["id"], "data": 123}
+        )
+        self.assertEqual(status, 400, raw.decode("utf-8"))
+        self.assertIn("no válida", json.loads(raw)["error"])
+
     def test_terminal_mutations_require_exact_local_origin(self):
         status, _ = self.request("/api/terminal/sessions", "POST",
                                  {"Content-Type": "application/json"}, {"title": "No permitido"})
