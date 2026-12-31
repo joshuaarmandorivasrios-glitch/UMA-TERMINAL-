@@ -157,8 +157,12 @@ export default function App() {
         ]);
         if (!active) return;
         if (statusResult.status !== "fulfilled" || !statusResult.value.ok) {
-          const detail = statusResult.status === "rejected" ? String(statusResult.reason) :
+          let detail = statusResult.status === "rejected" ? String(statusResult.reason) :
             "HTTP " + statusResult.value.status;
+          if (statusResult.status === "fulfilled") {
+            const failure = await statusResult.value.clone().json().catch(() => ({})) as {error?:string};
+            if (failure.error) detail += " · " + String(failure.error).slice(0,180);
+          }
           throw new Error("No se pudo consultar el estado local: " + detail);
         }
         let statusData: { connected: boolean; name?: string; version?: string; error?: string };
