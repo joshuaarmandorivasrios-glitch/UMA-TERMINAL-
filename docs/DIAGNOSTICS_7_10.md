@@ -43,7 +43,8 @@ Las rutas críticas de modificación, borrado, backup, restauración y auditorí
 - La consola web se ejecuta localmente en el dispositivo: API en 127.0.0.1:4174 y Vite de desarrollo en 127.0.0.1:5173. Vercel no es necesario para el runtime ni la vista previa.
 - La terminal PTY es una sesión real del operador local; no es una simulación ni un shell entregado al Agent Bridge.
 - El workspace web lista y lee archivos permitidos; sigue siendo de solo lectura. Git en la web expone consultas; las mutaciones sensibles quedan en CLI con confirmación.
-- El Project Runner detecta tareas para Node.js (npm, pnpm, Yarn y Bun), Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make. Ejecuta argv sin shell=True, solo tras seleccionar una tarea. No instala paquetes automáticamente.
+- El Project Runner detecta tareas para Node.js (npm, pnpm, Yarn y Bun), Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make. Ejecuta argv sin shell=True, solo tras seleccionar una tarea, con límites de tiempo en run/exec. No instala paquetes automáticamente.
+- El diagnóstico local ahora comprueba la presencia del Project Runner y módulos centrales, y verifica la integridad de la cadena de auditoría existente sin sobrescribir registros dañados.
 - UMA ofrece detección de gestores de paquetes, planes de herramientas de desarrollo y entornos Linux rootless opcionales. Esas capas son adaptadores al sistema disponible, no un kernel Linux propio ni root real de Android.
 - El scheduler actual usa intervalos fijos, registros persistentes y política conservadora at-most-once; no implementa cron completo, zonas horarias/DST, reintentos ni idempotencia durable de extremo a extremo.
 - El adaptador MCP stdio local existe, pero no equivale a una conexión operativa de ChatGPT ni ha sido validado con un cliente real.
@@ -58,7 +59,7 @@ UMA ya supera una terminal básica en amplitud de arquitectura: integra proyecto
 
 ## Validación automatizada
 
-- Agent Bridge Tests run 52995620648: success en Python 3.9, 3.11 y 3.14.
+- Agent Bridge Tests run 52997013179: success en Python 3.9, 3.11 y 3.14.
 - Incluye runtime, Agent Bridge, proyectos, Git, agentes, diagnósticos, consola, PTY, relay, capacidades, auditoría con bloqueo concurrente, restauración de respaldos, MCP, scheduler, Project Runner y sintaxis Bash.
 - Web Console Build run 52979284877: TypeScript y Vite build aprobados.
 - La validación CI no demuestra que el entorno Android tenga todas las herramientas disponibles; falta prueba en el dispositivo real.
