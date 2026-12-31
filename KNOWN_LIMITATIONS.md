@@ -19,6 +19,7 @@
 - La detección de gestores Windows no implica que exista una terminal PTY Windows: ConPTY sigue pendiente.
 
 ## Terminal y plataformas
+- En Termux puede instalarse opcionalmente PRoot-Distro mediante `pkg` para disponer de un userland Debian/Ubuntu/Alpine, entre otros. UMA incluye un lanzador acotado para listar, buscar, instalar, iniciar sesión y ejecutar comandos. PRoot no es una VM, no proporciona kernel propio ni root real del dispositivo, y no garantiza compatibilidad con todos los servicios o binarios.
 - La terminal POSIX PTY está implementada y fue probada manualmente en Termux/Android con Brave para comandos habituales.
 - No es todavía una terminal ANSI/TUI completa: algunas aplicaciones interactivas, secuencias de control y atajos pueden no comportarse como en xterm.
 - Windows ConPTY está identificado como adaptador planeado; no existe backend Windows funcional ni prueba en Windows.
