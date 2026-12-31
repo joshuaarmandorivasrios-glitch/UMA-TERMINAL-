@@ -176,7 +176,7 @@
 .uma-dialog h2{margin:0;color:#f0faf7;font-size:17px}
 .uma-dialog p{margin:0;color:#a9c0bd;font-size:13px;line-height:1.55}
 .uma-dialog p strong{color:#e4f7f1}
-.uma-dialog input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #3a6268;border-radius:9px;background:#09181e;color:#e6f5f1;font:14px inherit;outline:none}
+.uma-dialog input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #3a6268;border-radius:9px;background:#09181e;color:#e6f5f1;font:inherit;font-size:14px;outline:none}
 .uma-dialog input:focus{border-color:#72cdbb;box-shadow:0 0 0 3px rgba(114,205,187,.14)}
 .uma-dialog-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin-top:5px}
 .uma-dialog-actions button{min-height:42px;padding:9px 14px;border-radius:9px;font-size:12px;font-weight:650;touch-action:manipulation}
