@@ -53,6 +53,19 @@ class HashChainAuditTests(unittest.TestCase):
             HashChainAuditLog(self.path)
         self.assertEqual(outside.read_text(encoding="utf-8"), "private")
 
+    def test_audit_lock_rejects_symlink_without_touching_target(self):
+        outside = Path(self.tmp.name) / "outside-lock"
+        outside.write_text("unchanged", encoding="utf-8")
+        lock = self.path.parent / ".audit.lock"
+        lock.unlink()
+        try:
+            lock.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AuditError):
+            self.audit.append({"type": "must-not-write"})
+        self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
+
     def test_multiple_audit_instances_serialize_appends(self):
         logs = [HashChainAuditLog(self.path) for _ in range(6)]
         def append_one(index):
