@@ -46,16 +46,16 @@ def _open_directory(path, create=False):
         remaining = absolute.parts[1:]
     except PermissionError:
         parts = absolute.parts
-        if (len(parts) < 4 or parts[1:3] != ("data", "data")
-                or not parts[3] or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for ch in parts[3])):
+        # Termux can deny opening '/' while allowing direct access to its
+        # app-private files directory. Anchor at that exact trusted directory;
+        # all caller-controlled descendants are then opened one component at
+        # a time with O_NOFOLLOW and dir_fd.
+        if (len(parts) < 5 or parts[1:4] != ("data", "data", "com.termux")
+                or parts[4] != "files"):
             raise
-        android_root = Path("/data/user/0") / parts[3]
-        expected = android_root.joinpath(*parts[4:])
-        canonical = Path(os.path.realpath(absolute))
-        if canonical != expected:
-            raise BackupError("La ruta Android no coincide con el directorio privado esperado")
+        android_root = "/data/data/com.termux/files"
         fd = os.open(android_root, _DIR_FLAGS)
-        remaining = parts[4:]
+        remaining = parts[5:]
     try:
         for part in remaining:
             if part in ("", ".", ".."):
