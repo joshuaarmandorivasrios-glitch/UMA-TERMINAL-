@@ -55,7 +55,7 @@ class AgentRegistry:
         for agent_id in ("nova", "claude", "codex"):
             row = value.get(agent_id)
             executable = row.get("executable") if isinstance(row, dict) else None
-            if isinstance(executable, str) and executable and len(executable) <= 1024 and "\\0" not in executable:
+            if isinstance(executable, str) and executable and len(executable) <= 1024 and "\0" not in executable:
                 clean[agent_id] = {"executable": executable}
         return clean
 
@@ -81,7 +81,7 @@ class AgentRegistry:
     def configure(self, agent_id, executable):
         if agent_id not in PROFILES or PROFILES[agent_id]["kind"] != "command":
             raise ValueError("Perfil de agente no configurable")
-        if not isinstance(executable, str) or not executable.strip() or len(executable) > 1024 or "\\0" in executable:
+        if not isinstance(executable, str) or not executable.strip() or len(executable) > 1024 or "\0" in executable:
             raise ValueError("Indica un ejecutable válido")
         resolved = shutil.which(executable.strip())
         if not resolved:
