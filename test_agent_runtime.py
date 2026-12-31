@@ -79,6 +79,12 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(recovered["status"], "failed")
         self.assertIn("reinicio", recovered["error"])
 
+    def test_runtime_does_not_modify_project_when_state_equals_root(self):
+        mode_before = self.root.stat().st_mode & 0o777
+        with self.assertRaises(ValueError):
+            AgentRuntime(self.root, self.root, self.token)
+        self.assertEqual(self.root.stat().st_mode & 0o777, mode_before)
+
     def test_runtime_rejects_symlinked_state_directory(self):
         outside = Path(self.tmp.name) / "outside-state"
         outside.mkdir()
