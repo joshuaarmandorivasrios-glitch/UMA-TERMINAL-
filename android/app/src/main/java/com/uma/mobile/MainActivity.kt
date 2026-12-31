@@ -1,6 +1,7 @@
 package com.uma.mobile
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -11,9 +12,12 @@ import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
+import android.widget.Toast
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -50,6 +54,7 @@ class MainActivity : Activity() {
 
 
     @Volatile private var pythonServicesStarted = false
+    @Volatile private var consolePort = -1
 
     private fun startPythonRuntime() {
         thread(name = "uma-python-bootstrap", isDaemon = true) {
@@ -71,6 +76,7 @@ class MainActivity : Activity() {
                         File(filesDir, "uma-state").absolutePath, distDir.absolutePath).toString())
                 if (!result.optBoolean("ok")) throw IOException(result.optString("error", "No se pudo iniciar el núcleo UMA"))
                 val port = result.getInt("console_port")
+                consolePort = port
                 pythonServicesStarted = true
                 Log.i("UMA_PYTHON", "PYTHON_CORE_IMPORTS_OK")
                 Log.i("UMA_PYTHON", "PYTHON_SUBPROCESS_OK")
@@ -124,6 +130,7 @@ class MainActivity : Activity() {
 
     private fun stopPythonRuntime() {
         if (!pythonServicesStarted) return
+        consolePort = -1
         thread(name = "uma-python-shutdown", isDaemon = true) {
             try {
                 if (Python.isStarted()) Python.getInstance().getModule("uma_android_runtime").callAttr("stop_services")
@@ -180,6 +187,13 @@ class MainActivity : Activity() {
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             addJavascriptInterface(TerminalBridge(), "UMA")
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val uri = request.url
+                    val localConsole = uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == consolePort
+                    val bundledFallback = uri.toString() == "file:///android_asset/terminal.html"
+                    return !(localConsole || bundledFallback)
+                }
+
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     if (url.startsWith("http://127.0.0.1:")) {
@@ -339,7 +353,72 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showApprovalDialog(jobId: String, details: JSONObject) {
+        val step = details.optJSONObject("step") ?: JSONObject()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(TextView(this@MainActivity).apply {
+                text = "UMA solicita autorización de un solo uso para el trabajo $jobId. Revisa la operación exacta antes de aprobar."
+                textSize = 14f
+                setPadding(0, 0, 0, dp(12))
+            })
+            addView(ScrollView(this@MainActivity).apply {
+                addView(TextView(this@MainActivity).apply {
+                    text = step.toString(2)
+                    textSize = 12f
+                    typeface = Typeface.MONOSPACE
+                    setTextIsSelectable(true)
+                })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(240)))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Aprobación humana")
+            .setView(content)
+            .setNegativeButton("No aprobar", null)
+            .setPositiveButton("Aprobar una vez") { _, _ ->
+                thread(name = "uma-approve-job", isDaemon = true) {
+                    try {
+                        val result = JSONObject(Python.getInstance().getModule("uma_android_runtime")
+                            .callAttr("approve_job", jobId).toString())
+                        mainHandler.post {
+                            val message = if (result.optBoolean("ok")) "Operación aprobada. UMA continuará el trabajo."
+                                else result.optString("error", "No se pudo aprobar la operación.")
+                            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                        }
+                    } catch (error: Exception) {
+                        Log.e("UMA_PYTHON", "APPROVAL_FAILED", error)
+                        mainHandler.post {
+                            Toast.makeText(this, "No se pudo completar la aprobación.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
     inner class TerminalBridge {
+        @JavascriptInterface
+        fun requestApproval(jobId: String) {
+            if (!pythonServicesStarted) return
+            thread(name = "uma-read-approval", isDaemon = true) {
+                try {
+                    val details = JSONObject(Python.getInstance().getModule("uma_android_runtime")
+                        .callAttr("get_approval_details", jobId).toString())
+                    mainHandler.post {
+                        if (details.optBoolean("ok")) showApprovalDialog(jobId, details)
+                        else Toast.makeText(this, details.optString("error", "No hay aprobación pendiente."),
+                            Toast.LENGTH_LONG).show()
+                    }
+                } catch (error: Exception) {
+                    Log.e("UMA_PYTHON", "APPROVAL_DETAILS_FAILED", error)
+                    mainHandler.post {
+                        Toast.makeText(this, "No se pudo leer la operación pendiente.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
         @JavascriptInterface
         fun send(value: String) {
             val bytes = value.toByteArray(StandardCharsets.UTF_8)

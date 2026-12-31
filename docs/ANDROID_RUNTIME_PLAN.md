@@ -87,3 +87,8 @@ El workflow construye el bundle React/Vite y lo empaqueta en los assets de la AP
 La APK requiere permiso INTERNET para loopback y una Network Security Config que permite HTTP solo a 127.0.0.1/localhost; el backend no escucha en interfaces LAN. Las acciones de aprobación humana se integrarán con un diálogo nativo antes de habilitar escrituras y ejecución desde la UI Android. La persistencia de servicios y el ciclo de vida prolongado siguen sujetos a pruebas del dispositivo.
 
 La inicialización Android ejecuta una prueba funcional del TerminalManager Python: crea PTY, escribe un comando de prueba, verifica la salida y cierra la sesión. El smoke test de emulador exige además que Operations Studio se sirva y renderice desde el mismo origen local.
+
+ 
+## Aprobaciones Android y WebView
+
+Operations Studio muestra un control de aprobación solo cuando existe una operación pendiente. El control invoca el puente nativo Android, que obtiene los detalles directamente del runtime y presenta un diálogo de revisión; el fingerprint no se entrega a JavaScript. Al confirmar, el runtime ejecuta su método de aprobación con la huella exacta del paso y la política de un solo uso. WebView bloquea navegación fuera del origen 127.0.0.1:puerto asignado y del HTML local de recuperación.

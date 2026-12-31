@@ -9,6 +9,12 @@ import {
   PanelBottomClose, Sparkles, Clock3, Zap, LockKeyhole, Code2
 } from "lucide-react";
 
+declare global {
+  interface Window {
+    UMA?: { requestApproval?: (jobId: string) => void };
+  }
+}
+
 type Section = "overview" | "workspace" | "projects" | "git" | "tools" | "agents" | "jobs" | "terminal" | "activity" | "security" | "diagnostics";
 const nav: { id: Section; label: string; icon: typeof LayoutDashboard; group: string }[] = [
   { id: "overview", label: "Resumen", icon: LayoutDashboard, group: "PLATAFORMA" },
@@ -805,7 +811,8 @@ function JobsPanel() {
         <div className="job-card-actions">
           {canCancel&&<button className="text-btn" disabled={busy===job.id} onClick={()=>void cancel(job)}>{busy===job.id?"Cancelando…":"Cancelar trabajo"}</button>}
           {canResume&&<span className="job-resume-hint">Reanudar desde Termux: <code>bash uma.sh agentctl resume {job.id}</code></span>}
-          {job.approval_required&&<span className="job-resume-hint">La aprobación exacta solo se realiza en Termux.</span>}
+          {job.approval_required&&window.UMA?.requestApproval&&<button className="text-btn" disabled={busy===job.id} onClick={()=>window.UMA?.requestApproval?.(job.id)}>Revisar operación y aprobar una vez</button>}
+          {job.approval_required&&!window.UMA?.requestApproval&&<span className="job-resume-hint">La aprobación exacta requiere confirmación local desde el dispositivo operador.</span>}
         </div>
         {logs.length>0&&<div className="job-log-list">{logs.map((event,index)=><div key={event.type+"-"+event.time+"-"+index}><time>{event.time?new Date(event.time*1000).toLocaleTimeString("es-HN"):"—"}</time><span>{event.type}</span><small>{event.detail.op||""}{typeof event.detail.index==="number"?" · paso "+(event.detail.index+1):""}</small></div>)}</div>}
       </article>;
@@ -818,7 +825,7 @@ function JobsPanel() {
         <div className="uma-dialog-actions"><button className="uma-dialog-secondary" onClick={()=>setConfirmJob(null)} disabled={!!busy}>Volver</button><button className="uma-dialog-danger" onClick={()=>void confirmCancel()} disabled={!!busy}>{busy?"Cancelando…":"Sí, cancelar"}</button></div>
       </section>
     </div>}
-    <div className="notice"><ShieldCheck size={16}/><span>La consola puede solicitar cancelación desde este dispositivo. Reanudar un trabajo requiere confirmación y token humano en Termux; cualquier paso de escritura, borrado o ejecución vuelve a exigir aprobación exacta.</span></div>
+    <div className="notice"><ShieldCheck size={16}/><span>La consola puede solicitar cancelación. Las operaciones sensibles requieren revisar el paso exacto y confirmar una aprobación humana de un solo uso en el dispositivo operador.</span></div>
     <div className="notice"><TerminalSquare size={16}/><span>CLI: <code>bash uma.sh agentctl list</code> · <code>queue</code> · <code>show ID</code> · <code>events</code> · <code>cancel ID</code> · <code>resume ID</code> · <code>approve ID</code>.</span></div>
   </section>;
 }
