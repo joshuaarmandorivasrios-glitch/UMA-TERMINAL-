@@ -47,3 +47,10 @@
 ## Interfaz de operador
 - Los flujos de renombrar, cerrar y borrar sesiones PTY, así como cancelar trabajos, usan diálogos propios adaptables a pantallas táctiles en lugar de confirmaciones nativas del navegador.
 - La terminal mantiene el límite de tres sesiones activas y hasta 20 registros históricos. La salida PTY se consulta periódicamente; no se garantiza todavía el comportamiento perfecto de todas las aplicaciones TUI.
+
+
+## Vista previa local y empaquetado
+- La consola web se puede desarrollar y revisar en Termux/Brave sin Vercel mediante `bash uma-web.sh install`, `build` y `dev`. El servidor de desarrollo escucha solo en loopback; las rutas `/api` se reenvían a la API local en el puerto 4174.
+- Esta vista previa no es una aplicación Android nativa. El repositorio aún necesita un proyecto Android, empaquetado reproducible, gestión del ciclo de vida en segundo plano, permisos y pruebas de instalación/actualización antes de poder generar una APK fiable.
+- El complemento privado de ChatGPT versión 0.1.1 contiene instrucciones/skills, no herramientas operativas conectadas. La conexión autorizada requiere implementar y probar su servicio de integración; no debe anunciarse como terminada hasta completar pruebas de extremo a extremo.
+- GitHub Actions ha presentado ejecuciones `startup_failure` sin jobs creados. Eso apunta a un fallo previo al inicio de los jobs; no demuestra que los tests fallen ni permite afirmar que hayan pasado. La ejecución local de la batería completa es necesaria mientras se investiga la infraestructura.
