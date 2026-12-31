@@ -19,6 +19,70 @@ from uma_audit import AuditError
 from uma_platform import capabilities_dict
 
 
+def read_private_token(path):
+    """Lee una credencial regular con O_NOFOLLOW y corrige sus permisos."""
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise ValueError("El sistema no permite abrir credenciales sin seguir enlaces")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except FileNotFoundError:
+        raise
+    except OSError:
+        raise ValueError("No se pudo abrir la credencial de forma segura") from None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            raise ValueError("La credencial no es un archivo regular o supera el límite")
+        os.fchmod(fd, 0o600)
+        raw = os.read(fd, 4097)
+        if len(raw) > 4096:
+            raise ValueError("La credencial supera el límite permitido")
+        try:
+            value = raw.decode("utf-8").strip()
+        except UnicodeError:
+            raise ValueError("La credencial no contiene UTF-8 válido") from None
+        if len(value) < 24:
+            raise ValueError("La credencial local no es válida")
+        return value
+    finally:
+        os.close(fd)
+
+
+def write_private_token(path, value):
+    """Escribe una credencial con archivo temporal exclusivo y reemplazo atómico."""
+    if not hasattr(os, "O_NOFOLLOW") or path.parent.is_symlink():
+        raise ValueError("La ruta de credenciales no es segura")
+    raw = (value.strip() + "\n").encode("utf-8")
+    if len(value.strip()) < 24 or len(raw) > 4096:
+        raise ValueError("La credencial no cumple el tamaño permitido")
+    temp = path.parent / ("." + path.name + "-" + secrets.token_hex(12) + ".tmp")
+    fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        view = memoryview(raw)
+        while view:
+            count = os.write(fd, view)
+            if count <= 0:
+                raise OSError("No se pudo escribir la credencial completa")
+            view = view[count:]
+        os.fsync(fd)
+        os.close(fd)
+        fd = -1
+        os.replace(str(temp), str(path))
+        directory_fd = os.open(str(path.parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            temp.unlink()
+        except OSError:
+            pass
+
+
 def validate_credential_paths(project, agent_token_file, approval_token_file):
     root = Path(project).expanduser().resolve(strict=True)
     if not root.is_dir():
@@ -234,42 +298,37 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
 
-    configured_agent_token = os.environ.get("UMA_AGENT_TOKEN", "")
-    token = configured_agent_token
+    if not 1 <= args.port <= 65535:
+        parser.error("Puerto Agent Bridge no válido")
+
+    configured_agent_token = os.environ.get("UMA_AGENT_TOKEN", "").strip()
     token_file = Path(args.token_file).expanduser() if args.token_file else Path(args.state) / "agent.token"
     approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else Path(args.state) / "agent-approval.token"
     try:
         project_root, token_file, approval_file = validate_credential_paths(args.project, token_file, approval_file)
+        token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(token_file.parent, 0o700)
+        approval_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(approval_file.parent, 0o700)
+        if configured_agent_token:
+            if len(configured_agent_token) < 24:
+                raise ValueError("UMA_AGENT_TOKEN debe tener al menos 24 caracteres")
+            token = configured_agent_token
+            write_private_token(token_file, token)
+        else:
+            try:
+                token = read_private_token(token_file)
+            except FileNotFoundError:
+                token = secrets.token_urlsafe(36)
+                print("Token de agente creado en archivo privado:", token_file, file=sys.stderr)
+                write_private_token(token_file, token)
+        try:
+            approval_token = read_private_token(approval_file)
+        except FileNotFoundError:
+            approval_token = secrets.token_urlsafe(36)
+            write_private_token(approval_file, approval_token)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(token_file.parent, 0o700)
-    if token_file.is_symlink():
-        parser.error("El archivo del token de agente no puede ser un enlace simbólico")
-    if token_file.exists() and not token_file.is_file():
-        parser.error("El archivo del token de agente debe ser un archivo regular")
-    if not token and token_file.is_file():
-        token = token_file.read_text(encoding="utf-8").strip()
-    if not token:
-        token = secrets.token_urlsafe(36)
-        print("Token de agente creado en archivo privado:", token_file, file=sys.stderr)
-    if configured_agent_token or not token_file.is_file() or not token_file.read_text(encoding="utf-8").strip():
-        token_file.write_text(token + "\n", encoding="utf-8")
-    os.chmod(token_file, 0o600)
-
-    approval_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(approval_file.parent, 0o700)
-    if approval_file.is_symlink():
-        parser.error("El archivo de aprobación no puede ser un enlace simbólico")
-    if approval_file.exists() and not approval_file.is_file():
-        parser.error("El archivo de aprobación debe ser un archivo regular")
-    approval_token = approval_file.read_text(encoding="utf-8").strip() if approval_file.is_file() else ""
-    if not approval_token:
-        approval_token = secrets.token_urlsafe(36)
-        approval_file.write_text(approval_token + "\n", encoding="utf-8")
-    if len(approval_token) < 24:
-        parser.error("El token de aprobación humana debe tener al menos 24 caracteres")
-    os.chmod(approval_file, 0o600)
 
     import hashlib
     approval_hash = hashlib.sha256(approval_token.encode()).digest()
