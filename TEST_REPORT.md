@@ -298,5 +298,5 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - La búsqueda queda limitada a 5.000 entradas examinadas, 100 resultados y 16 MiB de contenido total; cada archivo tiene un máximo individual de 256.000 bytes.
 - Sobrescrituras y borrados sólo respaldan archivos regulares de hasta 16 MiB. Los respaldos se crean con nombre exclusivo, permisos 0600 y escritura sincronizada; no se carga un archivo arbitrariamente grande en memoria.
 - Se añadieron dos pruebas de regresión: lectura grande sin `Path.read_bytes` y rechazo de sobrescritura/borrado de archivos existentes mayores al límite.
-- `test_agent_runtime.py` contiene 32 pruebas. No se han ejecutado todavía; GitHub Actions run 346 no inició jobs y Vercel continúa con límite de builds. No marcar como aprobadas.
-- Commits: `4fca1ae8b4b7ee69c5db7a78e965ed2daea84304`, `2946c4d46dc50ff8dae6bcf87ee955c2f2f8f0d5`, `4d9c9bc6a954b1da5538c1f12150ee135a52b8da`.
+- `test_agent_runtime.py` contiene 33 pruebas, incluida una comprobación de escritura UTF-8 multibyte cuyo contenido supera 1 MiB en bytes. No se han ejecutado todavía; GitHub Actions run 355 terminó en `startup_failure` sin iniciar jobs y Vercel continúa con límite de builds. No marcar como aprobadas.
+- Commits: `4fca1ae8b4b7ee69c5db7a78e965ed2daea84304`, `2946c4d46dc50ff8dae6bcf87ee955c2f2f8f0d5`, `4d9c9bc6a954b1da5538c1f12150ee135a52b8da`, `a837f0f2849418fc36ff1f7c7dbe5100be725680`, `9fdd06a16bc81144793fb103f33b71b7323284e6`.
