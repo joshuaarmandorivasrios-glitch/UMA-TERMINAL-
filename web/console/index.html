@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101722">
+<title>UMA · Consola local</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="mark">U</div><div><strong>UMA</strong><small>Entorno local de desarrollo</small></div></div>
+  <div class="top-status"><span id="apiDot" class="dot"></span><span id="apiLabel">Conectando…</span><button id="refreshBtn" class="icon-btn" aria-label="Actualizar">↻</button></div>
+</header>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="side-label">ESPACIO DE TRABAJO</div>
+    <button class="nav active" data-view="home">⌂ <span>Resumen</span></button>
+    <button class="nav" data-view="terminal">▣ <span>Terminal</span></button>
+    <button class="nav" data-view="projects">▦ <span>Proyectos y archivos</span></button>
+    <button class="nav" data-view="jobs">◷ <span>Agentes y trabajos</span></button>
+    <button class="nav" data-view="git">⑂ <span>Git</span></button>
+    <button class="nav" data-view="diagnostics">⌁ <span>Diagnóstico</span></button>
+    <div class="side-foot"><span class="dot good"></span> Solo dispositivo · loopback</div>
+  </aside>
+  <main id="main" class="main" aria-live="polite">
+    <section class="welcome"><div class="eyebrow">UMA LOCAL</div><h1>Preparando tu espacio…</h1><p>Conectando con el núcleo local.</p></section>
+  </main>
+</div>
+<div id="toast" role="status" class="toast" hidden></div>
+</body>
+</html>
