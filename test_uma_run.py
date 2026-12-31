@@ -114,7 +114,7 @@ class ProjectRunnerTests(unittest.TestCase):
         self.write("main.py", "print('hello')\n")
         fake = Mock(return_value=Mock(returncode=0))
         with patch("uma_run.subprocess.run", fake):
-            result = main(["--state", str(self.state), "run", self.project["id"], "python:run", "--timeout", "3601"])
+            result = main(["--state", str(self.state), "run", self.project["id"], "--timeout", "3601", "python:run"])
         self.assertEqual(result, 2)
         fake.assert_not_called()
 
