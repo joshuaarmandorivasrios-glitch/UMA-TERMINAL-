@@ -85,6 +85,12 @@ class AgentRuntimeTests(unittest.TestCase):
             AgentRuntime(self.root, self.root, self.token)
         self.assertEqual(self.root.stat().st_mode & 0o777, mode_before)
 
+    def test_runtime_rejects_state_ancestor_of_project(self):
+        with self.assertRaises(ValueError):
+            AgentRuntime(self.root, self.root.parent, self.token)
+        self.assertTrue(self.root.is_dir())
+        self.assertTrue(self.state.is_dir())
+
     def test_runtime_rejects_symlinked_state_directory(self):
         outside = Path(self.tmp.name) / "outside-state"
         outside.mkdir()
