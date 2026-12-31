@@ -15,7 +15,7 @@
 
 ## Terminal, paquetes y plataformas
 - UMA incorpora un adaptador CLI para detectar y utilizar gestores nativos presentes (pkg, apt, dnf/yum, pacman, zypper, apk, brew, winget, Chocolatey y Scoop). La disponibilidad depende del host y sus repositorios; no es un gestor universal ni instala gestores alternativos automáticamente. Las operaciones de modificación requieren la opción explícita --yes.
-- En Android/Termux, pkg instala paquetes preparados para Android/Bionic; los binarios Linux/glibc no son automáticamente compatibles. Un entorno proot aún no está integrado.
+- En Android/Termux, pkg instala paquetes preparados para Android/Bionic; los binarios Linux/glibc no son automáticamente compatibles. El adaptador PRoot-Distro está integrado de forma opcional, pero requiere instalación voluntaria y validación en el dispositivo.
 - La detección de gestores Windows no implica que exista una terminal PTY Windows: ConPTY sigue pendiente.
 
 ## Terminal y plataformas
@@ -23,7 +23,7 @@
 - La terminal POSIX PTY está implementada y fue probada manualmente en Termux/Android con Brave para comandos habituales.
 - No es todavía una terminal ANSI/TUI completa: algunas aplicaciones interactivas, secuencias de control y atajos pueden no comportarse como en xterm.
 - Windows ConPTY está identificado como adaptador planeado; no existe backend Windows funcional ni prueba en Windows.
-- No existe todavía una aplicación Android nativa independiente ni un paquete desktop. La consola web local sigue siendo la interfaz funcional actual.
+- No existe todavía una aplicación Android nativa independiente ni un paquete desktop. La consola web local sigue siendo la interfaz funcional actual. La integración de un shell ANSI/TUI completo también está pendiente.
 - El diseño visual definitivo permanece pendiente de la referencia visual que aportará el usuario.
 
 ## Automatizaciones
@@ -37,3 +37,8 @@
 - El explorador de workspace del Agent Bridge es de solo lectura; las escrituras y eliminaciones se presentan como trabajos con aprobación.
 - NOVA-ALERT-1 no se incorpora ni modifica como parte de UMA. Su registro y ejecución requieren una decisión explícita posterior.
 - No se ha validado todavía el conjunto completo de funciones en una sesión prolongada de Android/Termux ni en equipos Windows.
+
+
+## Toolchain de desarrollo
+- Los perfiles de desarrollo diagnostican herramientas del host y generan planes de instalación revisables. No instalan ni actualizan herramientas automáticamente.
+- Los perfiles y nombres de paquetes son una base práctica, no garantía de disponibilidad en cada repositorio, arquitectura o versión de distribución.
