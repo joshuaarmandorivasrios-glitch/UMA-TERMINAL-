@@ -461,6 +461,7 @@ class AgentRuntime:
                 view = view[written:]
             os.fsync(fd)
             os.fsync(backup_fd)
+            created = False
             return self.backups / backup_name
         except AgentError:
             raise
