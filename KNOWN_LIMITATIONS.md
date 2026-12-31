@@ -9,7 +9,7 @@
 
 ## Seguridad
 - Las operaciones de escritura, creación de directorios y borrado se realizan mediante descriptores relativos a la raíz del proyecto, con rechazo de enlaces simbólicos y reemplazo atómico; los sistemas sin soporte dir_fd/O_NOFOLLOW fallan de forma cerrada. La lectura/listado y la selección de cwd para procesos siguen bajo auditoría de rutas.
-- UMA no es un sandbox del sistema operativo. Un comando aprobado hereda los permisos del usuario y puede acceder a otros recursos del dispositivo.
+- UMA no es un sandbox del sistema operativo. Los comandos aprobados del runtime y las sesiones interactivas PTY heredan los permisos del usuario; iniciar una terminal en una carpeta de proyecto solo establece su directorio inicial y no restringe el acceso a otros recursos del dispositivo.
 - Las escrituras, creación de directorios y eliminaciones del runtime usan descriptores relativos al directorio raíz, rechazan symlinks y requieren soporte POSIX de operaciones dir_fd. La lectura, el listado y la selección de cwd para procesos conservan comprobaciones por ruta y aún requieren auditoría TOCTOU adicional; esto no sustituye aislamiento del sistema operativo.
 - La auditoría encadenada por hash detecta modificaciones del registro; no impide que alguien con control del dispositivo reescriba tanto el registro como otros archivos locales.
 - Los respaldos se verifican con SHA-256 y la restauración rechaza rutas traversal, enlaces y archivos especiales. No están cifrados y el checksum no acredita autenticidad si un atacante puede reemplazar tanto el archivo como su checksum. El backup exige detener servidor, Agent Bridge y consola; la restauración segura se hace con `bash uma.sh restore`, no extrayendo el TAR manualmente.
