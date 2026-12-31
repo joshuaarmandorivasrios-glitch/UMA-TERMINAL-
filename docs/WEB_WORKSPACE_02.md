@@ -1,30 +1,44 @@
-# UMA Web Workspace 0.2 — diseño y límites
+# UMA Web Workspace — consola local conectada
 
-## Objetivo de esta entrega
-Ampliar la consola con una identidad visual coherente y un espacio de trabajo que permita ver código, árbol de archivos y terminal en una distribución amplia, manteniendo los límites reales de conectividad.
+## Objetivo
 
-## Identidad visual
-- Base oscura azul petróleo para reducir contraste agresivo.
-- Turquesa como acento principal; índigo para navegación y estados secundarios.
-- Tipografía DM Sans para interfaz, Space Grotesk para títulos y DM Mono para código.
-- Transiciones breves, estados hover discretos y animaciones respetuosas con \`prefers-reduced-motion\`.
-- Diseño responsive para pantallas estrechas y escritorio amplio.
+La consola web es una superficie de administración local de UMA, no una maqueta de datos en vivo ni un panel alojado en la nube. Se sirve en el dispositivo y consulta la API local same-origin.
 
-## Módulos de interfaz
-- Resumen: hitos y estado documentado.
-- Espacio de código: explorador de archivos de muestra, editor de solo lectura y panel de terminal informativo.
-- Proyectos: búsqueda local sobre referencias de proyectos.
-- Agentes: capacidades y límites del Agent Runtime.
-- Terminal: estado de nodo y restricciones de ejecución.
-- Actividad: hitos documentados.
-- Seguridad: políticas y advertencias del modelo de ejecución.
+## Módulos actuales
 
-## Integración y seguridad
-Esta entrega NO conecta la interfaz a la API de control del relay. El relay actual deshabilita CORS y requiere una credencial de control; nunca debe exponerse esa credencial en variables \`VITE_*\` ni en el navegador. La integración real requiere un BFF/server-side API con sesión de operador, CSRF/origin validation, rate limits y almacenamiento persistente. La UI debe seguir mostrando modo desconectado hasta que esa capa exista y esté probada.
+- **Resumen:** salud separada de la interfaz, API local y Agent Bridge.
+- **Espacio de código:** explorador de proyectos registrados y lectura de archivos permitidos. Sigue siendo de solo lectura.
+- **Terminal:** sesiones PTY locales reales para el operador, con entrada/salida, pestañas y control de sesiones.
+- **Proyectos:** consulta de proyectos registrados por el operador.
+- **Agentes:** catálogo de perfiles/adaptadores y capacidades declaradas; detectar un ejecutable no significa que exista sesión autenticada.
+- **Trabajos y actividad:** consulta del motor local cuando Agent Bridge está conectado.
+- **Diagnósticos:** captura y lectura de reportes locales.
+- **Git:** consulta de estado, ramas, historial y diffs; las operaciones mutables siguen en CLI y requieren confirmación.
+- **Seguridad:** límites, aprobaciones, advertencias y estado real de componentes.
 
-No se incluyen comandos de ejecución web, lectura del sistema de archivos local ni acciones destructivas. Los fragmentos de código y eventos del panel son datos estáticos de referencia y están etiquetados como preview.
+## Ejecución
+
+Desde la raíz del repositorio:
+
+\`\`\`bash
+bash uma-web.sh install
+bash uma-web.sh build
+bash uma-web.sh dev
+\`\`\`
+
+La vista de desarrollo se abre en \`http://127.0.0.1:5173\` y la API local en \`http://127.0.0.1:4174\`. No necesita Vercel. GitHub solo sirve como repositorio/CI.
+
+## Límites
+
+- Agent Bridge es opcional para usar la terminal PTY local; las vistas de agentes/trabajos necesitan que esté activo.
+- La consola no presenta datos de demostración como si fueran telemetría real.
+- El workspace no permite guardar, crear ni borrar archivos.
+- La terminal corre con los permisos del proceso UMA; no es un sandbox.
+- El relay remoto no está desplegado ni debe exponerse.
+- La integración operativa de ChatGPT está pendiente.
+- El diseño visual actual es provisional. El rediseño final se hará después de que el usuario pruebe la consola en Android y aporte/defina el logo.
+- La aplicación Android nativa y el APK todavía no existen.
 
 ## Validación
-- TypeScript strict check y build Vite mediante el workflow UMA Web Console Build.
-- Prueba visual manual pendiente en Android/Chrome y escritorio.
-- No se declara editor conectado, terminal PTY, telemetría en vivo ni sincronización remota.
+
+Build TypeScript/Vite y CI aprobadas. La revisión manual en Android/Termux/Brave sigue pendiente antes de declarar aceptada la superficie.
