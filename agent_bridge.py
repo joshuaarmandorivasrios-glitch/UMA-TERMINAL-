@@ -305,15 +305,18 @@ def main():
     state_dir = Path(args.state).expanduser()
     if state_dir.is_symlink():
         parser.error("La carpeta de estado no puede ser un enlace simbólico")
-    state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if not state_dir.is_dir() or state_dir.is_symlink():
-        parser.error("La carpeta de estado no es segura")
-    os.chmod(state_dir, 0o700)
     configured_agent_token = os.environ.get("UMA_AGENT_TOKEN", "").strip()
     token_file = Path(args.token_file).expanduser() if args.token_file else state_dir / "agent.token"
     approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else state_dir / "agent-approval.token"
     try:
         project_root, token_file, approval_file = validate_credential_paths(args.project, token_file, approval_file)
+        state_resolved = state_dir.resolve()
+        if state_resolved == project_root or project_root in state_resolved.parents:
+            raise ValueError("El estado de UMA debe permanecer fuera de la carpeta del proyecto")
+        state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not state_dir.is_dir() or state_dir.is_symlink():
+            raise ValueError("La carpeta de estado no es segura")
+        os.chmod(state_dir, 0o700)
         token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(token_file.parent, 0o700)
         approval_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
