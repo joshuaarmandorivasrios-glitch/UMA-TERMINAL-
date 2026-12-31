@@ -49,6 +49,22 @@ class TerminalManagerTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 os.fstat(fd)
 
+    def test_large_terminal_input_is_delivered_completely(self):
+        session = self.manager.create(title="Entrada larga")
+        payload = "Z" * 12000
+        self.manager.write(session["id"], "printf '%s' '" + payload + "'\\r")
+        output = b""
+        cursor = 0
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            result = self.manager.read(session["id"], cursor)
+            output += base64.b64decode(result["data"])
+            cursor = result["offset"]
+            if payload.encode("ascii") in output:
+                break
+            time.sleep(0.05)
+        self.assertIn(payload.encode("ascii"), output)
+
     def test_write_rejects_non_string_input_without_internal_error(self):
         session = self.manager.create()
         with self.assertRaises(TerminalError):
