@@ -131,7 +131,7 @@ class AgentRuntime:
         state_path = Path(state).expanduser()
         if state_path.name in ("", ".", "..") or state_path.is_symlink():
             raise AgentError("La carpeta de estado no puede ser raíz ni enlace simbólico")
-        state_resolved = state_path.resolve()
+        state_resolved = Path(os.path.abspath(os.fspath(state_path)))
         if (state_resolved == self.root or self.root in state_resolved.parents
                 or state_resolved in self.root.parents):
             raise ValueError("El estado de UMA debe ser una carpeta privada separada del proyecto")
