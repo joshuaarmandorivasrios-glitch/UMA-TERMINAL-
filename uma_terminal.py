@@ -69,6 +69,7 @@ class TerminalManager:
                 info = os.fstat(fd)
                 if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_METADATA_BYTES:
                     raise TerminalError("El historial de terminal no es regular o supera el límite")
+                os.fchmod(fd, 0o600)
                 chunks = []
                 total = 0
                 while total <= MAX_METADATA_BYTES:
