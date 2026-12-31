@@ -165,6 +165,15 @@ class TerminalManagerTests(unittest.TestCase):
             TerminalManager(Path(self.tmp.name), state_dir=self.state)
         self.assertGreater(metadata.stat().st_size, 1024 * 1024)
 
+    def test_existing_terminal_history_permissions_are_restricted_on_load(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        metadata = self.state / "sessions.json"
+        metadata.write_text('{"sessions":[]}', encoding="utf-8")
+        metadata.chmod(0o644)
+        manager = TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        self.assertEqual(metadata.stat().st_mode & 0o777, 0o600)
+        manager.close_all()
+
     def test_terminal_history_symlink_is_rejected(self):
         self.state.mkdir(parents=True, exist_ok=True)
         target = Path(self.tmp.name) / "outside-history.json"
