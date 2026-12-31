@@ -300,3 +300,11 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadieron dos pruebas de regresión: lectura grande sin `Path.read_bytes` y rechazo de sobrescritura/borrado de archivos existentes mayores al límite.
 - `test_agent_runtime.py` contiene 33 pruebas, incluida una comprobación de escritura UTF-8 multibyte cuyo contenido supera 1 MiB en bytes. No se han ejecutado todavía; GitHub Actions run 355 terminó en `startup_failure` sin iniciar jobs y Vercel continúa con límite de builds. No marcar como aprobadas.
 - Commits: `4fca1ae8b4b7ee69c5db7a78e965ed2daea84304`, `2946c4d46dc50ff8dae6bcf87ee955c2f2f8f0d5`, `4d9c9bc6a954b1da5538c1f12150ee135a52b8da`, `a837f0f2849418fc36ff1f7c7dbe5100be725680`, `9fdd06a16bc81144793fb103f33b71b7323284e6`.
+
+
+### Directorios grandes: memoria acotada en listados — 2026-12-30
+- El explorador de proyectos conserva sólo los 300 elementos que puede mostrar, seleccionados con memoria acotada.
+- Los listados del Agent Runtime limitan la salida a 300 elementos del workspace y 500 elementos de la operación `list`, sin construir listas completas de directorios antes de recortarlas.
+- Se añadieron pruebas con más de 300/500 entradas para comprobar los límites de salida.
+- `test_uma_projects.py`: 10 pruebas. `test_agent_runtime.py`: 34 pruebas. Pendiente de ejecución en Termux/runner válido.
+- Commits: `75425cefd8a9d1ac2593e334d3ece6b42839dbb4`, `6a3fe9f09a3e40f846a7563e50fc10334eae7d5c`, `59b1eb2e24d6421baa2362d3f5ca0b86b3c13235`, `c3e87573ce7ecd61e55e7672f49f4b887ca160ec`.
