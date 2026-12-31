@@ -99,9 +99,10 @@ def start_services(project_root: str, state_dir: str, dist_dir: str) -> str:
         diagnostics = DiagnosticStore(state)
         agents = AgentRegistry(state)
         terminal = TerminalManager(root, state_dir=state / "terminal", project_registry=projects)
-        terminal_probe = terminal.create(title="Prueba interna Android")
+        terminal_probe = None
         try:
-            terminal.write(terminal_probe["id"], "printf 'UMA_ANDROID_CORE_PTY_OK\\n'\\n")
+            terminal_probe = terminal.create(title="Prueba interna Android")
+            terminal.write(terminal_probe["id"], "echo UMA_ANDROID_CORE_PTY_OK" + chr(10))
             deadline = time.monotonic() + 6
             terminal_output = ""
             while time.monotonic() < deadline:
@@ -113,7 +114,8 @@ def start_services(project_root: str, state_dir: str, dist_dir: str) -> str:
             if "UMA_ANDROID_CORE_PTY_OK" not in terminal_output:
                 raise RuntimeError("La PTY Python no completó su prueba de entrada/salida")
         finally:
-            terminal.close(terminal_probe["id"])
+            if terminal_probe:
+                terminal.close(terminal_probe["id"])
 
         bridge = ThreadingHTTPServer(
             ("127.0.0.1", 0),
