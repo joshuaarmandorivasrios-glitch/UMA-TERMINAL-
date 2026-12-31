@@ -96,17 +96,27 @@ def diagnose(state: Path, root: Path):
             "Código " + filename,
             "Encontrado." if (root / filename).is_file() else "Falta el archivo.")
 
-    token_results = {}
     for label, filename in (("Token Agent Bridge", "agent.token"),
                             ("Token de aprobación", "agent-approval.token")):
         if state_safe:
             ok, detail, token_value = inspect_token(state / filename)
         else:
             ok, detail, token_value = False, "carpeta de estado insegura", None
-        token_results[filename] = token_value
         add("OK" if ok else "ERROR", label, detail + ". Nunca se muestra el contenido.")
 
-    agent_url = os.environ.get("UMA_AGENT_URL", "http://127.0.0.1:8766")
+    agent_url = os.environ.get("UMA_AGENT_URL", "")
+    if not agent_url and state_safe:
+        try:
+            args_fd = os.open(str(state / "agent-args"), os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                args_raw = os.read(args_fd, 4097).decode("utf-8").splitlines()
+            finally:
+                os.close(args_fd)
+            if len(args_raw) >= 2 and args_raw[1].isdigit() and 1 <= int(args_raw[1]) <= 65535:
+                agent_url = "http://127.0.0.1:" + args_raw[1]
+        except (OSError, UnicodeError):
+            pass
+    agent_url = agent_url or "http://127.0.0.1:8766"
     try:
         parsed = urllib.parse.urlsplit(agent_url)
         valid_url = (parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost")
