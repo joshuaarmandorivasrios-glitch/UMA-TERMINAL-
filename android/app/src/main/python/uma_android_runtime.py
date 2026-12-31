@@ -117,7 +117,7 @@ def start_services(project_root: str, state_dir: str, dist_dir: str, local_token
                 raise RuntimeError("La PTY Python no completó su prueba de entrada/salida")
         finally:
             if terminal_probe:
-                terminal.close(terminal_probe["id"])
+                terminal.delete(terminal_probe["id"])
 
         bridge = ThreadingHTTPServer(
             ("127.0.0.1", 0),
