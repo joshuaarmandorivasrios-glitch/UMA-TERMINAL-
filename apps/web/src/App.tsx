@@ -38,6 +38,7 @@ export default function App() {
   const [lastSync, setLastSync] = useState(new Date());
   const [refreshKey, setRefreshKey] = useState(0);
   const [bridgeStatus, setBridgeStatus] = useState<{ connected: boolean; name?: string; version?: string }>({ connected: false });
+  const [consoleApiReachable, setConsoleApiReachable] = useState(false);
   const [liveJobs, setLiveJobs] = useState<LiveJob[]>([]);
   const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
   const [bridgeError, setBridgeError] = useState("Esperando conexión con el Agent Bridge local.");
@@ -155,6 +156,7 @@ export default function App() {
           fetch("/api/events?limit=30", { cache: "no-store" })
         ]);
         if (!active) return;
+        setConsoleApiReachable(statusResult.status === "fulfilled");
         if (statusResult.status !== "fulfilled" || !statusResult.value.ok) {
           let detail = statusResult.status === "rejected" ? String(statusResult.reason) :
             "HTTP " + statusResult.value.status;
@@ -387,10 +389,10 @@ export default function App() {
               <section className="panel health-panel">
                 <div className="panel-head"><div><h2>Estado de plataforma</h2><p>Estado conocido de los componentes</p></div><Gauge size={18} className="muted-icon"/></div>
                 <div className="health-list">
-                  <HealthRow label="Núcleo local" value={bridgeStatus.connected ? "Disponible vía Agent Bridge" : "Sin conexión verificada"} tone={bridgeStatus.connected ? "good" : "warn"}/>
-                  <HealthRow label="Agent Bridge" value={bridgeStatus.connected ? "Conectado en local" : "Desconectado"} tone={bridgeStatus.connected ? "good" : "warn"}/>
+                  <HealthRow label="Agent Bridge / Runtime" value={bridgeStatus.connected ? "Salud confirmada" : "Sin conexión verificada"} tone={bridgeStatus.connected ? "good" : "warn"}/>
+                  <HealthRow label="API de consola" value={consoleApiReachable ? "Respondió en local" : "Sin respuesta verificada"} tone={consoleApiReachable ? "good" : "warn"}/>
+                  <HealthRow label="Interfaz web" value="Cargada" tone="good"/>
                   <HealthRow label="Relay local" value="Experimental" tone="warn"/>
-                  <HealthRow label="Consola web" value="API local · solo lectura" tone="good"/>
                   <HealthRow label="ChatGPT Companion" value="Pendiente" tone="muted"/>
                 </div>
               </section>
