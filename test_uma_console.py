@@ -1,4 +1,5 @@
 import json
+from unittest.mock import patch
 import tempfile
 import threading
 import unittest
@@ -219,7 +220,7 @@ class ConsoleTests(unittest.TestCase):
         except (OSError, NotImplementedError):
             self.skipTest("symlinks unavailable")
         for path in ("/.hidden", "/assets/.secret", "/linked.txt"):
-            request = urllib.request.Request(self.base_url + path, headers={"Host": "127.0.0.1:%d" % self.port})
+            request = urllib.request.Request(self.url + path, headers={"Host": "127.0.0.1:%d" % self.port})
             with self.assertRaises(urllib.error.HTTPError) as error:
                 urllib.request.urlopen(request, timeout=3)
             self.assertEqual(error.exception.code, 404)
@@ -260,7 +261,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(json.loads(raw)["reports"][0]["id"], item["id"])
 
     def test_diagnostics_api_fails_closed_when_local_report_store_is_corrupt(self):
-        diagnostics_path = self.state / "diagnostics.json"
+        diagnostics_path = self.state / "diagnostics" / "diagnostics.json"
         diagnostics_path.write_text("{broken", encoding="utf-8")
         status, raw = self.request("/api/diagnostics")
         self.assertEqual(status, 503)
