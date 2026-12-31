@@ -277,6 +277,10 @@ bash uma.sh devtools plan nova
 El perfil `nova` comprueba Python, pip y Git, y muestra herramientas opcionales de compilación. También hay perfiles `python`, `web`, `native` y `full`. El diagnóstico no instala nada; los planes solo muestran paquetes sugeridos para que los revises. Consulta `docs/DEVTOOLS_PROFILES.md`.
 
 
+## Diagnóstico local
+
+Ejecuta `bash uma.sh doctor` para revisar Python, archivos del núcleo, permisos de tokens, Agent Bridge, API de consola, cola local, build web y vista previa. El comando es local, no muestra credenciales y no envía información a Internet. Los servicios apagados se informan como avisos o errores según el componente.
+
 ## Vista previa local en Android/Termux (sin Vercel)
 
 La vista previa puede ejecutarse directamente en el teléfono. No requiere Vercel ni publicar puertos en la red.
