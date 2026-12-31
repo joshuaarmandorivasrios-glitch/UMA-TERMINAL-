@@ -837,7 +837,7 @@ class AgentRuntime:
         parts = [part for part in Path(relative).parts if part not in ("", ".")]
         if any(part == ".." for part in parts):
             raise AgentError("Ruta fuera del proyecto")
-        required = (os.open, os.mkdir)
+        required = (os.open, os.mkdir) if create else (os.open,)
         if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
                 or any(fn not in getattr(os, "supports_dir_fd", set()) for fn in required)):
             raise AgentError("Este sistema no ofrece operaciones de ruta seguras")
@@ -890,6 +890,9 @@ class AgentRuntime:
         parts = [part for part in Path(relative).parts if part not in ("", ".")]
         if not parts:
             raise AgentError("La ruta no es un archivo")
+        if (os.rename not in getattr(os, "supports_dir_fd", set())
+                or os.unlink not in getattr(os, "supports_dir_fd", set())):
+            raise AgentError("Este sistema no ofrece reemplazo atómico seguro")
         parent_fd = self._secure_dir_fd(str(Path(*parts[:-1])) if len(parts) > 1 else ".", create=True)
         name = parts[-1]
         temp_name = ".uma-" + secrets.token_hex(16)
