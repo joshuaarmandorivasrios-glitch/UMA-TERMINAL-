@@ -344,7 +344,10 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             if parsed.path == "/api/projects":
                 if projects is None:
                     return self._json(503, {"error": "Registro de proyectos no disponible"})
-                return self._json(200, projects.refresh())
+                try:
+                    return self._json(200, projects.refresh())
+                except ProjectError:
+                    return self._json(503, {"error": "El registro local de proyectos requiere revisión; no se modificó"})
             if parsed.path == "/api/workspace/list":
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
