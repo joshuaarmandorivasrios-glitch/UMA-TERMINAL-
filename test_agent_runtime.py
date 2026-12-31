@@ -226,8 +226,6 @@ class AgentRuntimeTests(unittest.TestCase):
         outside = Path(self.tmp.name) / "outside-backups"
         outside.mkdir()
         backups = self.state / "agent-backups"
-        import shutil
-        shutil.rmtree(backups)
         try:
             backups.symlink_to(outside, target_is_directory=True)
         except (OSError, NotImplementedError):
