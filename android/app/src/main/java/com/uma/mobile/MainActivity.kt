@@ -151,7 +151,11 @@ class MainActivity : Activity() {
                 }
             }
             writerExecutor.execute {
-                writeBytes("echo UMA_ANDROID_PTY_IO_OK\r".toByteArray(StandardCharsets.UTF_8))
+                try {
+                    writeBytes("echo UMA_ANDROID_PTY_IO_OK\r".toByteArray(StandardCharsets.UTF_8))
+                } catch (error: Exception) {
+                    Log.w("UMA_PTY", "PTY_SELF_TEST_FAILED", error)
+                }
             }
         } catch (error: Exception) {
             Log.e("UMA_PTY", "PTY_START_FAILED", error)
@@ -208,7 +212,7 @@ class MainActivity : Activity() {
         mainHandler.post { status.text = "PTY DETENIDA" }
     }
 
-    private inner class TerminalBridge {
+    inner class TerminalBridge {
         @JavascriptInterface
         fun send(value: String) {
             val bytes = value.toByteArray(StandardCharsets.UTF_8)
