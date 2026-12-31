@@ -279,7 +279,9 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             except ValueError:
                 self._json(403, {"error": "host no permitido"})
                 return False
-            if not is_loopback_host(hostname):
+            if (not is_loopback_host(hostname) or host_parts.username or host_parts.password
+                    or host_parts.path not in ("", "/") or host_parts.query or host_parts.fragment
+                    or (host_port is not None and host_port != self.server.server_port)):
                 self._json(403, {"error": "host no permitido"})
                 return False
             origin = self.headers.get("Origin")
@@ -291,7 +293,9 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                 except ValueError:
                     self._json(403, {"error": "origen no permitido"})
                     return False
-                if parsed.scheme != "http" or not is_loopback_host(origin_host):
+                if (parsed.scheme != "http" or not is_loopback_host(origin_host)
+                        or parsed.username or parsed.password or parsed.path not in ("", "/")
+                        or parsed.query or parsed.fragment or origin_port != self.server.server_port):
                     self._json(403, {"error": "origen no permitido"})
                     return False
                 if origin_host.lower() != hostname.lower() or origin_port != host_port:
@@ -301,12 +305,21 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
 
         def translate_path(self, path):
             raw_path = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
-            normalized = posixpath.normpath(raw_path)
-            parts = [part for part in normalized.split("/") if part not in ("", ".", "..")]
-            candidate = root.joinpath(*parts).resolve()
+            raw_parts = [part for part in raw_path.split("/") if part]
+            if any(part in (".", "..") or part.startswith(".") or "\\\\" in part or "\\0" in part
+                   for part in raw_parts):
+                return str(root / "__not_found__")
+            candidate = root
+            for part in raw_parts:
+                candidate = candidate / part
+                if candidate.is_symlink():
+                    return str(root / "__not_found__")
+            candidate = candidate.resolve()
             try:
                 candidate.relative_to(root)
             except ValueError:
+                return str(root / "__not_found__")
+            if candidate.exists() and not (candidate.is_file() or candidate.is_dir()):
                 return str(root / "__not_found__")
             return str(candidate)
 
