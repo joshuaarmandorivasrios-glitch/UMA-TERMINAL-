@@ -318,3 +318,13 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadieron pruebas de regresión para archivos/directorios enlazados, historiales/índices sobredimensionados, JSON corrupto y estructuras válidas sintácticamente pero inválidas semánticamente.
 - Conteo actual de pruebas: `test_uma_projects.py` 16; `test_uma_terminal.py` 18; `test_agent_runtime.py` 34; `test_uma_console.py` 26; `test_uma_agents.py` 6. Son conteos de pruebas definidas, no resultados de ejecución.
 - **Validación pendiente:** estas pruebas nuevas aún no se han ejecutado. El último run conocido de GitHub Actions terminó en `startup_failure` sin jobs; el estado Vercel sigue reportando límite de builds. No declarar aprobado hasta obtener ejecución real y validar Android/Termux.
+
+
+## Endurecimiento del planificador local — 2026-12-30
+
+- La carga del registro de automatizaciones usa descriptor de archivo, rechaza enlaces simbólicos y destinos no regulares, limita la lectura efectiva a 16 MiB y restringe permisos a 0600.
+- JSON corrupto, estructuras inválidas y archivos sobredimensionados provocan error cerrado; el registro original se conserva sin reemplazo silencioso.
+- La carpeta de estado rechaza enlaces simbólicos. La persistencia usa temporal exclusivo aleatorio, fsync del archivo, reemplazo atómico y fsync del directorio cuando está disponible.
+- Se añadieron cinco pruebas de regresión para corrupción, tamaño, enlaces de archivo/carpeta y permisos.
+- Conteo de pruebas definidas en test_uma_scheduler.py: 19. No implica ejecución aprobada.
+- Validación sigue pendiente: GitHub Actions ha fallado al iniciar (sin jobs); Vercel mantiene límite de builds.
