@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 
 const localApi = {
   target: "http://127.0.0.1:4174",
-  changeOrigin: false,
+  changeOrigin: true,
   secure: false
 };
 
