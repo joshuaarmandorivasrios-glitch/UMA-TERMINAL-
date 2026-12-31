@@ -4,12 +4,12 @@ UMA incluye un ejecutor de tareas por proyecto. Detecta manifiestos y ofrece tar
 
 ## Registrar y descubrir
 
-\`\`\`bash
+```bash
 bash uma.sh projects add "Mi proyecto" "$HOME/ruta/al/proyecto"
 bash uma.sh projects list
 bash uma.sh inspect ID_DEL_PROYECTO
 bash uma.sh tasks ID_DEL_PROYECTO
-\`\`\`
+```
 
 La inspección lee manifiestos pequeños mediante descriptores y rechaza enlaces simbólicos. No ejecuta scripts al descubrirlos ni imprime sus cuerpos.
 
@@ -28,13 +28,13 @@ La inspección lee manifiestos pequeños mediante descriptores y rechaza enlaces
 
 ## Ejecutar
 
-\`\`\`bash
+```bash
 bash uma.sh run ID_DEL_PROYECTO node:dev
 bash uma.sh run ID_DEL_PROYECTO python:run
 bash uma.sh run ID_DEL_PROYECTO cargo:test --timeout 900
 bash uma.sh run ID_DEL_PROYECTO node:dev -- --host 127.0.0.1
 bash uma.sh exec ID_DEL_PROYECTO -- python -m unittest discover -v
-\`\`\`
+```
 
 El comando seleccionado se ejecuta desde la raíz del proyecto registrado, con argv y shell=False. Se puede pasar un límite de 1 a 3600 segundos a run. exec requiere escribir explícitamente el programa y sus argumentos.
 
@@ -50,6 +50,6 @@ El comando seleccionado se ejecuta desde la raíz del proyecto registrado, con a
 
 ## Integración
 
-CLI: \`uma.sh inspect\`, \`uma.sh tasks\`, \`uma.sh run\` y \`uma.sh exec\`.
-Código: \`uma_run.py\`.
-Pruebas: \`test_uma_run.py\`.
+CLI: `uma.sh inspect`, `uma.sh tasks`, `uma.sh run` y `uma.sh exec`.
+Código: `uma_run.py`.
+Pruebas: `test_uma_run.py`.
