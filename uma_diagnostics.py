@@ -80,6 +80,17 @@ class DiagnosticStore:
                 raise RuntimeError("El registro de diagnósticos está dañado; no se sobrescribe") from None
             if not isinstance(rows, list) or len(rows) > MAX_REPORTS or any(not isinstance(row, dict) for row in rows):
                 raise RuntimeError("El registro de diagnósticos tiene una estructura inválida")
+            for row in rows:
+                if (not isinstance(row.get("id"), str) or len(row["id"]) > 48
+                        or not isinstance(row.get("source"), str) or len(row["source"]) > 32
+                        or not isinstance(row.get("kind"), str) or len(row["kind"]) > 80
+                        or not isinstance(row.get("message"), str) or len(row["message"]) > MAX_MESSAGE
+                        or not isinstance(row.get("stack"), str) or len(row["stack"]) > MAX_STACK
+                        or not isinstance(row.get("route"), str) or len(row["route"]) > 300
+                        or type(row.get("time")) not in (int, float)
+                        or type(row.get("updated")) not in (int, float)
+                        or type(row.get("count")) is not int or not 1 <= row["count"] <= 999):
+                    raise RuntimeError("El registro de diagnósticos contiene un reporte inválido")
             return rows
         finally:
             os.close(fd)
