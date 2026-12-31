@@ -44,3 +44,21 @@ En Android, cada herramienta debe tener un paquete/artefacto compatible, licenci
 ## Criterio de aceptación
 
 Una instalación limpia de la APK debe iniciar UMA y ejecutar sus funciones soportadas sin Termux instalado ni abierto, sin Vercel/GitHub y sin conexión ChatGPT. La falta de una herramienta opcional debe mostrarse claramente, no simular disponibilidad.
+
+
+## Estado de implementación — 31-12-2026
+
+Se añadió android/ con una aplicación Kotlin nativa independiente de Termux. La primera vista previa ejecuta /system/bin/sh dentro del sandbox privado de la aplicación, con entrada/salida, reinicio y detención. El workflow UMA Android Debug APK compila el artefacto debug con JDK 17 y Android SDK 35.
+
+Esta entrega es una base ejecutable, no el runtime UMA completo. Android app sandbox no expone un PTY POSIX estándar; esta preview usa pipes y por tanto no soporta TUI/ANSI interactivo completo, resize PTY, varias sesiones persistentes, ni todos los controles de señales. Tampoco incorpora todavía Python Agent Runtime, Agent Bridge, gestor de toolchains, Storage Access Framework, notificaciones/ciclo de vida prolongado ni Operations Studio empaquetado.
+
+### Pendientes obligatorios antes de declarar el bloque Android terminado
+
+1. Diseñar y validar un backend PTY Android real o un adaptador nativo equivalente con contrato explícito y límites documentados.
+2. Integrar el núcleo local y el motor de trabajos con runtime compatible con Android/Bionic, sin asumir que los módulos POSIX actuales funcionan dentro de una APK.
+3. Implementar acceso a carpetas autorizadas por el usuario mediante Storage Access Framework, sin permisos amplios innecesarios.
+4. Añadir lifecycle seguro, recuperación y política de procesos en segundo plano.
+5. Integrar Operations Studio y herramientas instalables verificables en el sandbox de la aplicación.
+6. Construir, instalar y probar la APK en el Samsung Android del usuario; validar offline, reinicio, sesiones, archivos, seguridad y recuperación.
+
+No anunciar la preview como UMA terminada ni como sustituto de Termux.
