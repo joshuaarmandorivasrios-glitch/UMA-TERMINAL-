@@ -92,6 +92,14 @@ class ProjectRunnerTests(unittest.TestCase):
         self.assertEqual(args[0], ["python", "-V"])
         self.assertIs(kwargs["shell"], False)
 
+    def test_generic_exec_timeout_is_bounded(self):
+        fake = Mock()
+        with patch("uma_run.subprocess.run", fake):
+            result = main(["--state", str(self.state), "exec", self.project["id"],
+                           "--timeout", "3601", "--", "python", "-V"])
+        self.assertEqual(result, 2)
+        fake.assert_not_called()
+
     def test_unknown_task_is_rejected_without_execution(self):
         fake = Mock()
         with patch("uma_run.subprocess.run", fake):
