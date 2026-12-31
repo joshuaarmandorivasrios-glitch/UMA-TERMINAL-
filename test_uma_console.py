@@ -525,5 +525,36 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(payload["active_id"], second["id"])
         self.assertIn(second["id"], {item["id"] for item in payload["projects"]})
 
+
+    def test_android_local_api_requires_ephemeral_token_but_static_assets_do_not(self):
+        token = "android-local-token-" + "x" * 32
+        secure_server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(self.dist, self.bridge, self.terminal, self.projects,
+                         DiagnosticStore(self.state / "secure-diagnostics"),
+                         AgentRegistry(self.state), local_token=token)
+        )
+        secure_server.daemon_threads = True
+        thread = threading.Thread(target=secure_server.serve_forever, daemon=True)
+        thread.start()
+        url = "http://127.0.0.1:%d" % secure_server.server_address[1]
+        try:
+            request = urllib.request.Request(url + "/api/status", headers={"Origin": url})
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(request, timeout=3)
+            self.assertEqual(error.exception.code, 403)
+            request = urllib.request.Request(url + "/api/status", headers={
+                "Origin": url, "X-UMA-Local-Token": token})
+            with urllib.request.urlopen(request, timeout=3) as response:
+                self.assertEqual(response.status, 200)
+            request = urllib.request.Request(url + "/", headers={"Host": "127.0.0.1:%d" % secure_server.server_address[1]})
+            with urllib.request.urlopen(request, timeout=3) as response:
+                self.assertEqual(response.status, 200)
+        finally:
+            secure_server.shutdown()
+            secure_server.server_close()
+            thread.join(timeout=2)
+
+
 if __name__ == "__main__":
     unittest.main()

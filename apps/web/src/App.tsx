@@ -90,7 +90,7 @@ export default function App() {
       }
       void rawFetch("/api/diagnostics/report", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(localToken ? { "X-UMA-Local-Token": localToken } : {}) },
         body: JSON.stringify({ source, kind, message, stack, route })
       }).catch(() => undefined);
     };
