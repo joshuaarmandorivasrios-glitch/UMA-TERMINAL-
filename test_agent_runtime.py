@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from agent_runtime import AgentRuntime, AgentError, _compact_result
 from uma_audit import AuditError
@@ -274,6 +275,26 @@ class AgentRuntimeTests(unittest.TestCase):
         (self.root / "binary.bin").write_bytes(b"\x00binary")
         with self.assertRaises(AgentError):
             self.runtime.workspace_read("binary.bin")
+
+    def test_large_workspace_and_job_reads_are_bounded_before_loading(self):
+        workspace_large = self.root / "workspace-large.txt"
+        workspace_large.write_bytes(b"x" * 262145)
+        job_large = self.root / "job-large.txt"
+        job_large.write_bytes(b"x" * 1_000_001)
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("unbounded read attempted")):
+            with self.assertRaises(AgentError):
+                self.runtime.workspace_read("workspace-large.txt")
+            with self.assertRaises(AgentError):
+                self.runtime._execute({"op": "read", "path": "job-large.txt"})
+
+    def test_write_and_delete_reject_oversized_existing_files(self):
+        huge = self.root / "huge-existing.txt"
+        with huge.open("wb") as stream:
+            stream.truncate(16 * 1024 * 1024 + 1)
+        with self.assertRaises(AgentError):
+            self.runtime._execute({"op": "write", "path": "huge-existing.txt", "text": "new", "expected_sha256": "0" * 64})
+        with self.assertRaises(AgentError):
+            self.runtime._execute({"op": "delete", "path": "huge-existing.txt"})
 
     def test_events_are_persisted(self):
         job = self.runtime.submit("listar", [{"op": "list", "path": "."}])
