@@ -20,13 +20,13 @@ La consola web es una superficie de administración local de UMA, no una maqueta
 
 Desde la raíz del repositorio:
 
-\`\`\`bash
+```bash
 bash uma-web.sh install
 bash uma-web.sh build
 bash uma-web.sh dev
-\`\`\`
+```
 
-La vista de desarrollo se abre en \`http://127.0.0.1:5173\` y la API local en \`http://127.0.0.1:4174\`. No necesita Vercel. GitHub solo sirve como repositorio/CI.
+La vista de desarrollo se abre en `http://127.0.0.1:5173` y la API local en `http://127.0.0.1:4174`. No necesita Vercel. GitHub solo sirve como repositorio/CI.
 
 ## Límites
 
