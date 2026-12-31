@@ -64,7 +64,9 @@ class HashChainAuditLog:
         except OSError:
             raise AuditError("La carpeta de auditoría contiene una ruta insegura o no disponible") from None
         try:
-            os.fchmod(parent_fd, 0o700)
+            parent_info = os.fstat(parent_fd)
+            if not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_mode & 0o077:
+                raise AuditError("La carpeta de auditoría debe tener permisos privados (0700)")
             os.fsync(parent_fd)
         finally:
             os.close(parent_fd)
