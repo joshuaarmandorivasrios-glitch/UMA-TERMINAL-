@@ -246,3 +246,18 @@ bash uma.sh packages list
 En Termux se utiliza `pkg`. En Linux se detectan apt, dnf/yum, pacman, zypper o apk; en macOS, Homebrew; y en Windows, winget, Chocolatey o Scoop. Solo se utilizará un gestor instalado. Algunos sistemas solicitarán permisos administrativos, confirmación de licencias o interacción adicional.
 
 **Límite:** la terminal PTY actual sigue siendo POSIX; detectar winget en Windows no significa que el backend interactivo Windows/ConPTY ya esté implementado. En Android, un paquete Linux compilado para glibc no se vuelve compatible con Bionic por instalarlo desde UMA. Para ampliar compatibilidad Linux en Android se evaluará un entorno proot opcional, no activado automáticamente. Consulta `docs/PACKAGE_MANAGERS.md`.
+
+## Entornos Linux opcionales en Android
+
+En Termux, UMA puede gestionar un entorno Linux rootless mediante PRoot-Distro. No se instala automáticamente y ocupa almacenamiento adicional:
+
+```bash
+bash uma.sh packages install proot-distro --yes
+bash uma.sh linux search debian
+bash uma.sh linux install debian --yes
+bash uma.sh linux list
+bash uma.sh linux login debian
+bash uma.sh linux run debian -- python3 --version
+```
+
+Dentro del entorno se usa el gestor de paquetes de esa distribución (por ejemplo `apt` en Debian). PRoot no es una máquina virtual ni concede root real de Android; no ofrece kernel independiente, systemd universal ni compatibilidad garantizada con todos los programas. Revisa `docs/LINUX_ENVIRONMENTS.md` antes de instalarlo.
