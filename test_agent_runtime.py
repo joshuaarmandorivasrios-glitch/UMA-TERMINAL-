@@ -186,6 +186,13 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual((self.root / "a.txt").read_text(), "dos")
         self.assertEqual(len(list((self.state / "agent-backups").iterdir())), 1)
 
+    def test_write_hash_supports_multibyte_utf8_content(self):
+        content = "á" * 600000
+        result = self.runtime._execute({"op": "write", "path": "unicode.txt", "text": content})
+        expected = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        self.assertEqual(result["sha256"], expected)
+        self.assertEqual((self.root / "unicode.txt").stat().st_size, len(content.encode("utf-8")))
+
     def test_exec_requires_approval_and_uses_argv(self):
         job = self.runtime.submit("prueba", [{
             "op": "exec", "argv": [sys.executable, "-c", "print('UMA_OK')"], "timeout": 10
