@@ -1,49 +1,59 @@
-# UMA — Arquitectura híbrida
+# UMA — Arquitectura local-first
 
 ## Objetivo
-UMA será un producto independiente con un núcleo de ejecución común y tres superficies: web, Android y escritorio. Termux se conserva como entorno temporal de desarrollo y validación en el teléfono; no será un requisito para el usuario final de UMA.
+
+UMA es un entorno local e independiente para operaciones y desarrollo. El runtime vive en el dispositivo del usuario. La consola web, la terminal, los proyectos, los agentes, las automatizaciones y los respaldos deben poder funcionar sin depender de Vercel, GitHub, ChatGPT ni de un relay remoto.
+
+Termux es el entorno temporal de desarrollo y validación en Android. No será el producto final ni un requisito permanente para la aplicación Android.
 
 ## Capas
-1. **UMA Core (local):** procesos, PTY/terminal, sistema de archivos, proyectos, Git, permisos, aprobaciones, auditoría, agentes y trabajos. Se ejecuta en el dispositivo anfitrión.
-2. **Web Console:** panel de administración y observabilidad. Vercel sirve la interfaz y APIs de control ligeras; no aloja ni simula una shell con acceso al teléfono.
-3. **Android:** aplicación instalable que empaqueta la interfaz y se comunica con el núcleo Android mediante una capa nativa. Debe respetar el modelo de permisos de Android.
-4. **Desktop:** mismo contrato de servicios y experiencia adaptable para Linux/Windows; empaquetado y compatibilidad se validarán por plataforma.
-5. **ChatGPT Companion:** integración opcional. UMA debe funcionar sin ChatGPT. El adaptador traduce las operaciones autorizadas a la API pública de UMA; nunca entrega credenciales humanas al modelo.
 
-## Plano de control y plano de ejecución
-- **Plano de ejecución:** permanece en el equipo del usuario. Los comandos no se ejecutan en Vercel ni en GitHub Actions.
-- **Plano de control:** la web puede mostrar estado, trabajos y eventos mediante un relay autenticado.
-- Los nodos UMA inician conexiones salientes autenticadas al relay; no se exponen puertos locales directamente a Internet.
-- El relay almacena solo el mínimo estado operativo necesario, con retención limitada y separación por usuario/dispositivo/proyecto.
-- El modo desconectado debe seguir permitiendo trabajar localmente.
+1. **UMA Core local:** procesos, PTY, sistema de archivos, proyectos, Git, permisos, aprobaciones, auditoría, agentes, scheduler y trabajos.
+2. **Consola web local:** frontend React/Vite y API Python same-origin, enlazados a loopback. La consola administra y observa el runtime del dispositivo.
+3. **Android nativo — pendiente:** aplicación instalable que empaquetará la interfaz y el núcleo/adaptadores Android con permisos explícitos. No hay todavía proyecto Gradle, AndroidManifest ni APK en esta rama.
+4. **Desktop — pendiente:** misma experiencia y contratos, con adaptadores de Linux/Windows. Windows ConPTY no se declara implementado.
+5. **ChatGPT Companion — pendiente:** integración opcional con herramientas reales. UMA no dependerá de ChatGPT y seguirá funcionando si no se conecta.
 
-## Actualización de datos
-La primera vista web usa datos de demostración claramente etiquetados. La conexión real se añadirá detrás de una interfaz de transporte versionada (HTTPS polling/event stream primero; streaming persistente cuando sea apropiado). Nunca se presentarán datos simulados como datos en vivo.
+## Ejecución local actual
 
-## Seguridad obligatoria
-- Identidad por usuario, dispositivo y proyecto.
-- Credenciales separadas para agente, operador humano y relay.
-- Aprobaciones ligadas al hash de la operación exacta, al proyecto y al dispositivo.
-- Lista de capacidades permitidas, límites de recursos, caducidad, revocación y kill switch.
-- Secretos fuera del frontend, logs y repositorio.
-- Sin CORS abierto, sin tokens en URL y sin endpoints de ejecución anónimos.
-- La terminal y los procesos requieren aislamiento adicional antes de considerarse seguros para equipos multiusuario. La aprobación no convierte por sí sola un proceso en sandbox.
-- Auditoría de cambios y respaldos recuperables.
+- \`uma-web.sh dev\` inicia la API local y la vista Vite para pruebas en Brave/Chrome.
+- La API de consola escucha en \`127.0.0.1:4174\`.
+- La vista Vite de desarrollo escucha en \`127.0.0.1:5173\` y reenvía \`/api\` a la API local.
+- La terminal PTY es una función del operador local; el Agent Bridge no recibe una shell interactiva.
+- El Agent Bridge es un servicio separado, limitado a su raíz autorizada y necesario para las funciones de agentes/trabajos.
+- La consola distingue el estado de la interfaz, la respuesta de la API y la salud del Agent Bridge.
+- Los procesos de ejecución no viven en GitHub Actions ni en un proveedor web.
 
-## ChatGPT
-La capa de integración será un complemento opcional de ChatGPT que invoca acciones acotadas del backend UMA. El motor y API REST de UMA no dependerán de un protocolo de agente concreto. La integración nativa de ChatGPT deberá usar un mecanismo oficialmente admitido en la fecha de publicación; no se asumirá que las antiguas GPT Actions siguen disponibles. Las operaciones de escritura, borrado, Git push y ejecución siempre requerirán aprobación humana explícita.
+## Dependencias externas
 
-## Despliegue web
-- Vercel Hobby se usa inicialmente para el frontend y funciones ligeras dentro de sus límites.
-- Vercel no es el host de una terminal remota persistente ni de procesos de larga duración.
-- No desplegar credenciales, tokens locales ni permisos de ejecución en cliente.
-- Los despliegues de rama son previews; producción queda reservada hasta completar pruebas de seguridad y conectividad real.
+- GitHub puede alojar el repositorio y ejecutar CI, pero no es requisito de runtime.
+- Vercel no forma parte de la arquitectura de ejecución ni es necesario para la vista previa.
+- El relay remoto está experimental y no debe exponerse a Internet. No se despliega ni se abre un túnel sin auditoría y autorización explícitas.
+- La integración de ChatGPT es opcional; no se le entregan credenciales humanas ni aprobación de operaciones sensibles.
 
-## Plataformas
-- **Etapa web:** consola responsive y contratos de API, inicialmente con datos demo.
-- **Etapa Android:** app nativa/híbrida, puente local al core y almacenamiento seguro de credenciales.
-- **Etapa desktop:** empaquetado de la misma interfaz y core portable, con adaptadores de sistema operativo.
-- **Compatibilidad real:** cada plataforma requiere pruebas; no se declarará soporte por compartir código.
+## Seguridad
 
-## Estado inicial
-La rama parte de `feat/uma-agent-workspace-v4`. La implementación v4 es experimental y aún no acredita ejecución segura multiusuario, PTY, Android, Windows ni conexión directa a ChatGPT. No se mezcla con NOVA ni se modifica su repositorio.
+- Identidades y credenciales separadas para agente, operador y relay.
+- Aprobaciones humanas exactas para escritura, borrado, ejecución y operaciones Git con efectos.
+- Límites de tamaño, tiempo, concurrencia, historial y salida.
+- Rechazo de rutas protegidas y enlaces simbólicos; las comprobaciones de ruta no sustituyen un sandbox del SO.
+- Auditoría encadenada, kill switch y respaldos recuperables.
+- Loopback por defecto, sin CORS abierto ni tokens en URL.
+- La terminal ejecuta con los permisos locales del usuario; no se considera sandbox.
+
+## Estado por superficie
+
+| Superficie | Estado |
+|---|---|
+| Runtime POSIX/Termux | Implementación activa; CI aprobada |
+| Consola web local | Build aprobado; validación manual del dispositivo pendiente |
+| Terminal PTY local | Implementada; CI aprobada |
+| Agent Bridge y trabajos | Implementados; prueba real completa en Android pendiente |
+| MCP stdio local | Adaptador implementado; integración ChatGPT no conectada |
+| Relay remoto | Experimental, no desplegado |
+| Android nativo/APK | Pendiente; no hay proyecto Gradle |
+| Desktop Windows/ConPTY | Pendiente |
+
+## Criterio de finalización
+
+No se declara UMA terminada solo por compilar. Se requiere CI, pruebas negativas, validación manual en Termux/Brave, dos diagnósticos generales, recuperación y auditoría. El empaquetado Android y la integración ChatGPT solo se aceptarán después de existir artefactos y pruebas de extremo a extremo.
