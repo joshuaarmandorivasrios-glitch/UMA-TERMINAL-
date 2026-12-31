@@ -139,6 +139,8 @@ def make_handler(runtime, approval_hash, scheduler=None):
                     pending = runtime.pending_approval(job_id)
                     return self.reply(200, {"job": job, "pending_approval": pending})
                 return self.reply(404, {"error": "ruta no encontrada"})
+            except OSError:
+                return self.reply(503, {"error": "almacenamiento local no disponible"})
             except (AgentError, ValueError) as exc:
                 return self.reply(400, {"error": str(exc)})
 
@@ -206,7 +208,9 @@ def make_handler(runtime, approval_hash, scheduler=None):
                     pending = runtime.pending_approval(parts[2])
                     return self.reply(200, {"job": job, "pending_approval": pending})
                 return self.reply(404, {"error": "ruta no encontrada"})
-            except (AgentError, SchedulerError, AuditError, ValueError, TypeError, OSError) as exc:
+            except OSError:
+                return self.reply(503, {"error": "almacenamiento local no disponible"})
+            except (AgentError, SchedulerError, AuditError, ValueError, TypeError) as exc:
                 return self.reply(400, {"error": str(exc)})
 
         def do_OPTIONS(self):
