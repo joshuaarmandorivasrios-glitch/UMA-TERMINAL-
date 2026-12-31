@@ -127,7 +127,7 @@ class TerminalManagerTests(unittest.TestCase):
         except (OSError, NotImplementedError):
             self.skipTest("symlinks unavailable")
         with self.assertRaises(TerminalError):
-            TerminalManager(self.root, state_dir=self.state)
+            TerminalManager(Path(self.tmp.name), state_dir=self.state)
         self.assertEqual(outside.read_text(encoding="utf-8"), '{"sessions":[]}')
 
     def test_create_terminates_shell_if_session_metadata_cannot_be_saved(self):
