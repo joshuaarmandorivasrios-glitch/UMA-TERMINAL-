@@ -13,12 +13,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import java.io.BufferedReader
-import java.io.BufferedWriter
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -35,8 +32,9 @@ class MainActivity : Activity() {
     private lateinit var output: TextView
     private lateinit var status: TextView
     private lateinit var command: EditText
-    private var shell: Process? = null
-    private var writer: BufferedWriter? = null
+    @Volatile private var shellActive = false
+    @Volatile private var ptyFd = -1
+    @Volatile private var shellPid = -1
     private var readerThread: Thread? = null
     private var outputChars = 0
     private val outputLimit = 180_000
@@ -133,40 +131,43 @@ class MainActivity : Activity() {
     }
 
     private fun startShell() {
-        if (shell?.isAlive == true) return
+        if (shellActive) return
         try {
-            val process = ProcessBuilder("/system/bin/sh")
-                .directory(workspace)
-                .redirectErrorStream(true)
-                .apply {
-                    environment()["HOME"] = filesDir.absolutePath
-                    environment()["TMPDIR"] = cacheDir.absolutePath
-                    environment()["PATH"] = "/system/bin:/system/xbin"
-                    environment()["TERM"] = "dumb"
-                }
-                .start()
-            shell = process
-            writer = BufferedWriter(OutputStreamWriter(process.outputStream, StandardCharsets.UTF_8))
-            status.text = "SHELL ACTIVA · /system/bin/sh · sin PTY"
-            readerThread = thread(name = "uma-android-shell-reader", isDaemon = true) {
+            val handles = NativePty.nativeSpawn(workspace.absolutePath, 28, 100)
+            if (handles.size < 2 || handles[0] < 0 || handles[1] <= 0) {
+                throw IOException("El backend PTY no devolvió identificadores válidos")
+            }
+            ptyFd = handles[0].toInt()
+            shellPid = handles[1].toInt()
+            shellActive = true
+            status.text = "PTY ACTIVA · /system/bin/sh · Android"
+            appendOutput("[PTY Android iniciada · sesión local del operador]\r\n")
+            readerThread = thread(name = "uma-android-pty-reader", isDaemon = true) {
+                val buffer = ByteArray(8192)
                 try {
-                    BufferedReader(InputStreamReader(process.inputStream, StandardCharsets.UTF_8)).use { reader ->
-                        while (true) {
-                            val line = reader.readLine() ?: break
-                            mainHandler.post { appendOutput(line + "\n") }
+                    while (shellActive) {
+                        val count = NativePty.nativeRead(ptyFd, buffer)
+                        if (count > 0) {
+                            val chunk = String(buffer, 0, count, StandardCharsets.UTF_8)
+                            mainHandler.post { appendOutput(chunk) }
+                        } else if (count < 0) {
+                            break
+                        } else {
+                            Thread.sleep(20)
                         }
                     }
+                } catch (error: InterruptedException) {
+                    Thread.currentThread().interrupt()
                 } catch (error: Exception) {
-                    mainHandler.post { appendOutput("\n[Lectura detenida: ${error.javaClass.simpleName}]\n") }
+                    mainHandler.post { appendOutput("\r\n[PTY detenida: ${error.javaClass.simpleName}]\r\n") }
                 } finally {
-                    mainHandler.post {
-                        if (shell === process) status.text = "SHELL DETENIDA"
-                    }
+                    shellActive = false
+                    mainHandler.post { status.text = "PTY DETENIDA" }
                 }
             }
-            appendOutput("[Shell Android iniciada]\n")
         } catch (error: Exception) {
-            status.text = "No se pudo iniciar la shell"
+            shellActive = false
+            status.text = "No se pudo iniciar la PTY"
             appendOutput("[Error: ${error.message ?: error.javaClass.simpleName}]\n")
         }
     }
@@ -174,37 +175,37 @@ class MainActivity : Activity() {
     private fun sendCommand() {
         val line = command.text.toString()
         if (line.isBlank()) return
-        val activeWriter = writer
-        if (shell?.isAlive != true || activeWriter == null) {
-            appendOutput("[La shell no está activa]\n")
+        if (!shellActive || ptyFd < 0) {
+            appendOutput("[La PTY no está activa]\r\n")
             return
         }
+        val bytes = (line + "\r").toByteArray(StandardCharsets.UTF_8)
         try {
-            activeWriter.write(line)
-            activeWriter.newLine()
-            activeWriter.flush()
-            appendOutput("$ $line\n")
+            var offset = 0
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (offset < bytes.size && System.nanoTime() < deadline) {
+                val written = NativePty.nativeWrite(ptyFd, bytes.copyOfRange(offset, bytes.size))
+                if (written < 0) throw IOException("La PTY rechazó la entrada")
+                if (written == 0) Thread.sleep(10) else offset += written
+            }
+            if (offset != bytes.size) throw IOException("Tiempo límite al enviar entrada")
             command.text.clear()
         } catch (error: Exception) {
-            appendOutput("[No se pudo enviar el comando: ${error.javaClass.simpleName}]\n")
+            appendOutput("[No se pudo enviar el comando: ${error.message ?: error.javaClass.simpleName}]\r\n")
         }
     }
 
     private fun stopShell() {
-        try { writer?.close() } catch (_: Exception) {}
-        writer = null
-        val active = shell
-        active?.destroy()
-        try {
-            if (active != null && !active.waitFor(800, TimeUnit.MILLISECONDS)) {
-                active.destroyForcibly()
-            }
-        } catch (_: Exception) {
-            active?.destroyForcibly()
+        val fd = ptyFd
+        val pid = shellPid
+        shellActive = false
+        ptyFd = -1
+        shellPid = -1
+        if (fd >= 0 || pid > 0) {
+            try { NativePty.nativeClose(fd, pid) } catch (_: Exception) {}
         }
-        shell = null
-        status.text = "SHELL DETENIDA"
-        appendOutput("\n[Shell detenida]\n")
+        status.text = "PTY DETENIDA"
+        appendOutput("\r\n[PTY detenida]\r\n")
     }
 
     private fun appendOutput(value: String) {
