@@ -21,7 +21,7 @@
 ## Terminal y plataformas
 - En Termux puede instalarse opcionalmente PRoot-Distro mediante `pkg` para disponer de un userland Debian/Ubuntu/Alpine, entre otros. UMA incluye un lanzador acotado para listar, buscar, instalar, iniciar sesión y ejecutar comandos. PRoot no es una VM, no proporciona kernel propio ni root real del dispositivo, y no garantiza compatibilidad con todos los servicios o binarios.
 - La terminal POSIX PTY está implementada y fue probada manualmente en Termux/Android con Brave para comandos habituales.
-- No es todavía una terminal ANSI/TUI completa: algunas aplicaciones interactivas, secuencias de control y atajos pueden no comportarse como en xterm.
+- La consola ahora usa xterm.js para interpretar ANSI, cursores, selección y entrada interactiva, con una barra táctil para teclas comunes. Aun así, no se garantiza compatibilidad total con todas las aplicaciones TUI: el transporte actual consulta la salida periódicamente y algunos programas complejos pueden requerir ajustes.
 - Windows ConPTY está identificado como adaptador planeado; no existe backend Windows funcional ni prueba en Windows.
 - No existe todavía una aplicación Android nativa independiente ni un paquete desktop. La consola web local sigue siendo la interfaz funcional actual. La integración de un shell ANSI/TUI completo también está pendiente.
 - El diseño visual definitivo permanece pendiente de la referencia visual que aportará el usuario.
