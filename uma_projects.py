@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import secrets
+import stat
 import sys
 import time
 from pathlib import Path
@@ -260,20 +261,70 @@ class ProjectRegistry:
                 "path": "." if relative in ("", ".") else str(Path(relative)),
                 "entries": entries}
 
+    def _open_project_file(self, project, relative):
+        """Abre un archivo regular bajo la raíz sin seguir symlinks en POSIX."""
+        root = Path(project["path"])
+        parts = [part for part in Path(relative).parts if part not in ("", ".")]
+        if not parts:
+            raise ProjectError("La ruta no es un archivo")
+        base_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        directory = getattr(os, "O_DIRECTORY", 0)
+        nonblock = getattr(os, "O_NONBLOCK", 0)
+        if not nofollow:
+            # En plataformas sin O_NOFOLLOW se conserva la validación canónica
+            # previa; Android/Linux usan la rama openat estricta de abajo.
+            target = self._safe_path(project, relative)
+            return os.open(str(target), base_flags | nonblock)
+
+        if os.open in getattr(os, "supports_dir_fd", set()) and directory:
+            current_fd = os.open(str(root), base_flags | directory | nofollow)
+            try:
+                for part in parts[:-1]:
+                    next_fd = os.open(part, base_flags | directory | nofollow,
+                                      dir_fd=current_fd)
+                    os.close(current_fd)
+                    current_fd = next_fd
+                return os.open(parts[-1], base_flags | nofollow | nonblock,
+                               dir_fd=current_fd)
+            finally:
+                os.close(current_fd)
+
+        target = self._safe_path(project, relative)
+        return os.open(str(target), base_flags | nofollow | nonblock)
+
     def workspace_read(self, project_id=None, relative=""):
         project = self.get(project_id)
         if not relative:
             raise ProjectError("Falta la ruta del archivo")
-        target = self._safe_path(project, relative)
-        if not target.is_file():
-            raise ProjectError("La ruta no es un archivo")
+        self._safe_path(project, relative)
+        fd = None
         try:
-            raw = target.read_bytes()
-            if len(raw) > MAX_FILE_BYTES or b"\\0" in raw:
+            fd = self._open_project_file(project, relative)
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise ProjectError("La ruta no es un archivo regular")
+            if info.st_size > MAX_FILE_BYTES:
+                raise ProjectError("Archivo binario o demasiado grande")
+            chunks = []
+            total = 0
+            while total <= MAX_FILE_BYTES:
+                chunk = os.read(fd, min(65536, MAX_FILE_BYTES + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            raw = b"".join(chunks)
+            if total > MAX_FILE_BYTES or b"\\0" in raw:
                 raise ProjectError("Archivo binario o demasiado grande")
             content = raw.decode("utf-8")
-        except (OSError, UnicodeError):
+        except ProjectError:
+            raise
+        except (OSError, UnicodeError, ValueError):
             raise ProjectError("No se pudo leer el archivo UTF-8") from None
+        finally:
+            if fd is not None:
+                os.close(fd)
         return {"project_id": project["id"], "project": project["name"],
                 "path": relative, "content": content, "size": len(raw),
                 "sha256": hashlib.sha256(raw).hexdigest()}
