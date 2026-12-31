@@ -261,3 +261,17 @@ bash uma.sh linux run debian -- python3 --version
 ```
 
 Dentro del entorno se usa el gestor de paquetes de esa distribución (por ejemplo `apt` en Debian). PRoot no es una máquina virtual ni concede root real de Android; no ofrece kernel independiente, systemd universal ni compatibilidad garantizada con todos los programas. Revisa `docs/LINUX_ENVIRONMENTS.md` antes de instalarlo.
+
+
+## Diagnóstico y perfiles de desarrollo
+
+UMA puede revisar las herramientas disponibles y preparar planes por tipo de proyecto:
+
+```bash
+bash uma.sh devtools list
+bash uma.sh devtools doctor
+bash uma.sh devtools check nova
+bash uma.sh devtools plan nova
+```
+
+El perfil `nova` comprueba Python, pip y Git, y muestra herramientas opcionales de compilación. También hay perfiles `python`, `web`, `native` y `full`. El diagnóstico no instala nada; los planes solo muestran paquetes sugeridos para que los revises. Consulta `docs/DEVTOOLS_PROFILES.md`.
