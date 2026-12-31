@@ -38,7 +38,7 @@ class LinuxEnvironmentTests(unittest.TestCase):
         with mock.patch.object(env, "_termux", return_value=True), \
              mock.patch.object(env.shutil, "which", return_value="/usr/bin/proot-distro"), \
              mock.patch.object(env.subprocess, "run") as run:
-            with self.assertRaises(SystemExit):
+            with self.assertRaises(env.LinuxEnvError):
                 env.main(["install", "debian"])
             run.assert_not_called()
 
