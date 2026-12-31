@@ -205,5 +205,21 @@ class SchedulerTests(unittest.TestCase):
             self.scheduler.add("overflow", 60, [{"op": "list", "path": "."}])
 
 
+    def test_scheduler_rejects_symlinked_parent_directory(self):
+        external = Path(self.tmp.name) / "external-parent"
+        external.mkdir()
+        link = Path(self.tmp.name) / "linked-parent"
+        try:
+            link.symlink_to(external, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("El entorno no permite enlaces simbólicos")
+        with self.assertRaises(SchedulerError):
+            LocalScheduler(self.runtime, link / "state")
+
+    def test_scheduler_state_directory_is_private(self):
+        self.assertEqual(self.scheduler.state.stat().st_mode & 0o777, 0o700)
+        self.scheduler.add("privado", 60, [{"op": "list", "path": "."}])
+        self.assertEqual(self.scheduler.path.stat().st_mode & 0o777, 0o600)
+
 if __name__ == "__main__":
     unittest.main()

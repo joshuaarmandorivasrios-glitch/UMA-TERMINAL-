@@ -15,6 +15,8 @@ import time
 import uuid
 from pathlib import Path
 
+from agent_runtime import AgentRuntime, AgentError
+
 
 def _finite_number(value):
     try:
@@ -36,13 +38,15 @@ class LocalScheduler:
 
     def __init__(self, runtime, state_dir, poll_seconds=5):
         self.runtime = runtime
-        self.state = Path(state_dir).expanduser()
-        if self.state.is_symlink():
-            raise SchedulerError("La carpeta de automatizaciones no puede ser un enlace simbólico")
-        self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if not self.state.is_dir() or self.state.is_symlink():
-            raise SchedulerError("La carpeta de automatizaciones no es segura")
-        os.chmod(self.state, 0o700)
+        self.state = Path(os.path.abspath(os.fspath(Path(state_dir).expanduser())))
+        try:
+            state_fd = AgentRuntime._open_absolute_directory(self.state, create=True)
+        except (AgentError, OSError):
+            raise SchedulerError("La carpeta de automatizaciones no es segura") from None
+        try:
+            os.fchmod(state_fd, 0o700)
+        finally:
+            os.close(state_fd)
         self.path = self.state / "schedules.json"
         self.poll_seconds = max(1, min(int(poll_seconds), 60))
         self.lock = threading.RLock()
@@ -57,36 +61,46 @@ class LocalScheduler:
         if recovered:
             self._save()
 
+    def _open_state_dir(self):
+        try:
+            return AgentRuntime._open_absolute_directory(self.state, create=True)
+        except (AgentError, OSError):
+            raise SchedulerError("La carpeta de automatizaciones dejó de ser segura") from None
+
     def _load(self):
-        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
-        flags |= getattr(os, "O_NOFOLLOW", 0)
+        directory_fd = self._open_state_dir()
         try:
-            fd = os.open(str(self.path), flags)
-        except FileNotFoundError:
-            return {}
-        except OSError:
-            raise SchedulerError("El registro de automatizaciones no se puede abrir de forma segura") from None
-        try:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_size > self.MAX_FILE_BYTES:
-                raise SchedulerError("El registro de automatizaciones no es regular o supera el límite")
-            os.fchmod(fd, 0o600)
-            chunks = []
-            total = 0
-            while total <= self.MAX_FILE_BYTES:
-                chunk = os.read(fd, min(65536, self.MAX_FILE_BYTES + 1 - total))
-                if not chunk:
-                    break
-                chunks.append(chunk)
-                total += len(chunk)
-            if total > self.MAX_FILE_BYTES:
-                raise SchedulerError("El registro de automatizaciones supera el límite de tamaño")
+            flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+            flags |= getattr(os, "O_NOFOLLOW", 0)
             try:
-                data = json.loads(b"".join(chunks).decode("utf-8"))
-            except (ValueError, UnicodeError, RecursionError):
-                raise SchedulerError("El registro de automatizaciones está dañado; se conserva sin sobrescribir") from None
+                fd = os.open(self.path.name, flags, dir_fd=directory_fd)
+            except FileNotFoundError:
+                return {}
+            except OSError:
+                raise SchedulerError("El registro de automatizaciones no se puede abrir de forma segura") from None
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_size > self.MAX_FILE_BYTES:
+                    raise SchedulerError("El registro de automatizaciones no es regular o supera el límite")
+                os.fchmod(fd, 0o600)
+                chunks = []
+                total = 0
+                while total <= self.MAX_FILE_BYTES:
+                    chunk = os.read(fd, min(65536, self.MAX_FILE_BYTES + 1 - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                if total > self.MAX_FILE_BYTES:
+                    raise SchedulerError("El registro de automatizaciones supera el límite de tamaño")
+                try:
+                    data = json.loads(b"".join(chunks).decode("utf-8"))
+                except (ValueError, UnicodeError, RecursionError):
+                    raise SchedulerError("El registro de automatizaciones está dañado; se conserva sin sobrescribir") from None
+            finally:
+                os.close(fd)
         finally:
-            os.close(fd)
+            os.close(directory_fd)
         if not isinstance(data, dict) or len(data) > self.MAX_SCHEDULES:
             raise SchedulerError("El registro de automatizaciones no es válido; se conserva sin sobrescribir")
         allowed_states = {"disabled", "scheduled", "dispatching", "dispatch_interrupted",
@@ -132,29 +146,37 @@ class LocalScheduler:
         raw = json.dumps(self.items, ensure_ascii=False, indent=2).encode("utf-8")
         if len(raw) > self.MAX_FILE_BYTES:
             raise SchedulerError("El registro de automatizaciones alcanzó el límite de 16 MB")
-        temp = self.state / (".schedules-%d-%s.tmp" % (os.getpid(), uuid.uuid4().hex))
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
-        fd = os.open(str(temp), flags, 0o600)
+        directory_fd = self._open_state_dir()
+        temp_name = ".schedules-%d-%s.tmp" % (os.getpid(), uuid.uuid4().hex)
+        fd = None
         try:
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(raw)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(str(temp), str(self.path))
-            os.chmod(self.path, 0o600)
+            os.fchmod(directory_fd, 0o700)
+            fd = os.open(temp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                         getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
+                         0o600, dir_fd=directory_fd)
+            view = memoryview(raw)
+            while view:
+                written = os.write(fd, view)
+                if written <= 0:
+                    raise SchedulerError("No se pudo completar el registro de automatizaciones")
+                view = view[written:]
+            os.fsync(fd)
+            os.close(fd)
+            fd = None
+            os.replace(temp_name, self.path.name, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+            os.fsync(directory_fd)
+        except SchedulerError:
+            raise
+        except OSError:
+            raise SchedulerError("No se pudo guardar el registro de automatizaciones de forma segura") from None
+        finally:
+            if fd is not None:
+                os.close(fd)
             try:
-                directory_fd = os.open(str(self.state), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-                try:
-                    os.fsync(directory_fd)
-                finally:
-                    os.close(directory_fd)
+                os.unlink(temp_name, dir_fd=directory_fd)
             except OSError:
                 pass
-        finally:
-            try:
-                temp.unlink()
-            except FileNotFoundError:
-                pass
+            os.close(directory_fd)
 
     def add(self, title, interval_seconds, steps):
         if not isinstance(title, str) or not title.strip() or len(title) > 200:
