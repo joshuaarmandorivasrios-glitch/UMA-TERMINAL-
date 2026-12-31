@@ -268,7 +268,16 @@ class ProjectRegistry:
         current = root
         for part in rel.parts if relative not in ("", ".") else ():
             current = current / part
-            if curr        entries = []
+            if current.is_symlink():
+                raise ProjectError("No se permiten enlaces simbólicos")
+        return resolved
+
+    def workspace_list(self, project_id=None, relative="."):
+        project = self.get(project_id)
+        base = self._safe_path(project, relative)
+        if not base.is_dir():
+            raise ProjectError("La ruta no es una carpeta")
+        entries = []
         def candidates():
             for item in base.iterdir():
                 if not _safe_component(item.name) or item.is_symlink():
@@ -299,20 +308,12 @@ class ProjectRegistry:
                     try:
                         sample = item.read_bytes()[:4096]
                         sample.decode("utf-8")
-                        readable = b"\\0" not in sample
+                        readable = b"\0" not in sample
                     except (OSError, UnicodeError):
                         readable = False
             entries.append({"name": item.name, "type": kind,
                             "size": info.st_size if kind == "file" else None,
                             "modified": info.st_mtime, "readable": readable})
-e
-                    except (OSError, UnicodeError):
-                        readable = False
-            else:
-                continue
-            entries.append({"name": item.name, "type": kind,
-                            "size": stat.st_size if kind == "file" else None,
-                            "modified": stat.st_mtime, "readable": readable})
         return {"project_id": project["id"], "project": project["name"],
                 "path": "." if relative in ("", ".") else str(Path(relative)),
                 "entries": entries}
