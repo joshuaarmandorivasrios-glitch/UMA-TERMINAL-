@@ -1,6 +1,8 @@
 import subprocess
+import io
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from uma_git import GitWorkspace, GitError, safe_relative
@@ -60,8 +62,10 @@ class GitWorkspaceTests(unittest.TestCase):
     def test_commit_requires_operator_confirmation(self):
         (self.root / "README.md").write_text("changed\n", encoding="utf-8")
         self.git(["add", "README.md"])
-        with self.assertRaises(GitError):
-            self.workspace.commit("test without tty")
+        # The test must be deterministic even when the suite itself runs in a TTY.
+        with patch("uma_git.sys.stdin", io.StringIO("")):
+            with self.assertRaises(GitError):
+                self.workspace.commit("test without tty")
 
 
 if __name__ == "__main__":
