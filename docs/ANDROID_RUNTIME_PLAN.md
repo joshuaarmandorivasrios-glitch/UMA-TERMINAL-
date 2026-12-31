@@ -1,0 +1,46 @@
+# UMA Android Runtime — plan de independencia de Termux
+
+## Objetivo del producto
+
+La aplicación UMA debe instalarse y funcionar desde Android como aplicación independiente. Termux se utiliza únicamente como taller temporal para sincronizar, construir y validar el código. El runtime instalado de UMA no dependerá de Termux, de una distribución Linux externa, de Vercel, de GitHub ni de ChatGPT.
+
+## Arquitectura propuesta
+
+1. **Shell nativo del sistema:** adaptador Android que utiliza únicamente capacidades permitidas por Android y el espacio privado de la aplicación. No requiere root.
+2. **UMA Core:** módulos Python de runtime, proyectos, tareas, auditoría, backups, scheduler, diagnósticos y contratos de Agent Bridge, empaquetados dentro de la aplicación o portados a componentes nativos cuando sea necesario.
+3. **PTY Android:** backend PTY propio, probado en Android real. No se asumirá que la PTY de Termux funciona igual dentro de una app Android ordinaria.
+4. **Toolchain Manager:** catálogo de herramientas compatibles con Android arm64, versiones, hashes, licencias, instalación en el directorio privado de UMA, actualización y desinstalación. No utilizará pkg ni dependerá del prefijo de Termux.
+5. **Consola UMA:** interfaz web local o WebView empaquetada en la APK, conectada al core por un canal local autenticado. No abrirá puertos LAN ni Internet.
+6. **Proyectos y archivos:** acceso al almacenamiento de la aplicación y a carpetas elegidas por el usuario mediante Storage Access Framework/URI grants. No se solicitará acceso total al almacenamiento sin una necesidad real.
+7. **ChatGPT Companion:** integración opcional. UMA funciona completamente sin ChatGPT; el complemento solo recibe herramientas y permisos después de la auditoría y el emparejamiento.
+
+## Herramientas y comandos
+
+UMA ofrecerá una interfaz unificada para inspeccionar, ejecutar, probar, construir y depurar proyectos. El Project Runner ya detecta tareas de Node.js, Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make en el runtime de desarrollo actual.
+
+En Android, cada herramienta debe tener un paquete/artefacto compatible, licencia comercialmente compatible, hash verificable, arquitectura arm64 y política de actualización. No se afirmará que un lenguaje está disponible hasta que su runtime esté incluido o se instale y pruebe correctamente.
+
+## Restricciones Android
+
+- Sin root ni modificación del sistema.
+- Sin asumir que Android incluye bash, Python, Node, Git o gestores de paquetes Linux.
+- Los procesos y archivos quedan sujetos al sandbox y permisos de la aplicación.
+- Los comandos que necesiten herramientas externas deben utilizar toolchains empaquetadas y aisladas en el directorio privado de UMA.
+- Las carpetas de usuario se autorizan mediante selección explícita y permisos persistentes del sistema.
+- La terminal ejecuta con los permisos de UMA; no es un sandbox de procesos.
+- La compatibilidad de PTY, señales, procesos hijos, almacenamiento y background execution se valida en el Samsung Android antes de declarar soporte.
+
+## Puertas de implementación
+
+1. Completar suite local, auditoría integrada y prueba manual de la consola actual en Termux/Brave.
+2. Elegir y verificar el runtime Python/PTY Android y su licencia de uso comercial.
+3. Crear proyecto Gradle/Kotlin, AndroidManifest, ciclo de vida, permisos y almacenamiento privado.
+4. Integrar UMA Core y los adaptadores Android sin introducir dependencia de Termux.
+5. Empaquetar la consola y el terminal; añadir Toolchain Manager con paquetes verificables.
+6. Construir APK debug y probar instalación, reinicio, ejecución offline, procesos, archivos, respaldos y recuperación.
+7. Revisar UI, corregir errores, definir diseño final y crear el logo con el usuario.
+8. Firmar una versión release solo después de superar las pruebas y revisar licencias.
+
+## Criterio de aceptación
+
+Una instalación limpia de la APK debe iniciar UMA y ejecutar sus funciones soportadas sin Termux instalado ni abierto, sin Vercel/GitHub y sin conexión ChatGPT. La falta de una herramienta opcional debe mostrarse claramente, no simular disponibilidad.
