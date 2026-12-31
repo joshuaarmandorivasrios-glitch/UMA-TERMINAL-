@@ -145,40 +145,63 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    let pending = false;
     const sync = async () => {
-      const [statusResult, jobsResult, eventsResult] = await Promise.allSettled([
-        fetch("/api/status", { cache: "no-store" }),
-        fetch("/api/jobs?limit=12", { cache: "no-store" }),
-        fetch("/api/events?limit=30", { cache: "no-store" })
-      ]);
-      if (!active) return;
-      if (statusResult.status !== "fulfilled" || !statusResult.value.ok) {
-        const detail = statusResult.status === "rejected" ? String(statusResult.reason) :
-          "HTTP " + statusResult.value.status;
+      if (pending) return;
+      pending = true;
+      try {
+        const [statusResult, jobsResult, eventsResult] = await Promise.allSettled([
+          fetch("/api/status", { cache: "no-store" }),
+          fetch("/api/jobs?limit=12", { cache: "no-store" }),
+          fetch("/api/events?limit=30", { cache: "no-store" })
+        ]);
+        if (!active) return;
+        if (statusResult.status !== "fulfilled" || !statusResult.value.ok) {
+          const detail = statusResult.status === "rejected" ? String(statusResult.reason) :
+            "HTTP " + statusResult.value.status;
+          throw new Error("No se pudo consultar el estado local: " + detail);
+        }
+        let statusData: { connected: boolean; name?: string; version?: string; error?: string };
+        try {
+          statusData = await statusResult.value.json();
+          if (!statusData || typeof statusData.connected !== "boolean") throw new Error("respuesta inválida");
+        } catch {
+          throw new Error("La API local devolvió un estado no válido.");
+        }
+        if (!active) return;
+        setBridgeStatus(statusData);
+        const degraded: string[] = [];
+        if (jobsResult.status === "fulfilled" && jobsResult.value.ok) {
+          try {
+            const jobsData = await jobsResult.value.json();
+            if (active) setLiveJobs(Array.isArray(jobsData.jobs) ? jobsData.jobs : []);
+          } catch {
+            degraded.push("trabajos");
+          }
+        } else {
+          degraded.push("trabajos");
+        }
+        if (eventsResult.status === "fulfilled" && eventsResult.value.ok) {
+          try {
+            const eventsData = await eventsResult.value.json();
+            if (active) setLiveEvents(Array.isArray(eventsData.events) ? eventsData.events : []);
+          } catch {
+            degraded.push("actividad");
+          }
+        } else {
+          degraded.push("actividad");
+        }
+        setBridgeError(!statusData.connected
+          ? (statusData.error || "Agent Bridge apagado o sin token local válido.")
+          : degraded.length ? "Conexión activa; no se pudieron consultar: " + degraded.join(" y ") + "." : "");
+        setLastSync(new Date());
+      } catch (error) {
+        if (!active) return;
         setBridgeStatus({ connected: false });
-        setBridgeError("No se pudo consultar el estado local: " + detail);
-        return;
+        setBridgeError(error instanceof Error ? error.message : "No se pudo conectar con los servicios locales.");
+      } finally {
+        pending = false;
       }
-      const statusData = await statusResult.value.json();
-      if (!active) return;
-      setBridgeStatus(statusData);
-      const degraded: string[] = [];
-      if (jobsResult.status === "fulfilled" && jobsResult.value.ok) {
-        const jobsData = await jobsResult.value.json();
-        if (active) setLiveJobs(Array.isArray(jobsData.jobs) ? jobsData.jobs : []);
-      } else {
-        degraded.push("trabajos");
-      }
-      if (eventsResult.status === "fulfilled" && eventsResult.value.ok) {
-        const eventsData = await eventsResult.value.json();
-        if (active) setLiveEvents(Array.isArray(eventsData.events) ? eventsData.events : []);
-      } else {
-        degraded.push("actividad");
-      }
-      setBridgeError(!statusData.connected
-        ? (statusData.error || "Agent Bridge apagado o sin token local válido.")
-        : degraded.length ? "Conexión activa; no se pudieron consultar: " + degraded.join(" y ") + "." : "");
-      setLastSync(new Date());
     };
     void sync();
     const timer = window.setInterval(() => void sync(), 8000);
@@ -344,12 +367,12 @@ export default function App() {
             <button className="primary-btn" onClick={() => openSection("workspace")}><Code2 size={16}/> Abrir espacio de código</button>
           </div>
 
-          {noticeVisible && <div className="notice-banner"><div className="notice-symbol"><Radio size={16}/></div><div><strong>{bridgeStatus.connected ? "Conexión local activa · solo lectura" : "Consola local sin nodo conectado"}</strong><span>{bridgeStatus.connected ? "Estado, trabajos y eventos consultados desde Agent Bridge. Las aprobaciones siguen siendo exclusivas del operador en Termux." : `${notice} ${bridgeError}`}</span></div><button className="icon-btn" onClick={() => setNoticeVisible(false)} aria-label="Cerrar aviso"><X size={16}/></button></div>}
+          {noticeVisible && <div className="notice-banner"><div className="notice-symbol"><Radio size={16}/></div><div><strong>{bridgeStatus.connected ? "Conexión local activa · solo lectura" : "Consola local sin nodo conectado"}</strong><span>{bridgeStatus.connected ? "Estado, trabajos y eventos consultados desde Agent Bridge. Las aprobaciones siguen siendo exclusivas del operador en Termux." : `${bridgeError}`}</span></div><button className="icon-btn" onClick={() => setNoticeVisible(false)} aria-label="Cerrar aviso"><X size={16}/></button></div>}
 
           {section === "overview" && <>
             <div className="stats-grid">
               <Stat icon={<FolderGit2/>} label="Proyectos" value={String(projects.length).padStart(2, "0")} note="Espacios registrados localmente" tone="teal"/>
-              <Stat icon={<Bot/>} label="Agentes" value={bridgeStatus.connected ? "01" : "00"} note={bridgeStatus.connected ? "Un nodo local conectado" : "Sin runtime conectado"} tone="indigo"/>
+              <Stat icon={<Bot/>} label="Nodos" value={bridgeStatus.connected ? "01" : "00"} note={bridgeStatus.connected ? "Un nodo local conectado" : "Sin runtime conectado"} tone="indigo"/>
               <Stat icon={<Activity/>} label="Trabajos" value={String(liveJobs.length).padStart(2, "0")} note={bridgeStatus.connected ? "Trabajos recientes del runtime" : "Esperando Agent Bridge"} tone="green"/>
               <Stat icon={<ShieldCheck/>} label="Aprobaciones" value={String(liveJobs.filter((job) => job.approval_required).length).padStart(2, "0")} note="Pendientes de decisión humana" tone="amber"/>
             </div>
@@ -369,7 +392,7 @@ export default function App() {
                 </div>
               </section>
             </div>
-            <section className="panel activity-panel"><div className="panel-head"><div><h2>Últimos hitos</h2><p>Registro documental; no es telemetría en vivo</p></div><button className="text-btn" onClick={() => openSection("activity")}>Ver actividad <span>↗</span></button></div><EventList events={liveEvents} connected={bridgeStatus.connected}/></section>
+            <section className="panel activity-panel"><div className="panel-head"><div><h2>Actividad reciente</h2><p>Eventos reales del Agent Bridge local; sin datos de muestra</p></div><button className="text-btn" onClick={() => openSection("activity")}>Ver actividad <span>↗</span></button></div><EventList events={liveEvents} connected={bridgeStatus.connected}/></section>
           </>}
 
           {section === "workspace" && <section className="ide-shell">
