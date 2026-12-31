@@ -414,13 +414,13 @@ class MainActivity : Activity() {
                         .callAttr("get_approval_details", jobId).toString())
                     mainHandler.post {
                         if (details.optBoolean("ok")) showApprovalDialog(jobId, details)
-                        else Toast.makeText(this, details.optString("error", "No hay aprobación pendiente."),
+                        else Toast.makeText(this@MainActivity, details.optString("error", "No hay aprobación pendiente."),
                             Toast.LENGTH_LONG).show()
                     }
                 } catch (error: Exception) {
                     Log.e("UMA_PYTHON", "APPROVAL_DETAILS_FAILED", error)
                     mainHandler.post {
-                        Toast.makeText(this, "No se pudo leer la operación pendiente.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MainActivity, "No se pudo leer la operación pendiente.", Toast.LENGTH_LONG).show()
                     }
                 }
             }
