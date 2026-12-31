@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -99,6 +100,50 @@ class SchedulerTests(unittest.TestCase):
         self.scheduler.items[item["id"]]["last_state"] = "dispatching"
         with self.assertRaises(SchedulerError):
             self.scheduler.remove(item["id"])
+
+    def test_corrupted_schedule_registry_is_preserved(self):
+        original = b"{broken-schedules"
+        self.scheduler.path.write_bytes(original)
+        with self.assertRaises(SchedulerError):
+            LocalScheduler(self.runtime, Path(self.tmp.name))
+        self.assertEqual(self.scheduler.path.read_bytes(), original)
+
+    def test_oversized_schedule_registry_fails_closed(self):
+        self.scheduler.path.write_bytes(b" " * (self.scheduler.MAX_FILE_BYTES + 1))
+        with self.assertRaises(SchedulerError):
+            LocalScheduler(self.runtime, Path(self.tmp.name))
+        self.assertEqual(self.scheduler.path.stat().st_size, self.scheduler.MAX_FILE_BYTES + 1)
+
+    def test_schedule_registry_symlink_is_rejected(self):
+        target = Path(self.tmp.name) / "outside-schedules.json"
+        original = b"{}"
+        target.write_bytes(original)
+        registry = self.scheduler.path
+        registry.unlink(missing_ok=True)
+        try:
+            registry.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("El entorno no permite enlaces simbólicos")
+        with self.assertRaises(SchedulerError):
+            LocalScheduler(self.runtime, Path(self.tmp.name))
+        self.assertEqual(target.read_bytes(), original)
+
+    def test_scheduler_state_directory_symlink_is_rejected(self):
+        target = Path(self.tmp.name) / "external-state"
+        target.mkdir()
+        link = Path(self.tmp.name) / "linked-state"
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("El entorno no permite enlaces simbólicos")
+        with self.assertRaises(SchedulerError):
+            LocalScheduler(self.runtime, link)
+
+    def test_existing_schedule_registry_permissions_are_restricted(self):
+        self.scheduler.add("permisos", 60, [{"op": "list", "path": "."}])
+        self.scheduler.path.chmod(0o644)
+        LocalScheduler(self.runtime, Path(self.tmp.name))
+        self.assertEqual(self.scheduler.path.stat().st_mode & 0o777, 0o600)
 
     def test_corrupted_persisted_schedule_is_rejected(self):
         self.scheduler.add("válida", 60, [{"op": "list", "path": "."}])
