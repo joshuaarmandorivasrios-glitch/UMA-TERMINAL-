@@ -126,7 +126,14 @@ class AgentRuntime:
 
     def __init__(self, root, state, token, max_workers=2):
         self.root = Path(root).expanduser().resolve()
-        self.state = Path(state).expanduser().resolve()
+        state_path = Path(state).expanduser()
+        if state_path.is_symlink():
+            raise AgentError("La carpeta de estado no puede ser un enlace simbólico")
+        state_path.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not state_path.is_dir() or state_path.is_symlink():
+            raise AgentError("La carpeta de estado no es segura")
+        os.chmod(state_path, 0o700)
+        self.state = state_path.resolve()
         if not self.root.is_dir():
             raise ValueError("La carpeta del proyecto no existe")
         if self.state == self.root or self.root in self.state.parents:
