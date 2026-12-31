@@ -16,9 +16,9 @@ Termux es el entorno temporal de desarrollo y validación en Android. No será e
 
 ## Ejecución local actual
 
-- \`uma-web.sh dev\` inicia la API local y la vista Vite para pruebas en Brave/Chrome.
-- La API de consola escucha en \`127.0.0.1:4174\`.
-- La vista Vite de desarrollo escucha en \`127.0.0.1:5173\` y reenvía \`/api\` a la API local.
+- `uma-web.sh dev` inicia la API local y la vista Vite para pruebas en Brave/Chrome.
+- La API de consola escucha en `127.0.0.1:4174`.
+- La vista Vite de desarrollo escucha en `127.0.0.1:5173` y reenvía `/api` a la API local.
 - La terminal PTY es una función del operador local; el Agent Bridge no recibe una shell interactiva.
 - El Agent Bridge es un servicio separado, limitado a su raíz autorizada y necesario para las funciones de agentes/trabajos.
 - La consola distingue el estado de la interfaz, la respuesta de la API y la salud del Agent Bridge.
