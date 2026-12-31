@@ -321,13 +321,15 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     limit = max(1, min(int(query.get("limit", ["20"])[0]), 50))
                     value = bridge.get("/v1/jobs?limit=" + str(limit))
                     return self._json(200, {"jobs": safe_jobs(value)})
-                except (RuntimeError, ValueError):
-                    return self._json(503, {"error": "No se pudieron consultar los trabajos"})
+                except RuntimeError as exc:
+                    return self._json(503, {"error": "Agent Bridge no disponible al consultar trabajos: " + str(exc)[:160]})
+                except ValueError:
+                    return self._json(400, {"error": "Límite de trabajos no válido"})
             if parsed.path == "/api/queue":
                 try:
                     return self._json(200, safe_queue(bridge.get("/v1/queue")))
-                except RuntimeError:
-                    return self._json(503, {"error": "No se pudo consultar la cola local"})
+                except RuntimeError as exc:
+                    return self._json(503, {"error": "No se pudo consultar la cola local: " + str(exc)[:160]})
             if parsed.path == "/api/diagnostics":
                 query = urllib.parse.parse_qs(parsed.query)
                 try:
@@ -408,8 +410,10 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     limit = max(1, min(int(query.get("limit", ["30"])[0]), 100))
                     value = bridge.get("/v1/events?after=%d&limit=%d" % (after, limit))
                     return self._json(200, safe_events(value))
-                except (RuntimeError, ValueError):
-                    return self._json(503, {"error": "No se pudo consultar la actividad"})
+                except RuntimeError as exc:
+                    return self._json(503, {"error": "Agent Bridge no disponible al consultar actividad: " + str(exc)[:160]})
+                except ValueError:
+                    return self._json(400, {"error": "Parámetros de actividad no válidos"})
             if parsed.path.startswith("/api/"):
                 return self._json(404, {"error": "ruta API no encontrada"})
             if parsed.path.startswith("/.") or "/../" in parsed.path or parsed.path.endswith("/.."):
