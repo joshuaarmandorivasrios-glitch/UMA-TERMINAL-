@@ -54,6 +54,7 @@ export default function App() {
   const [workspaceSaveMessage, setWorkspaceSaveMessage] = useState("");
   const [pendingWorkspaceJobId, setPendingWorkspaceJobId] = useState("");
   const [pendingWorkspacePath, setPendingWorkspacePath] = useState("");
+  const [pendingWorkspaceProjectId, setPendingWorkspaceProjectId] = useState("");
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [editorTab, setEditorTab] = useState<"code" | "preview">("code");
@@ -253,8 +254,6 @@ export default function App() {
       setWorkspaceFile(null);
       setWorkspaceDraft("");
       setWorkspaceDirty(false);
-      setPendingWorkspaceJobId("");
-      setPendingWorkspacePath("");
       setWorkspaceSaveMessage("");
       setWorkspaceError("");
       return () => { active = false; };
@@ -327,6 +326,7 @@ export default function App() {
       if (!response.ok || !result.job_id) throw new Error(result.error || "No se pudo crear la solicitud de guardado.");
       setPendingWorkspaceJobId(result.job_id);
       setPendingWorkspacePath(workspaceFile.path);
+      setPendingWorkspaceProjectId(activeProjectId);
       setWorkspaceSaveMessage("Solicitud creada. Aprueba el trabajo en Termux: bash uma.sh agentctl approve " + result.job_id);
     } catch (error) {
       setWorkspaceError(error instanceof Error ? error.message : "No se pudo solicitar el guardado.");
@@ -341,20 +341,25 @@ export default function App() {
     if (!job) return;
     if (job.status === "completed") {
       const path = pendingWorkspacePath;
+      const projectId = pendingWorkspaceProjectId;
       setPendingWorkspaceJobId("");
       setPendingWorkspacePath("");
-      setWorkspaceSaveMessage("Guardado confirmado por el motor local.");
-      if (path && activeProjectId) {
-        void loadWorkspaceFile(path).catch((error) => {
+      setPendingWorkspaceProjectId("");
+      if (path && projectId === activeProjectId && workspaceFile?.path === path) {
+        void loadWorkspaceFile(path).then(() => {
+          setWorkspaceSaveMessage("Guardado confirmado por el motor local.");
+        }).catch((error) => {
           setWorkspaceError(error instanceof Error ? error.message : "No se pudo verificar el archivo guardado.");
         });
       }
     } else if (job.status === "failed" || job.status === "cancelled") {
+      const sameProject = pendingWorkspaceProjectId === activeProjectId;
       setPendingWorkspaceJobId("");
       setPendingWorkspacePath("");
-      setWorkspaceSaveMessage("El guardado no se completó. Revisa el trabajo en la sección Trabajos.");
+      setPendingWorkspaceProjectId("");
+      if (sameProject) setWorkspaceSaveMessage("El guardado no se completó. Revisa el trabajo en la sección Trabajos.");
     }
-  }, [liveJobs, pendingWorkspaceJobId, pendingWorkspacePath, activeProjectId]);
+  }, [liveJobs, pendingWorkspaceJobId, pendingWorkspacePath, pendingWorkspaceProjectId, activeProjectId, workspaceFile?.path]);
 
   const title = nav.find((item) => item.id === section)?.label ?? "Resumen";
   const time = useMemo(() => clock.toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }), [clock]);
@@ -374,6 +379,9 @@ export default function App() {
       setProjects((current) => current.map((item) => ({ ...item, active: item.id === selected.id })));
       setWorkspacePath(".");
       setWorkspaceFile(null);
+      setWorkspaceDraft("");
+      setWorkspaceDirty(false);
+      setWorkspaceSaveMessage("");
       setWorkspaceError("");
       setNotice("Proyecto activo: " + selected.name);
       setNoticeVisible(true);
@@ -474,8 +482,8 @@ export default function App() {
             <div className="ide-main">
               {treeOpen && <aside className="file-tree"><div className="tree-title">EXPLORADOR <button className="tree-refresh" onClick={refresh} aria-label="Actualizar archivos"><RefreshCw size={12}/></button></div><div className="tree-root"><Folder size={14}/> {activeProject ? activeProject.name.toUpperCase() : "SIN PROYECTO"}</div>
                 {activeProject ? <>
-                  {workspacePath !== "." && <button className="file-item" onClick={() => { setWorkspacePath(workspacePath.split("/").slice(0,-1).join("/") || "."); setWorkspaceFile(null); }}>↰ ..</button>}
-                  {workspaceEntries.map((entry) => <button key={entry.name} className={`file-item ${workspaceFile?.path === (workspacePath === "." ? entry.name : workspacePath + "/" + entry.name) ? "selected" : ""}`} onClick={() => entry.type === "directory" ? (setWorkspacePath(workspacePath === "." ? entry.name : workspacePath + "/" + entry.name), setWorkspaceFile(null)) : void openWorkspaceFile(entry)}>{entry.type === "directory" ? <Folder size={14}/> : <FileCode2 size={14}/>}<span>{entry.name}</span></button>)}
+                  {workspacePath !== "." && <button className="file-item" onClick={() => { setWorkspacePath(workspacePath.split("/").slice(0,-1).join("/") || "."); setWorkspaceFile(null); setWorkspaceDraft(""); setWorkspaceDirty(false); }}>↰ ..</button>}
+                  {workspaceEntries.map((entry) => <button key={entry.name} className={`file-item ${workspaceFile?.path === (workspacePath === "." ? entry.name : workspacePath + "/" + entry.name) ? "selected" : ""}`} onClick={() => entry.type === "directory" ? (setWorkspacePath(workspacePath === "." ? entry.name : workspacePath + "/" + entry.name), setWorkspaceFile(null), setWorkspaceDraft(""), setWorkspaceDirty(false)) : void openWorkspaceFile(entry)}>{entry.type === "directory" ? <Folder size={14}/> : <FileCode2 size={14}/>}<span>{entry.name}</span></button>)}
                   <div className="tree-foot">{workspaceLoading ? "CARGANDO…" : workspaceEntries.length + " ELEMENTOS · SOLO LECTURA"}</div>
                 </> : <div className="empty-state">{projectsLoading ? "Cargando proyectos…" : "Registra una carpeta desde Termux para explorar sus archivos reales."}</div>}
               </aside>}

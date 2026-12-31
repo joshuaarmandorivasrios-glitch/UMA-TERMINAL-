@@ -481,7 +481,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(403, {"error": "origen local requerido"})
                 try:
                     size = int(self.headers.get("Content-Length", "0"))
-                    max_body = 300000 if parsed.path == "/api/workspace/write" else 20000
+                    max_body = 1600000 if parsed.path == "/api/workspace/write" else 20000
                     if size <= 0 or size > max_body:
                         raise ValueError("cuerpo no válido")
                     data = json.loads(self.rfile.read(size).decode("utf-8"))
