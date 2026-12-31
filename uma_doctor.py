@@ -165,37 +165,33 @@ def diagnose(state: Path, root: Path):
 
     if port_open(4174):
         try:
-            status = request_json("http://127.0.0.1:4174/api/status")
-            connected = status.get("connected") is True
-            add("OK" if connected else "WARN", "API de consola (4174)",
-                "Consola y Agent Bridge conectados." if connected else
-                "Consola activa; Agent Bridge desconectado: " + str(status.get("error", "sin detalle"))[:160])
+            request_json("http://127.0.0.1:4174/api/diagnostics?limit=1")
+            add("OK", "API de consola (4174)", "Responde correctamente.")
+            try:
+                status = request_json("http://127.0.0.1:4174/api/status")
+                connected = status.get("connected") is True
+                add("OK" if connected else "WARN", "Agent Bridge desde consola",
+                    "Conectado." if connected else "Desconectado: " + str(status.get("error", "sin detalle"))[:140])
+            except (OSError, ValueError, RuntimeError, urllib.error.HTTPError):
+                add("WARN", "Agent Bridge desde consola", "No se pudo consultar; revisa el estado del puente.")
             try:
                 request_json("http://127.0.0.1:4174/api/queue")
                 add("OK", "Cola local", "Consulta correcta.")
             except (OSError, ValueError, RuntimeError, urllib.error.HTTPError) as exc:
-                add("ERROR", "Cola local", "Falló la consulta: %s." % type(exc).__name__)
-        except (OSError, ValueError, RuntimeError, urllib.error.HTTPError) as exc:
-            add("ERROR", "API de consola (4174)", "No respondió correctamente: %s." % type(exc).__name__)
-    else:
-        add("WARN", "API de consola (4174)", "Apagada. Se inicia con bash uma.sh console-start.")
-
-    web_index = root / "web" / "console" / "index.html"
-    web_assets = all((root / "web" / "console" / name).is_file()
-                     for name in ("index.html", "app.js", "styles.css"))
-    add("OK" if web_assets else "ERROR", "Consola web local",
-        "Recursos locales disponibles." if web_assets else "Falta algún recurso de web/console.")
-
-    if port_open(4174):
-        try:
+                add("WARN", "Cola local", "No disponible: %s." % type(exc).__name__)
             with urllib.request.urlopen("http://127.0.0.1:4174/", timeout=2.5) as response:
                 web_ok = response.status == 200
             add("OK" if web_ok else "ERROR", "Interfaz web (4174)",
                 "Consola respondiendo." if web_ok else "Respuesta HTTP inesperada.")
-        except (OSError, urllib.error.URLError):
-            add("ERROR", "Interfaz web (4174)", "El puerto está abierto, pero la interfaz no responde.")
+        except (OSError, ValueError, RuntimeError, urllib.error.HTTPError) as exc:
+            add("ERROR", "API de consola (4174)", "No respondió correctamente: %s." % type(exc).__name__)
     else:
-        add("WARN", "Interfaz web (4174)", "No está iniciada. Ejecuta bash uma-web.sh dev.")
+        add("WARN", "API de consola (4174)", "Apagada. Se inicia con bash uma-web.sh dev.")
+
+    web_assets = all((root / "web" / "console" / name).is_file()
+                     for name in ("index.html", "app.js", "styles.css"))
+    add("OK" if web_assets else "ERROR", "Recursos de consola",
+        "HTML, JavaScript y estilos disponibles." if web_assets else "Faltan recursos en web/console.")
 
 
     return results

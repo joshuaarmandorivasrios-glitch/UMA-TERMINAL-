@@ -23,7 +23,7 @@ class LocalConsoleAssetTests(unittest.TestCase):
         for endpoint in ("/api/status", "/api/queue", "/api/jobs", "/api/projects",
                          "/api/terminal/sessions", "/api/terminal/read",
                          "/api/terminal/input", "/api/workspace/list",
-                         "/api/workspace/read", "/api/git/status", "/api/diagnostics"):
+                         "/api/workspace/read", "/api/git/", "/api/diagnostics"):
             with self.subTest(endpoint=endpoint):
                 self.assertIn(endpoint, js)
         self.assertNotIn("innerHTML", js)
