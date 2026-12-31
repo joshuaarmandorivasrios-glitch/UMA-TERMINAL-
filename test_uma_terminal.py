@@ -80,6 +80,16 @@ class TerminalManagerTests(unittest.TestCase):
         self.assertEqual(restored.list_sessions()["sessions"][0]["status"], "closed")
         restored.close_all()
 
+    def test_delete_permanently_removes_session_and_history(self):
+        session = self.manager.create(title="Eliminar")
+        sid = session["id"]
+        result = self.manager.delete(sid)
+        self.assertEqual(result, {"id": sid, "deleted": True})
+        self.assertFalse(any(item["id"] == sid for item in self.manager.list_sessions()["sessions"]))
+        restored = TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        self.assertFalse(any(item["id"] == sid for item in restored.list_sessions()["sessions"]))
+        restored.close_all()
+
     def test_running_session_is_marked_interrupted_after_restart(self):
         session = self.manager.create(title="Recuperar")
         self.manager.stop(session["id"])
