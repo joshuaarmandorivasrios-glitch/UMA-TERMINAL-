@@ -265,3 +265,10 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadieron dos pruebas: cierre de descriptores ante fallo de shell y rechazo de entrada no textual.
 - Commits de este bloque: `21bd1ad731340a1ae6988e216fb1d7adf95f3bd8`, `c7fdfdb6ddcaeadc745471678d1600c8ade3ab37`, `882e9a146fcc89e01790ff377ea0ad18144bd766`, `12c2398a8d030e9f07a7a0eee825cb3ea7502a20`, `a03c451f5df480e363ae0d71effde92d1d81529d`, `7a092da432f98eb80f476afaa45e8c2fdc6e5527`, `dd48c4f49c29326468589b5b24dec8760eae033c`, `8443c80c02062fbdc18ad8f5b47a17321a3059d3`.
 - **Validación pendiente:** UMA Web Console Build run 296 y UMA Agent Bridge Tests run 339 terminaron en `startup_failure`, sin jobs ejecutados. El estado Vercel continúa limitado por cuota de builds. Las pruebas añadidas no se han ejecutado en Termux ni en un runner válido; no se declara aprobación.
+
+
+### Ampliación de pruebas PTY y consola
+- `test_uma_terminal.py` contiene 12 pruebas, incluidas las nuevas comprobaciones de liberación de descriptores ante fallo de inicio, entrada no textual y límite de buffer/cursor truncado.
+- `test_uma_console.py` contiene 25 pruebas, incluida la comprobación de que la API responde 400 ante una entrada de terminal con tipo incorrecto, en lugar de provocar un error interno.
+- Commits adicionales: `6b4f397256e7b8742df4a4230ec820a3d0515bfa`, `543a0cd78715e78623fc1ae5653808d3d5a4710d`, `d7c18088d64269bdedcf9ac1714cae9628fc5117`.
+- Las pruebas están añadidas al repositorio, pero no se han ejecutado en este entorno ni en un runner de GitHub válido. No marcar como aprobadas.
