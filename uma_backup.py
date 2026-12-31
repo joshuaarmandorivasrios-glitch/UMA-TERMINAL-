@@ -34,11 +34,12 @@ def _require_safe_dirfd():
 
 
 def _open_directory(path, create=False):
-    """Open every absolute path component without following symlinks.
+    """Open each absolute directory component without following symlinks.
 
-    Android/Termux may deny opening '/' even though the app-private directory
-    is accessible. In that case, anchor traversal at the exact Android app
-    data directory alias and continue descriptor-relative from there.
+    Linux-like hosts start at '/'. Android/Termux may deny opening '/' while
+    allowing the app-private files directory, so that exact directory is the
+    only permitted fallback anchor. Descendants are always opened by dir_fd
+    with O_NOFOLLOW; arbitrary paths never use the fallback.
     """
     absolute = Path(os.path.abspath(os.fspath(path)))
     try:
@@ -46,15 +47,10 @@ def _open_directory(path, create=False):
         remaining = absolute.parts[1:]
     except PermissionError:
         parts = absolute.parts
-        # Termux can deny opening '/' while allowing direct access to its
-        # app-private files directory. Anchor at that exact trusted directory;
-        # all caller-controlled descendants are then opened one component at
-        # a time with O_NOFOLLOW and dir_fd.
         if (len(parts) < 5 or parts[1:4] != ("data", "data", "com.termux")
                 or parts[4] != "files"):
             raise
-        android_root = "/data/data/com.termux/files"
-        fd = os.open(android_root, _DIR_FLAGS)
+        fd = os.open("/data/data/com.termux/files", _DIR_FLAGS)
         remaining = parts[5:]
     try:
         for part in remaining:
@@ -76,7 +72,6 @@ def _open_directory(path, create=False):
     except Exception:
         os.close(fd)
         raise
-
 
 def _open_regular_at(parent_fd, name, max_bytes, message):
     flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)

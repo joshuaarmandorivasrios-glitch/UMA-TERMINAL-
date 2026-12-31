@@ -30,9 +30,18 @@ def _open_directory(path, create=False):
     required = (os.open, os.mkdir)
     if any(fn not in getattr(os, "supports_dir_fd", set()) for fn in required):
         raise AuditError("El sistema no permite operaciones seguras relativas al directorio")
-    fd = os.open(os.path.sep, _DIR_FLAGS)
     try:
-        for part in absolute.parts[1:]:
+        fd = os.open(os.path.sep, _DIR_FLAGS)
+        remaining = absolute.parts[1:]
+    except PermissionError:
+        parts = absolute.parts
+        if (len(parts) < 5 or parts[1:4] != ("data", "data", "com.termux")
+                or parts[4] != "files"):
+            raise
+        fd = os.open("/data/data/com.termux/files", _DIR_FLAGS)
+        remaining = parts[5:]
+    try:
+        for part in remaining:
             if part in ("", ".", ".."):
                 raise AuditError("Ruta de auditoría no válida")
             try:
@@ -51,7 +60,6 @@ def _open_directory(path, create=False):
     except Exception:
         os.close(fd)
         raise
-
 
 class HashChainAuditLog:
     def __init__(self, path, max_bytes=MAX_AUDIT_BYTES):

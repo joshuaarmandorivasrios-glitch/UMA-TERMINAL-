@@ -937,23 +937,30 @@ class AgentRuntime:
 
     @staticmethod
     def _open_absolute_directory(path, create=False):
-        """Open each absolute directory component without following symlinks."""
+        """Open absolute directories without following symlinks.
+
+        POSIX hosts traverse from '/'. Android/Termux may deny opening '/',
+        in which case only the exact Termux app-private files directory is
+        accepted as an anchor. All descendants use descriptor-relative
+        O_NOFOLLOW traversal.
+        """
         absolute = Path(os.path.abspath(os.fspath(path)))
         if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
                 or os.open not in getattr(os, "supports_dir_fd", set())
                 or (create and os.mkdir not in getattr(os, "supports_dir_fd", set()))):
             raise AgentError("Este sistema no ofrece apertura segura de directorios")
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-        # Android/Termux may deny opening '/' even though its private
-        # application directory is accessible. Anchor only at the canonical
-        # Termux files directory; descend using dir_fd + O_NOFOLLOW.
         parts = absolute.parts
-        if len(parts) < 5 or parts[1:5] != ("data", "data", "com.termux", "files"):
-            raise AgentError("La ruta debe permanecer dentro del directorio privado de Termux")
-        anchor = "/data/data/com.termux/files"
-        current = os.open(anchor, flags)
         try:
-            for part in parts[5:]:
+            current = os.open(os.path.sep, flags)
+            remaining = parts[1:]
+        except PermissionError:
+            if (len(parts) < 5 or parts[1:5] != ("data", "data", "com.termux", "files")):
+                raise AgentError("La ruta no está dentro del directorio privado de Termux")
+            current = os.open("/data/data/com.termux/files", flags)
+            remaining = parts[5:]
+        try:
+            for part in remaining:
                 if part in ("", ".", ".."):
                     raise AgentError("Ruta de directorio no válida")
                 try:
