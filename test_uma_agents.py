@@ -37,6 +37,27 @@ class AgentRegistryTests(unittest.TestCase):
         self.assertEqual(self.registry.get("nova")["status"], "not_configured")
         self.assertEqual(self.registry.get("claude")["status"], "not_configured")
 
+    def test_corrupt_registry_is_not_overwritten_by_configuration(self):
+        self.registry.path.write_text("{broken", encoding="utf-8")
+        candidate = Path(self.tmp.name) / "agent-cli"
+        candidate.write_text("#!/bin/sh\necho adapter\n", encoding="utf-8")
+        candidate.chmod(0o700)
+        with self.assertRaises(ValueError):
+            self.registry.configure("nova", str(candidate))
+        self.assertEqual(self.registry.path.read_text(encoding="utf-8"), "{broken")
+
+    def test_agent_registry_rejects_symlinked_state_directory(self):
+        outside = Path(self.tmp.name) / "outside"
+        outside.mkdir()
+        linked = Path(self.tmp.name) / "linked"
+        try:
+            linked.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(ValueError):
+            AgentRegistry(linked)
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_agent_registry_persistence_is_private_and_atomic(self):
         candidate = Path(self.tmp.name) / "agent-cli"
         candidate.write_text("#!/bin/sh\\necho adapter\\n", encoding="utf-8")
