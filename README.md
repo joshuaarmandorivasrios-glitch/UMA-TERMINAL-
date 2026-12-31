@@ -15,7 +15,7 @@ El flujo `admin.py` + `server.py` que aparece debajo pertenece al panel anterior
 
 ## Plataforma local-first
 
-UMA funciona con un núcleo local independiente. La consola web actual está en `apps/web` (Vite + React) y se ejecuta en el propio dispositivo mediante `bash uma-web.sh dev`; no depende de Vercel ni de GitHub para funcionar. La terminal PTY es local al operador, mientras que Agent Bridge es un servicio separado para agentes y trabajos. El diseño y los límites están en `docs/HYBRID_ARCHITECTURE.md`.
+UMA funciona con un núcleo local independiente. La consola web local está en `web/console` y se ejecuta en el propio dispositivo mediante `bash uma-web.sh dev`; no requiere Node, Vercel ni GitHub para funcionar. La terminal PTY es local al operador, mientras que Agent Bridge es un servicio separado para agentes y trabajos. El diseño y los límites están en `docs/HYBRID_ARCHITECTURE.md`.
 
 La integración operativa de ChatGPT sigue pendiente: el complemento privado disponible es Skills-only y todavía no expone herramientas conectadas al dispositivo. Consulta `docs/CHATGPT_COMPANION.md`.
 
@@ -51,7 +51,7 @@ La rama actual `feat/uma-complete-dev-terminal-v1` incluye el registro local de 
 
 ### Consola web local y terminal PTY
 
-Desde la raíz del repositorio ejecuta `bash uma-web.sh install`, `bash uma-web.sh build` y `bash uma-web.sh dev`. Abre `http://127.0.0.1:5173` en Brave; la API local responde en `127.0.0.1:4174`. La consola separa la salud de la interfaz, la API y Agent Bridge. La terminal PTY local es interactiva y pertenece al operador; no es un sandbox ni una herramienta del Agent Bridge. Para trabajos/agentes inicia el puente por separado con `bash uma.sh agent-start RUTA 8766`. Guía: `docs/LOCAL_CONSOLE_API_V1.md`.
+Desde la raíz del repositorio ejecuta `bash uma-web.sh install`, `bash uma-web.sh build` y `bash uma-web.sh dev`. Abre `http://127.0.0.1:4174` en Brave; la interfaz y la API se sirven desde el mismo proceso local. La consola separa la salud de la interfaz, la API y Agent Bridge. La terminal PTY local es interactiva y pertenece al operador; no es un sandbox ni una herramienta del Agent Bridge. Para trabajos/agentes inicia el puente por separado con `bash uma.sh agent-start RUTA 8766`. Guía: `docs/LOCAL_CONSOLE_API_V1.md`.
 
 ## MCP y clientes externos
 
@@ -71,7 +71,7 @@ Límites: tiempo, CPU y tamaño de archivo; RAM solo con UMA_MEM_MB.
 
 ## Partes
 core.py (permisos, archivos, procesos, Git, NOVA), server.py (MCP y API), agent_runtime.py, agent_bridge.py, agentctl.py, admin.py, web/.
-web/uma.html es la terminal local del navegador y no usa el núcleo.
+La consola real de pruebas está en web/console y usa el núcleo/API local. web/uma.html queda como demo heredada, no como terminal operativa.
 originals/ conserva las versiones anteriores.
 
 ## Panel web heredado — versión 3.0
@@ -304,7 +304,6 @@ La vista previa puede ejecutarse directamente en el teléfono. No requiere Verce
 
 ```bash
 # En Termux, dentro de la carpeta del repositorio:
-pkg install nodejs-lts
 bash uma-web.sh install
 bash uma-web.sh build
 bash uma.sh agent-start "$HOME/tu-proyecto" 8766

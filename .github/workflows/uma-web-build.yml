@@ -1,4 +1,4 @@
-name: UMA Web Console Build
+name: UMA Local Console Checks
 on:
   workflow_dispatch:
   push:
@@ -7,13 +7,19 @@ on:
       - feat/uma-real-workspace-v1
       - feat/uma-complete-dev-terminal-v1
     paths:
-      - "apps/web/**"
+      - "web/console/**"
+      - "uma_console.py"
+      - "uma-web.sh"
+      - "test_uma_web.py"
       - ".github/workflows/uma-web-build.yml"
   pull_request:
     branches:
       - main
     paths:
-      - "apps/web/**"
+      - "web/console/**"
+      - "uma_console.py"
+      - "uma-web.sh"
+      - "test_uma_web.py"
       - ".github/workflows/uma-web-build.yml"
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -21,19 +27,17 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          node-version: "22"
-      - name: Install dependencies
-        working-directory: apps/web
-        run: npm ci
-      - name: Type-check and build
-        working-directory: apps/web
-        run: npm run build
+          python-version: "3.11"
+      - name: Validate Python and shell
+        run: python -m py_compile uma_console.py uma_terminal.py agent_runtime.py && bash -n uma-web.sh uma.sh
+      - name: Validate local operator console
+        run: python test_uma_web.py

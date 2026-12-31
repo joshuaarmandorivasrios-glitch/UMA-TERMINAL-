@@ -180,23 +180,23 @@ def diagnose(state: Path, root: Path):
     else:
         add("WARN", "API de consola (4174)", "Apagada. Se inicia con bash uma.sh console-start.")
 
-    dist = root / "apps" / "web" / "dist" / "index.html"
-    add("OK" if dist.is_file() else "WARN", "Build web",
-        "Existe apps/web/dist/index.html." if dist.is_file() else "Falta. Ejecuta bash uma-web.sh build.")
-    node = shutil.which("node")
-    npm = shutil.which("npm")
-    add("OK" if node and npm else "WARN", "Node.js / npm",
-        "Disponibles." if node and npm else "Faltan. Instala nodejs-lts con pkg.")
-    if port_open(5173):
+    web_index = root / "web" / "console" / "index.html"
+    web_assets = all((root / "web" / "console" / name).is_file()
+                     for name in ("index.html", "app.js", "styles.css"))
+    add("OK" if web_assets else "ERROR", "Consola web local",
+        "Recursos locales disponibles." if web_assets else "Falta algún recurso de web/console.")
+
+    if port_open(4174):
         try:
-            with urllib.request.urlopen("http://127.0.0.1:5173/", timeout=2.5) as response:
+            with urllib.request.urlopen("http://127.0.0.1:4174/", timeout=2.5) as response:
                 web_ok = response.status == 200
-            add("OK" if web_ok else "ERROR", "Vista web (5173)",
-                "Vista local respondiendo." if web_ok else "Respuesta HTTP inesperada.")
+            add("OK" if web_ok else "ERROR", "Interfaz web (4174)",
+                "Consola respondiendo." if web_ok else "Respuesta HTTP inesperada.")
         except (OSError, urllib.error.URLError):
-            add("ERROR", "Vista web (5173)", "El puerto está abierto, pero la vista no responde.")
+            add("ERROR", "Interfaz web (4174)", "El puerto está abierto, pero la interfaz no responde.")
     else:
-        add("WARN", "Vista web (5173)", "No está iniciada. Ejecuta bash uma-web.sh dev.")
+        add("WARN", "Interfaz web (4174)", "No está iniciada. Ejecuta bash uma-web.sh dev.")
+
 
     return results
 

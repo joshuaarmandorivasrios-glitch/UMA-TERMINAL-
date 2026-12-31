@@ -9,7 +9,7 @@ Termux es el entorno temporal de desarrollo y validación en Android. No será e
 ## Capas
 
 1. **UMA Core local:** procesos, PTY, sistema de archivos, proyectos, Git, permisos, aprobaciones, auditoría, agentes, scheduler y trabajos.
-2. **Consola web local:** frontend React/Vite y API Python same-origin, enlazados a loopback. La consola administra y observa el runtime del dispositivo.
+2. **Consola web local:** interfaz estática propia y API Python same-origin, enlazados a loopback. La consola administra y observa el runtime del dispositivo.
 3. **Android nativo — pendiente:** aplicación instalable que empaquetará la interfaz y el núcleo/adaptadores Android con permisos explícitos. No hay todavía proyecto Gradle, AndroidManifest ni APK en esta rama.
 4. **Desktop — pendiente:** misma experiencia y contratos, con adaptadores de Linux/Windows. Windows ConPTY no se declara implementado.
 5. **ChatGPT Companion — pendiente:** integración opcional con herramientas reales. UMA no dependerá de ChatGPT y seguirá funcionando si no se conecta.
@@ -23,9 +23,9 @@ Termux es el entorno temporal de desarrollo y validación en Android. No será e
 
 ## Ejecución local actual
 
-- `uma-web.sh dev` inicia la API local y la vista Vite para pruebas en Brave/Chrome.
+- `uma-web.sh dev` inicia la consola y API local para pruebas en Brave/Chrome.
 - La API de consola escucha en `127.0.0.1:4174`.
-- La vista Vite de desarrollo escucha en `127.0.0.1:5173` y reenvía `/api` a la API local.
+- La consola sirve interfaz y API en `127.0.0.1:4174`, sin servidor de desarrollo adicional.
 - La terminal PTY es una función del operador local; el Agent Bridge no recibe una shell interactiva.
 - El Agent Bridge es un servicio separado, limitado a su raíz autorizada y necesario para las funciones de agentes/trabajos.
 - La consola distingue el estado de la interfaz, la respuesta de la API y la salud del Agent Bridge.
@@ -53,7 +53,7 @@ Termux es el entorno temporal de desarrollo y validación en Android. No será e
 | Superficie | Estado |
 |---|---|
 | Runtime POSIX/Termux | Implementación activa; CI aprobada |
-| Consola web local | Build aprobado; validación manual del dispositivo pendiente |
+| Consola web local | Consola local implementada; validación manual del dispositivo pendiente |
 | Terminal PTY local | Implementada; CI aprobada |
 | Agent Bridge y trabajos | Implementados; prueba real completa en Android pendiente |
 | MCP stdio local | Adaptador implementado; integración ChatGPT no conectada |
