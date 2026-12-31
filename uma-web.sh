@@ -46,6 +46,33 @@ case "${1:-help}" in
     if [ ! -d node_modules ]; then npm ci; fi
     if [ ! -f dist/index.html ]; then npm run build; fi
     bash "$ROOT/uma.sh" console-start
+    if ! python - <<'PY'
+import time
+import urllib.error
+import urllib.request
+
+url = "http://127.0.0.1:4174/api/diagnostics?limit=1"
+deadline = time.monotonic() + 15
+last_error = "sin respuesta"
+while time.monotonic() < deadline:
+    try:
+        with urllib.request.urlopen(url, timeout=2) as response:
+            if response.status == 200:
+                print("API local lista.")
+                break
+            last_error = "HTTP %s" % response.status
+    except Exception as exc:
+        last_error = str(exc)
+    time.sleep(0.5)
+else:
+    print("La consola/API no respondió a tiempo: %s" % last_error)
+    raise SystemExit(1)
+PY
+    then
+      echo "Registro de consola:"
+      tail -40 "$HOME/.uma/console.log" 2>/dev/null || true
+      exit 1
+    fi
     echo
     echo "UMA Web local: http://127.0.0.1:5173"
     echo "API UMA local: http://127.0.0.1:4174"
