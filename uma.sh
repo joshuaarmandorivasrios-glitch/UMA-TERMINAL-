@@ -193,7 +193,7 @@ case "$c" in
     agent_running && echo "Puente del agente: encendido" || echo "Puente del agente: apagado"
     console_running && echo "Consola web: encendida" || echo "Consola web: apagada"
     ;;
-  web|preview) bash "$ROOT/uma-web.sh" "$@" ;;
+  web|preview) bash ./uma-web.sh "$@" ;;
   projects) python uma_projects.py --state "$S" "$@" ;;
   git) python uma_git.py --state "$S" "$@" ;;
   agents) python uma_agents.py --state "$S" "$@" ;;
