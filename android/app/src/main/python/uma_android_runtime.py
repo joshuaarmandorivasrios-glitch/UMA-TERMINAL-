@@ -76,6 +76,13 @@ def start_services(project_root: str, state_dir: str, dist_dir: str, local_token
             raise ValueError("No existe el workspace o el build de Operations Studio")
         state.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(state, 0o700)
+        # Chaquopy runs inside Android's app sandbox: '/' is intentionally
+        # inaccessible. Restrict secure descriptor traversal to this app's
+        # private files directory rather than weakening symlink protections.
+        private_root = state.parent.resolve(strict=True)
+        if state.resolve(strict=True).parent != private_root:
+            raise ValueError("El estado Android debe ser hijo directo del almacenamiento privado")
+        os.environ["UMA_ANDROID_PRIVATE_ROOT"] = str(private_root)
         os.environ["PATH"] = "/system/bin:/system/xbin:" + os.environ.get("PATH", "")
         from agent_bridge import write_private_token, make_handler as bridge_handler
         from agent_runtime import AgentRuntime
