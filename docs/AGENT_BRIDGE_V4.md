@@ -105,3 +105,8 @@ El Agent Bridge inicia un scheduler local con todas las automatizaciones desacti
 ## MCP stdio local
 
 El adaptador local se inicia con `bash uma.sh mcp`. Expone herramientas de estado, cola, trabajos, workspace de solo lectura y envío de propuestas de trabajo. No expone terminal interactiva ni aprobación humana. Consulta `docs/MCP_LOCAL.md`.
+
+
+## Persistencia del planificador
+
+El registro local de automatizaciones se abre mediante descriptor, con rechazo de enlaces simbólicos, validación de archivo regular, lectura acotada y permisos privados. Los datos corruptos o estructuralmente inválidos no se sustituyen automáticamente: el servicio falla de forma cerrada y conserva el archivo para recuperación. La escritura usa temporal exclusivo, reemplazo atómico y sincronización del directorio cuando la plataforma lo permite.
