@@ -88,7 +88,7 @@ El AgentRuntime ahora ofrece un kill switch persistente en el directorio de esta
 
 ### Implementado en esta rama
 - Auditoría local encadenada por SHA-256, verificación de integridad y rechazo de operaciones cuando no puede verificarse.
-- Kill switch persistente, separado del token de agente y protegido por aprobación humana local.
+- Kill switch persistente, separado del token de agente y protegido por aprobación humana local; su archivo se escribe con descriptor de directorio, temporal exclusivo aleatorio, rechazo de symlinks y reemplazo atómico. Una prueba confirma que no sigue el antiguo destino temporal simbólico.
 - Rechazo de symlinks en la validación de rutas; esto reduce exposición, pero no elimina carreras TOCTOU ni crea un sandbox.
 - MCP stdio local con catálogo limitado de herramientas, validación de parámetros y pruebas JSON-RPC propias.
 - Scheduler de intervalos fijos, desactivado por defecto, con reclamación auditada antes del despacho y recuperación conservadora.
@@ -111,7 +111,7 @@ El checksum SHA-256 detecta corrupción accidental, pero no demuestra autenticid
 ## Estado actualizado al 31-12-2026
 
 ### Validación automatizada verificada
-- Agent Bridge Tests run 52978804558: éxito completo en Python 3.9, 3.11 y 3.14.
+- Agent Bridge Tests run 52979478686: éxito completo en Python 3.9, 3.11 y 3.14.
 - Incluye compilación de módulos, runtime, Agent Bridge, registro de proyectos, Git workspace, agentes, diagnósticos, consola local, PTY, relay, capacidades, auditoría, restauración de respaldos, MCP, scheduler y sintaxis Bash.
 - Web Console Build run 52978379143: TypeScript y Vite build aprobados.
 - La rama de trabajo permanece separada de main; no se ha hecho merge ni despliegue.
