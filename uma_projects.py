@@ -120,7 +120,7 @@ class ProjectRegistry:
         name = " ".join(value.split()).strip()
         if not 2 <= len(name) <= 48 or any(ord(ch) < 32 for ch in name):
             raise ProjectError("El nombre debe tener entre 2 y 48 caracteres")
-        if name in (".", "..") or "/" in name or "\\\\" in name:
+        if name in (".", "..") or "/" in name or "\\" in name:
             raise ProjectError("El nombre contiene caracteres no permitidos")
         return name
 
@@ -201,7 +201,7 @@ class ProjectRegistry:
                 "active_id": self.active_id, "limit": MAX_PROJECTS}
 
     def _safe_path(self, project, relative):
-        if (not isinstance(relative, str) or len(relative) > 1024 or "\\0" in relative or "\\\\" in relative):
+        if (not isinstance(relative, str) or len(relative) > 1024 or "\0" in relative or "\\" in relative):
             raise ProjectError("Ruta no válida")
         rel = Path(relative)
         if rel.is_absolute() or any(part in ("..", "") for part in rel.parts):
@@ -249,7 +249,7 @@ class ProjectRegistry:
                     try:
                         sample = item.read_bytes()[:4096]
                         sample.decode("utf-8")
-                        readable = b"\\0" not in sample
+                        readable = b"\0" not in sample
                     except (OSError, UnicodeError):
                         readable = False
             else:
@@ -315,7 +315,7 @@ class ProjectRegistry:
                 chunks.append(chunk)
                 total += len(chunk)
             raw = b"".join(chunks)
-            if total > MAX_FILE_BYTES or b"\\0" in raw:
+            if total > MAX_FILE_BYTES or b"\0" in raw:
                 raise ProjectError("Archivo binario o demasiado grande")
             content = raw.decode("utf-8")
         except ProjectError:
