@@ -960,10 +960,28 @@ class AgentRuntime:
             current = os.open(os.path.sep, flags)
             remaining = parts[1:]
         except PermissionError:
-            if (len(parts) < 5 or parts[1:5] != ("data", "data", "com.termux", "files")):
-                raise AgentError("La ruta no está dentro del directorio privado de Termux")
-            current = os.open("/data/data/com.termux/files", flags)
-            remaining = parts[5:]
+            # Android applications cannot open '/' under their app sandbox.
+            # The embedding host may provide its own private files directory;
+            # only descendants of that exact anchor are accepted.
+            android_anchor = os.environ.get("UMA_ANDROID_PRIVATE_ROOT", "")
+            if android_anchor:
+                anchor = Path(os.path.abspath(android_anchor))
+                try:
+                    relative = absolute.relative_to(anchor)
+                except ValueError:
+                    raise AgentError("La ruta no está dentro del directorio privado autorizado") from None
+                if not anchor.is_absolute() or ".." in relative.parts:
+                    raise AgentError("Ancla privada Android no válida")
+                try:
+                    current = os.open(str(anchor), flags)
+                except OSError:
+                    raise AgentError("No se pudo abrir el directorio privado Android") from None
+                remaining = relative.parts
+            elif (len(parts) >= 5 and parts[1:5] == ("data", "data", "com.termux", "files")):
+                current = os.open("/data/data/com.termux/files", flags)
+                remaining = parts[5:]
+            else:
+                raise AgentError("La ruta no está dentro de un directorio privado autorizado")
         try:
             for part in remaining:
                 if part in ("", ".", ".."):
