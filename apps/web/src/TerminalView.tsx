@@ -5,7 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import {
   Maximize2, Minimize2, Square, TerminalSquare, Wifi, WifiOff,
-  Plus, X, Pencil, RefreshCw, CircleDot, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Trash2
+  Plus, X, Pencil, RefreshCw, CircleDot, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Trash2, ShieldCheck
 } from "lucide-react";
 
 type Session = { id: string; title: string; status: string; created: number; updated: number; project_id?: string | null; project_name?: string | null };
