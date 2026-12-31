@@ -141,7 +141,10 @@ class BridgeConnection:
                 or parsed.path not in ("", "/") or not valid_port):
             raise ValueError("MCP local solo admite Agent Bridge HTTP en loopback sin rutas adicionales")
         self.base_url = base_url.rstrip("/")
-        token_path = Path(state).expanduser() / "agent.token"
+        state_path = Path(state).expanduser()
+        if state_path.is_symlink():
+            raise ValueError("La carpeta de estado MCP no puede ser un enlace simbólico")
+        token_path = state_path / "agent.token"
         if not hasattr(os, "O_NOFOLLOW"):
             raise ValueError("El sistema no permite abrir agent.token sin seguir enlaces")
         flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
