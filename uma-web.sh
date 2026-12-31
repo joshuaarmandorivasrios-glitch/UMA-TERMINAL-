@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WEB="$ROOT/apps/web"
+STATE="${UMA_STATE:-$HOME/.uma}"
 
 usage() {
   cat <<'EOF'
@@ -70,7 +71,7 @@ else:
 PY
     then
       echo "Registro de consola:"
-      tail -40 "$HOME/.uma/console.log" 2>/dev/null || true
+      tail -40 "$STATE/console.log" 2>/dev/null || true
       exit 1
     fi
     echo
