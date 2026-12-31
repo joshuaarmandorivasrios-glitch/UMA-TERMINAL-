@@ -20,6 +20,7 @@ import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from agent_bridge import read_private_token
 from uma_terminal import TerminalManager, TerminalError
 from uma_projects import ProjectRegistry, ProjectError
 from uma_git import GitWorkspace, GitError
@@ -57,12 +58,11 @@ class BridgeClient:
 
     def _token(self) -> str:
         try:
-            token = self.token_file.read_text(encoding="utf-8").strip()
-        except OSError:
+            return read_private_token(self.token_file)
+        except FileNotFoundError:
             raise RuntimeError("No se encontró el token local del agente") from None
-        if len(token) < 24:
-            raise RuntimeError("El token local del agente no es válido")
-        return token
+        except ValueError as exc:
+            raise RuntimeError("El token local del agente no es seguro: " + str(exc)) from None
 
     def get(self, path: str):
         return self._request("GET", path)
