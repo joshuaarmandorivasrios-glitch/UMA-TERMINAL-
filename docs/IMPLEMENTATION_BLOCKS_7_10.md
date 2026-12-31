@@ -101,7 +101,7 @@ El AgentRuntime ahora ofrece un kill switch persistente en el directorio de esta
 - Manifiesto firmado/autenticado de respaldos, cifrado opcional y pruebas de recuperación completa en Termux. El comando de backup exige detener los servicios. La restauración ahora abre archivo/checksum y destino con descriptores, verifica una instantánea exacta del respaldo, extrae en staging privado, limita rutas/entradas/tamaño y cambia el estado mediante rename relativo con rollback.
 - MCP validado con un cliente/SDK real; el adaptador actual tiene pruebas internas y solo transporte stdio local.
 - Flujos declarativos con zona horaria, calendario/DST, condiciones, reintentos e idempotencia durable de extremo a extremo. El scheduler actual es de intervalos fijos y política at-most-once conservadora.
-- Los dos diagnósticos generales estáticos están actualizados en `docs/DIAGNOSTICS_7_10.md`. La matriz CI 52995620648 terminó en success en Python 3.9, 3.11 y 3.14; la build web 52979284877 también terminó en success. Sigue pendiente la validación manual en Termux/Android/Brave.
+- Los dos diagnósticos generales estáticos están actualizados en `docs/DIAGNOSTICS_7_10.md`. La matriz CI 52997013179 terminó en success en Python 3.9, 3.11 y 3.14; la build web 52979284877 también terminó en success. Sigue pendiente la validación manual en Termux/Android/Brave.
 - Validación automatizada completa en GitHub Actions; la suite local en Termux y la validación manual en Android/Brave siguen pendientes. Los dos diagnósticos estáticos actualizados están en `docs/DIAGNOSTICS_7_10.md`.
 - Backend ConPTY y aplicación Android nativa quedan fuera de la validación actual; no se declaran implementados.
 
@@ -111,7 +111,7 @@ El checksum SHA-256 detecta corrupción accidental, pero no demuestra autenticid
 ## Estado actualizado al 31-12-2026
 
 ### Validación automatizada verificada
-- Agent Bridge Tests run 52995620648: éxito completo en Python 3.9, 3.11 y 3.14.
+- Agent Bridge Tests run 52997013179: éxito completo en Python 3.9, 3.11 y 3.14.
 - Incluye compilación de módulos, runtime, Agent Bridge, registro de proyectos, Git workspace, agentes, diagnósticos, consola local, PTY, relay, capacidades, auditoría con bloqueo entre instancias, restauración de respaldos, MCP, scheduler, Project Runner multi-lenguaje y sintaxis Bash.
 - Web Console Build run 52978379143: TypeScript y Vite build aprobados.
 - La rama de trabajo permanece separada de main; no se ha hecho merge ni despliegue.
