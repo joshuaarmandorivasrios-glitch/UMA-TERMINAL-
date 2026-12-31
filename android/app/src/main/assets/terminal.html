@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; font-src 'self' data:">
+<title>UMA Terminal</title>
+<link rel="stylesheet" href="xterm/xterm.css">
+<style>
+html,body,#terminal{width:100%;height:100%;margin:0;padding:0;overflow:hidden;background:#071116}
+#terminal{padding:8px;box-sizing:border-box}
+.xterm{height:100%;padding:0}
+</style>
+</head>
+<body>
+<div id="terminal"></div>
+<script src="xterm/xterm.js"></script>
+<script src="xterm/addon-fit.js"></script>
+<script>
+(() => {
+  const terminal = new Terminal({
+    cursorBlink: true,
+    convertEol: false,
+    scrollback: 5000,
+    fontSize: 13,
+    lineHeight: 1.25,
+    fontFamily: "monospace",
+    allowProposedApi: false,
+    theme: {
+      background: "#071116", foreground: "#d8e9e4", cursor: "#79e0cb",
+      cursorAccent: "#071116", selectionBackground: "#285d5a",
+      black: "#102027", red: "#ef8585", green: "#8bd8ad", yellow: "#e7c17c",
+      blue: "#8eabed", magenta: "#c5a1df", cyan: "#78d9d1", white: "#d8e9e4",
+      brightBlack: "#71868a", brightRed: "#ff9b9b", brightGreen: "#a5edbf",
+      brightYellow: "#f4d69b", brightBlue: "#a9c0ff", brightMagenta: "#d7b6f0",
+      brightCyan: "#9bf0e7", brightWhite: "#ffffff"
+    }
+  });
+  const fit = new FitAddon.FitAddon();
+  terminal.loadAddon(fit);
+  terminal.open(document.getElementById("terminal"));
+  window.umaWrite = value => terminal.write(value);
+  window.umaFit = () => {
+    try {
+      fit.fit();
+      if (window.UMA) window.UMA.resize(terminal.rows, terminal.cols);
+    } catch (_) {}
+  };
+  terminal.onData(value => {
+    if (window.UMA) window.UMA.send(value);
+  });
+  window.addEventListener("resize", () => window.umaFit());
+  requestAnimationFrame(() => {
+    window.umaFit();
+    terminal.focus();
+  });
+  window.umaFocus = () => terminal.focus();
+})();
+</script>
+</body>
+</html>
