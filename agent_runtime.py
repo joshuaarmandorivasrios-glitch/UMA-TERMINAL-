@@ -832,6 +832,150 @@ class AgentRuntime:
         return {"path": str(target.relative_to(self.root)), "content": content,
                 "size": len(data), "sha256": sha256(data)}
 
+    def _secure_dir_fd(self, relative, create=False):
+        """Abre el directorio bajo root mediante descriptores y sin seguir symlinks."""
+        parts = [part for part in Path(relative).parts if part not in ("", ".")]
+        if any(part == ".." for part in parts):
+            raise AgentError("Ruta fuera del proyecto")
+        required = (os.open, os.mkdir)
+        if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
+                or any(fn not in getattr(os, "supports_dir_fd", set()) for fn in required)):
+            raise AgentError("Este sistema no ofrece operaciones de ruta seguras")
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        current = None
+        try:
+            current = os.open(str(self.root), flags)
+            for part in parts:
+                try:
+                    nxt = os.open(part, flags, dir_fd=current)
+                except FileNotFoundError:
+                    if not create:
+                        raise
+                    try:
+                        os.mkdir(part, 0o700, dir_fd=current)
+                    except FileExistsError:
+                        pass
+                    nxt = os.open(part, flags, dir_fd=current)
+                os.close(current)
+                current = nxt
+            result, current = current, None
+            return result
+        except AgentError:
+            raise
+        except OSError:
+            raise AgentError("No se pudo abrir el directorio de forma segura") from None
+        finally:
+            if current is not None:
+                os.close(current)
+
+    @staticmethod
+    def _read_fd_limited(fd, limit):
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise AgentError("La ruta no es un archivo regular")
+        if info.st_size > limit:
+            raise AgentError("El archivo supera el límite permitido")
+        chunks, total = [], 0
+        while total <= limit:
+            chunk = os.read(fd, min(65536, limit + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        if total > limit:
+            raise AgentError("El archivo supera el límite permitido")
+        return b"".join(chunks)
+
+    def _write_project_file(self, relative, content, expected):
+        parts = [part for part in Path(relative).parts if part not in ("", ".")]
+        if not parts:
+            raise AgentError("La ruta no es un archivo")
+        parent_fd = self._secure_dir_fd(str(Path(*parts[:-1])) if len(parts) > 1 else ".", create=True)
+        name = parts[-1]
+        temp_name = ".uma-" + secrets.token_hex(16)
+        temp_fd = None
+        exists = False
+        try:
+            try:
+                old_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0), dir_fd=parent_fd)
+            except FileNotFoundError:
+                previous = None
+            else:
+                try:
+                    previous = self._read_fd_limited(old_fd, MAX_MUTABLE_FILE_BYTES)
+                finally:
+                    os.close(old_fd)
+            exists = previous is not None
+            if exists:
+                digest = sha256(previous)
+                if not expected or not hmac.compare_digest(digest, expected):
+                    raise AgentError("El archivo cambió; vuelve a leerlo antes de sobrescribir")
+                self._store_backup(name, previous)
+            elif expected:
+                raise AgentError("El archivo no existe; retira expected_sha256")
+            temp_fd = os.open(temp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent_fd)
+            view = memoryview(content)
+            while view:
+                written = os.write(temp_fd, view)
+                if written <= 0:
+                    raise AgentError("No se pudo escribir el archivo completo")
+                view = view[written:]
+            os.fsync(temp_fd)
+            os.close(temp_fd)
+            temp_fd = None
+            if os.rename not in getattr(os, "supports_dir_fd", set()):
+                raise AgentError("Este sistema no ofrece reemplazo atómico seguro")
+            os.rename(temp_name, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+            os.fsync(parent_fd)
+            return exists
+        except AgentError:
+            raise
+        except OSError:
+            raise AgentError("No se pudo guardar el archivo de forma segura") from None
+        finally:
+            if temp_fd is not None:
+                os.close(temp_fd)
+            try:
+                os.unlink(temp_name, dir_fd=parent_fd)
+            except OSError:
+                pass
+            os.close(parent_fd)
+
+    def _delete_project_file(self, relative):
+        parts = [part for part in Path(relative).parts if part not in ("", ".")]
+        if not parts:
+            raise AgentError("La ruta no es un archivo")
+        if os.rename not in getattr(os, "supports_dir_fd", set()) or os.unlink not in getattr(os, "supports_dir_fd", set()):
+            raise AgentError("Este sistema no ofrece eliminación segura por descriptor")
+        parent_fd = self._secure_dir_fd(str(Path(*parts[:-1])) if len(parts) > 1 else ".")
+        name = parts[-1]
+        tombstone = ".uma-delete-" + secrets.token_hex(16)
+        moved = False
+        try:
+            os.rename(name, tombstone, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+            moved = True
+            fd = os.open(tombstone, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0), dir_fd=parent_fd)
+            try:
+                previous = self._read_fd_limited(fd, MAX_MUTABLE_FILE_BYTES)
+            finally:
+                os.close(fd)
+            backup = self._store_backup(name, previous)
+            os.unlink(tombstone, dir_fd=parent_fd)
+            moved = False
+            os.fsync(parent_fd)
+            return backup.name
+        except AgentError:
+            raise
+        except OSError:
+            raise AgentError("No se pudo eliminar el archivo de forma segura") from None
+        finally:
+            if moved:
+                try:
+                    os.rename(tombstone, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+                except OSError:
+                    pass
+            os.close(parent_fd)
+
     def _execute(self, step, job_id=None):
         op = step["op"]
         if op == "list":
@@ -869,40 +1013,20 @@ class AgentRuntime:
                     continue
             return found
         if op == "write":
-            p = self.path(step["path"])
-            expected = step.get("expected_sha256", "")
-            exists = p.exists()
-            if exists:
-                previous = self._read_project_bytes(step["path"], MAX_MUTABLE_FILE_BYTES)
-                current = sha256(previous)
-                if not expected or not hmac.compare_digest(current, expected):
-                    raise AgentError("El archivo cambió; vuelve a leerlo antes de sobrescribir")
-                self._store_backup(p.name, previous)
-            elif expected:
-                raise AgentError("El archivo no existe; retira expected_sha256")
-            p.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".uma-", dir=str(p.parent))
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    f.write(step["text"])
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.replace(tmp, p)
-            finally:
-                if os.path.exists(tmp):
-                    os.unlink(tmp)
+            self.path(step["path"])
             written = step["text"].encode("utf-8")
-            return {"path": str(p.relative_to(self.root)), "sha256": sha256(written), "backup": exists}
+            exists = self._write_project_file(step["path"], written, step.get("expected_sha256", ""))
+            return {"path": str(self.path(step["path"]).relative_to(self.root)),
+                    "sha256": sha256(written), "backup": exists}
         if op == "mkdir":
-            p = self.path(step["path"])
-            p.mkdir(parents=True, exist_ok=True)
+            self.path(step["path"])
+            fd = self._secure_dir_fd(step["path"], create=True)
+            os.close(fd)
             return "directorio creado"
         if op == "delete":
             p = self.path(step["path"])
-            previous = self._read_project_bytes(step["path"], MAX_MUTABLE_FILE_BYTES)
-            backup = self._store_backup(p.name, previous)
-            p.unlink()
-            return {"deleted": str(p.relative_to(self.root)), "backup": backup.name}
+            backup_name = self._delete_project_file(step["path"])
+            return {"deleted": str(p.relative_to(self.root)), "backup": backup_name}
         if op == "exec":
             cwd = self.path(step.get("cwd", "."))
             if not cwd.is_dir():
