@@ -26,3 +26,9 @@ Pruebas: las esperas fijas se sustituyen por sondeo con límite; la prueba de UR
 - Vista de Trabajos con métricas de cola, progreso, eventos y cancelación local.
 - Diagnóstico ampliado para fallos API/red, recursos, React, consola y backend, con redacción reforzada.
 - Refresco del registro de proyectos para sincronizar cambios CLI con la consola ya iniciada.
+
+
+## Perfiles de desarrollo y diagnóstico de toolchain
+- Añadidos perfiles `nova`, `python`, `web`, `native` y `full` para comprobar herramientas requeridas y opcionales.
+- Añadido diagnóstico de versiones y generación de planes de instalación por familia de gestor, sin instalación automática ni elevación de privilegios.
+- Añadidas pruebas, integración en `uma.sh test` y CI, y documentación de uso y límites.
