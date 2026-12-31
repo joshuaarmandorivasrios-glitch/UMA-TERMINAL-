@@ -20,46 +20,71 @@ from uma_audit import AuditError
 from uma_platform import capabilities_dict
 
 
+def _credential_parent(path, create=False):
+    path = Path(os.path.abspath(os.fspath(Path(path).expanduser())))
+    if path.name in ("", ".", "..") or "/" in path.name or "\0" in path.name:
+        raise ValueError("Nombre de credencial no válido")
+    try:
+        fd = AgentRuntime._open_absolute_directory(path.parent, create=create)
+    except (AgentError, OSError):
+        raise ValueError("La carpeta de credenciales no es segura") from None
+    return path, fd
+
+
 def read_private_token(path):
-    """Lee una credencial regular con O_NOFOLLOW y corrige sus permisos."""
+    """Lee una credencial regular mediante descriptor de carpeta y O_NOFOLLOW."""
     if not hasattr(os, "O_NOFOLLOW"):
         raise ValueError("El sistema no permite abrir credenciales sin seguir enlaces")
+    path, parent_fd = _credential_parent(path)
     flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        fd = os.open(str(path), flags)
-    except FileNotFoundError:
-        raise
-    except OSError:
-        raise ValueError("No se pudo abrir la credencial de forma segura") from None
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
-            raise ValueError("La credencial no es un archivo regular o supera el límite")
-        os.fchmod(fd, 0o600)
-        raw = os.read(fd, 4097)
-        if len(raw) > 4096:
-            raise ValueError("La credencial supera el límite permitido")
         try:
-            value = raw.decode("utf-8").strip()
-        except UnicodeError:
-            raise ValueError("La credencial no contiene UTF-8 válido") from None
-        if len(value) < 24:
-            raise ValueError("La credencial local no es válida")
-        return value
+            fd = os.open(path.name, flags, dir_fd=parent_fd)
+        except FileNotFoundError:
+            raise
+        except OSError:
+            raise ValueError("No se pudo abrir la credencial de forma segura") from None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+                raise ValueError("La credencial no es un archivo regular o supera el límite")
+            if os.name == "posix" and info.st_mode & 0o077:
+                raise ValueError("La credencial debe tener permisos privados 0600")
+            raw = os.read(fd, 4097)
+            if len(raw) > 4096:
+                raise ValueError("La credencial supera el límite permitido")
+            try:
+                value = raw.decode("utf-8").strip()
+            except UnicodeError:
+                raise ValueError("La credencial no contiene UTF-8 válido") from None
+            if len(value) < 24:
+                raise ValueError("La credencial local no es válida")
+            return value
+        finally:
+            os.close(fd)
     finally:
-        os.close(fd)
+        os.close(parent_fd)
 
 
 def write_private_token(path, value):
-    """Escribe una credencial con archivo temporal exclusivo y reemplazo atómico."""
-    if not hasattr(os, "O_NOFOLLOW") or path.parent.is_symlink():
-        raise ValueError("La ruta de credenciales no es segura")
+    """Escribe una credencial atómicamente dentro de un directorio abierto sin symlinks."""
+    if not hasattr(os, "O_NOFOLLOW") or os.rename not in getattr(os, "supports_dir_fd", set()):
+        raise ValueError("El sistema no permite guardar credenciales de forma segura")
     raw = (value.strip() + "\n").encode("utf-8")
     if len(value.strip()) < 24 or len(raw) > 4096:
         raise ValueError("La credencial no cumple el tamaño permitido")
-    temp = path.parent / ("." + path.name + "-" + secrets.token_hex(12) + ".tmp")
-    fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    path, parent_fd = _credential_parent(path, create=True)
+    temp_name = "." + path.name + "-" + secrets.token_hex(12) + ".tmp"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    fd = None
     try:
+        try:
+            existing = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            existing = None
+        if existing is not None and not stat.S_ISREG(existing.st_mode):
+            raise ValueError("La ruta de credencial existente no es un archivo regular")
+        fd = os.open(temp_name, flags, 0o600, dir_fd=parent_fd)
         view = memoryview(raw)
         while view:
             count = os.write(fd, view)
@@ -68,32 +93,29 @@ def write_private_token(path, value):
             view = view[count:]
         os.fsync(fd)
         os.close(fd)
-        fd = -1
-        os.replace(str(temp), str(path))
-        directory_fd = os.open(str(path.parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
+        fd = None
+        os.replace(temp_name, path.name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+        os.fsync(parent_fd)
+    except (AgentError, ValueError):
+        raise
+    except OSError:
+        raise ValueError("No se pudo guardar la credencial de forma segura") from None
     finally:
-        if fd >= 0:
+        if fd is not None:
             os.close(fd)
         try:
-            temp.unlink()
+            os.unlink(temp_name, dir_fd=parent_fd)
         except OSError:
             pass
+        os.close(parent_fd)
 
 
 def validate_credential_paths(project, agent_token_file, approval_token_file):
     root = Path(project).expanduser().resolve(strict=True)
     if not root.is_dir():
         raise ValueError("La raíz del proyecto no es un directorio")
-    agent_path = Path(agent_token_file).expanduser()
-    approval_path = Path(approval_token_file).expanduser()
-    if agent_path.is_symlink() or approval_path.is_symlink():
-        raise ValueError("Los archivos de credenciales no pueden ser enlaces simbólicos")
-    agent_path = agent_path.resolve()
-    approval_path = approval_path.resolve()
+    agent_path = Path(os.path.abspath(os.fspath(Path(agent_token_file).expanduser())))
+    approval_path = Path(os.path.abspath(os.fspath(Path(approval_token_file).expanduser())))
     if agent_path == approval_path:
         raise ValueError("El token del agente y el de aprobación humana deben ser archivos distintos")
     for candidate in (agent_path, approval_path):
@@ -302,25 +324,25 @@ def main():
     if not 1 <= args.port <= 65535:
         parser.error("Puerto Agent Bridge no válido")
 
-    state_dir = Path(args.state).expanduser()
-    if state_dir.is_symlink():
-        parser.error("La carpeta de estado no puede ser un enlace simbólico")
+    state_dir = Path(os.path.abspath(os.fspath(Path(args.state).expanduser())))
     configured_agent_token = os.environ.get("UMA_AGENT_TOKEN", "").strip()
     token_file = Path(args.token_file).expanduser() if args.token_file else state_dir / "agent.token"
     approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else state_dir / "agent-approval.token"
     try:
         project_root, token_file, approval_file = validate_credential_paths(args.project, token_file, approval_file)
-        state_resolved = state_dir.resolve()
-        if state_resolved == project_root or project_root in state_resolved.parents:
-            raise ValueError("El estado de UMA debe permanecer fuera de la carpeta del proyecto")
-        state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if not state_dir.is_dir() or state_dir.is_symlink():
-            raise ValueError("La carpeta de estado no es segura")
-        os.chmod(state_dir, 0o700)
-        token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(token_file.parent, 0o700)
-        approval_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(approval_file.parent, 0o700)
+        state_resolved = state_dir
+        if (state_resolved == project_root or project_root in state_resolved.parents
+                or state_resolved in project_root.parents):
+            raise ValueError("El estado de UMA debe ser una carpeta privada separada del proyecto")
+        state_fd = AgentRuntime._open_absolute_directory(state_resolved, create=True)
+        try:
+            state_info = os.fstat(state_fd)
+            if not stat.S_ISDIR(state_info.st_mode):
+                raise ValueError("El estado de UMA no es un directorio")
+            os.fchmod(state_fd, 0o700)
+            os.fsync(state_fd)
+        finally:
+            os.close(state_fd)
         if configured_agent_token:
             if len(configured_agent_token) < 24:
                 raise ValueError("UMA_AGENT_TOKEN debe tener al menos 24 caracteres")
