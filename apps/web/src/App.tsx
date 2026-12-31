@@ -9,12 +9,13 @@ import {
   PanelBottomClose, Sparkles, Clock3, Zap, LockKeyhole, Code2
 } from "lucide-react";
 
-type Section = "overview" | "workspace" | "projects" | "git" | "agents" | "jobs" | "terminal" | "activity" | "security" | "diagnostics";
+type Section = "overview" | "workspace" | "projects" | "git" | "tools" | "agents" | "jobs" | "terminal" | "activity" | "security" | "diagnostics";
 const nav: { id: Section; label: string; icon: typeof LayoutDashboard; group: string }[] = [
   { id: "overview", label: "Resumen", icon: LayoutDashboard, group: "PLATAFORMA" },
   { id: "workspace", label: "Espacio de código", icon: Code2, group: "PLATAFORMA" },
   { id: "projects", label: "Proyectos", icon: FolderGit2, group: "PLATAFORMA" },
   { id: "git", label: "Git / GitHub", icon: GitBranch, group: "PLATAFORMA" },
+  { id: "tools", label: "Herramientas", icon: Command, group: "PLATAFORMA" },
   { id: "agents", label: "Agentes", icon: Bot, group: "AUTOMATIZACIÓN" },
   { id: "jobs", label: "Trabajos", icon: Boxes, group: "AUTOMATIZACIÓN" },
   { id: "terminal", label: "Terminal", icon: TerminalSquare, group: "AUTOMATIZACIÓN" },
@@ -536,6 +537,7 @@ export default function App() {
             <div className="notice"><FolderGit2 size={17}/><span>Para registrar un proyecto, usa el CLI local de UMA: <code>bash uma.sh projects add "Nombre" "/ruta/de/la/carpeta"</code>. La web no puede añadir rutas arbitrarias; solo puede seleccionar proyectos registrados por el operador.</span></div>
             <div className="notice"><ShieldCheck size={17}/><span>El editor permite solicitar guardados de archivos de texto pequeños. Cada cambio crea un trabajo de escritura ligado al hash SHA-256 actual y exige aprobación local en Termux; no se escribe directamente desde el navegador.</span></div><div className="notice"><CircleHelp size={17}/><span>Importante: el Agent Bridge sigue limitado a la carpeta que se indicó al iniciarlo. Cambiar el proyecto aquí cambia el explorador y la carpeta inicial de nuevas terminales; no amplía automáticamente los permisos del agente.</span></div>
           </section>}          {section === "git" && <GitPanel projectId={activeProjectId} projectName={activeProject?.name || ""} refreshKey={refreshKey}/>}
+          {section === "tools" && <ToolsPanel/>}
 
           {section === "agents" && <AgentsPanel bridgeConnected={bridgeStatus.connected} liveJobs={liveJobs} bridgeError={bridgeError}/>}
           {section === "jobs" && <JobsPanel/>}
@@ -570,6 +572,7 @@ const descriptions: Record<Section, string> = {
   workspace: "Explora archivos reales de cualquiera de tus proyectos registrados, sin mezclarlos.",
   projects: "Registra y cambia entre espacios de trabajo locales independientes.",
   git: "Consulta ramas, cambios, diferencias e historial de tus repositorios locales.",
+  tools: "Inventario real de herramientas y gestores detectados en el dispositivo.",
   agents: "Consulta las capacidades del motor local y sus límites de seguridad.",
   jobs: "Cola de ejecución, estados, registros y controles de cancelación/reanudación.",
   terminal: "Terminal local interactiva a pantalla completa. Los comandos se ejecutan en este dispositivo.",
@@ -665,6 +668,42 @@ class ErrorBoundary extends Component<{children:ReactNode},ErrorBoundaryState> {
     }
     return this.props.children;
   }
+}
+
+type ToolItem = {id:string;installed:boolean;executable:string|null};
+type ToolInventory = {platform:{platform_id:string;status:string;pty_backend:string|null};architecture:string;tools:ToolItem[];managers:{id:string;family:string}[];mutations_enabled:boolean;source:string};
+function ToolsPanel() {
+  const [inventory,setInventory] = useState<ToolInventory|null>(null);
+  const [loading,setLoading] = useState(true);
+  const [error,setError] = useState("");
+  const load = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch("/api/tools",{cache:"no-store"});
+      if(!response.ok) throw new Error("No se pudo consultar el inventario local de herramientas (HTTP "+response.status+").");
+      const data = await response.json() as ToolInventory;
+      setInventory(data);
+      setError("");
+    } catch(reason) { setError(reason instanceof Error?reason.message:"Error al consultar herramientas."); }
+    finally { setLoading(false); }
+  };
+  useEffect(()=>{void load();},[]);
+  return <section className="panel full-panel">
+    <div className="panel-head"><div><h2>Herramientas y runtimes</h2><p>Inventario detectado directamente en el host local; sin instalaciones automáticas.</p></div><button className="text-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div>
+    {error&&<div className="workspace-error">{error}</div>}
+    {loading&&!inventory?<div className="empty-state">Detectando herramientas locales…</div>:inventory&&<>
+      <div className="stats-grid">
+        <Stat icon={<Command/>} label="Herramientas detectadas" value={String(inventory.tools.filter(item=>item.installed).length).padStart(2,"0")} note={inventory.tools.length+" perfiles inspeccionados"} tone="teal"/>
+        <Stat icon={<Boxes/>} label="Gestores disponibles" value={String(inventory.managers.length).padStart(2,"0")} note="Detectados en el host" tone="indigo"/>
+        <Stat icon={<Cpu/>} label="Arquitectura" value={inventory.architecture.toUpperCase()} note={inventory.platform.platform_id} tone="green"/>
+        <Stat icon={<ShieldCheck/>} label="Instalación" value="PROTEGIDA" note="Sin mutaciones desde la web" tone="amber"/>
+      </div>
+      <div className="project-list">{inventory.tools.map(tool=><div className="project-row" key={tool.id}><div className="project-icon teal"><Command size={16}/></div><div className="project-info"><strong>{tool.id}</strong><span>{tool.installed?"Ejecutable detectado: "+tool.executable:"No detectado en el PATH actual"}</span></div><span className={tool.installed?"status-pill":"offline-label"}>{tool.installed?"DISPONIBLE":"NO INSTALADO"}</span></div>)}</div>
+      <div className="panel-head"><div><h2>Gestores del sistema</h2><p>Adaptadores encontrados; no se ha modificado ningún paquete.</p></div></div>
+      {inventory.managers.length?inventory.managers.map(manager=><div className="security-row" key={manager.id}><Boxes size={16}/><span>{manager.id}</span><b>{manager.family}</b></div>):<div className="empty-state">No se detectaron gestores compatibles.</div>}
+      <div className="notice"><ShieldCheck size={16}/><span>Este inventario es de solo lectura. Instalar o eliminar herramientas requiere una operación explícita y confirmación del operador. La disponibilidad detectada en Termux no implica que esa herramienta esté empaquetada dentro de la futura APK independiente.</span></div>
+    </>}
+  </section>;
 }
 
 type AgentInfo = {id:string;name:string;kind:string;description:string;capabilities:string[];configured:boolean;status:string};
