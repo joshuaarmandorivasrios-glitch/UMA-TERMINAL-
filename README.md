@@ -296,6 +296,8 @@ El perfil `nova` comprueba Python, pip y Git, y muestra herramientas opcionales 
 
 Ejecuta `bash uma.sh doctor` para revisar Python, archivos del núcleo, permisos de tokens, Agent Bridge, API de consola, cola local, build web y vista previa. El comando es local, no muestra credenciales y no envía información a Internet. Los servicios apagados se informan como avisos o errores según el componente.
 
+El diseño técnico de la aplicación Android independiente, con runtime propio y sin dependencia de Termux, está en `docs/ANDROID_RUNTIME_PLAN.md`. La vista previa actual todavía se valida desde Termux; no se debe confundir con el APK final.
+
 ## Vista previa local en Android/Termux (sin Vercel)
 
 La vista previa puede ejecutarse directamente en el teléfono. No requiere Vercel ni publicar puertos en la red.
