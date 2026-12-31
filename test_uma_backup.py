@@ -89,6 +89,55 @@ class BackupRestoreTests(unittest.TestCase):
         with self.assertRaises(BackupError):
             restore_archive(archive, self.state)
 
+    def test_state_symlink_is_rejected_without_touching_target(self):
+        target = self.base / "outside-state"
+        target.mkdir()
+        (target / "keep.txt").write_text("keep", encoding="utf-8")
+        link = self.base / "linked-state"
+        link.symlink_to(target, target_is_directory=True)
+        info = tarfile.TarInfo("safe.txt")
+        info.size = 1
+        archive = self.make_archive("state-link.tar.gz", [(info, b"x")])
+        with self.assertRaises(BackupError):
+            restore_archive(archive, link)
+        self.assertEqual((target / "keep.txt").read_text(encoding="utf-8"), "keep")
+        self.assertTrue(link.is_symlink())
+
+    def test_state_parent_symlink_is_rejected(self):
+        real_parent = self.base / "real-parent"
+        real_parent.mkdir()
+        link_parent = self.base / "linked-parent"
+        link_parent.symlink_to(real_parent, target_is_directory=True)
+        info = tarfile.TarInfo("safe.txt")
+        info.size = 1
+        archive = self.make_archive("parent-link.tar.gz", [(info, b"x")])
+        with self.assertRaises(BackupError):
+            restore_archive(archive, link_parent / ".uma")
+        self.assertFalse((real_parent / ".uma").exists())
+
+    def test_archive_parent_symlink_is_rejected(self):
+        real_parent = self.base / "real-archives"
+        real_parent.mkdir()
+        link_parent = self.base / "linked-archives"
+        link_parent.symlink_to(real_parent, target_is_directory=True)
+        info = tarfile.TarInfo("safe.txt")
+        info.size = 1
+        archive = self.make_archive("real-archive.tar.gz", [(info, b"x")])
+        import shutil
+        shutil.copy2(archive, real_parent / archive.name)
+        shutil.copy2(Path(str(archive) + ".sha256"), Path(str(real_parent / archive.name) + ".sha256"))
+        with self.assertRaises(BackupError):
+            restore_archive(link_parent / archive.name, self.state)
+        self.assertTrue((self.state / "old.txt").exists())
+
+    def test_duplicate_normalized_tar_paths_are_rejected(self):
+        first = tarfile.TarInfo("folder/../escape.txt")
+        first.size = 1
+        archive = self.make_archive("bad-normalized.tar.gz", [(first, b"x")])
+        with self.assertRaises(BackupError):
+            restore_archive(archive, self.state)
+        self.assertTrue((self.state / "old.txt").exists())
+
     def test_checksum_mismatch_is_rejected(self):
         info = tarfile.TarInfo("file.txt")
         info.size = 2
