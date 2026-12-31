@@ -93,4 +93,4 @@ jobs:
       - name: Run local scheduler tests
         run: python test_uma_scheduler.py
       - name: Check shell syntax
-        run: bash -n uma.sh
+        run: bash -n uma.sh && bash -n uma-web.sh
