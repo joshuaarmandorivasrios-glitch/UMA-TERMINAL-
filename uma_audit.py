@@ -6,6 +6,7 @@ rewrite both the file and the running user's files. Keep the state directory pri
 from __future__ import annotations
 
 import hashlib
+import fcntl
 import hmac
 import json
 import os
@@ -78,6 +79,31 @@ class HashChainAuditLog:
         raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()
 
+    @staticmethod
+    def _acquire_file_lock(parent_fd):
+        flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        try:
+            fd = os.open(".audit.lock", flags, 0o600, dir_fd=parent_fd)
+        except OSError:
+            raise AuditError("No se pudo abrir el bloqueo de auditoría de forma segura") from None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise AuditError("El bloqueo de auditoría no es un archivo regular")
+            os.fchmod(fd, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            return fd
+        except Exception:
+            os.close(fd)
+            raise
+
+    @staticmethod
+    def _release_file_lock(fd):
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
     def _read_audit_bytes(self, parent_fd):
         if not hasattr(os, "O_NOFOLLOW"):
             raise AuditError("El sistema no permite leer auditoría sin seguir enlaces")
@@ -138,9 +164,13 @@ class HashChainAuditLog:
                 parent_fd = _open_directory(self.path.parent)
             except OSError:
                 raise AuditError("La carpeta de auditoría no está disponible de forma segura") from None
+            lock_fd = None
             try:
+                lock_fd = self._acquire_file_lock(parent_fd)
                 return self._verify_locked(parent_fd)
             finally:
+                if lock_fd is not None:
+                    self._release_file_lock(lock_fd)
                 os.close(parent_fd)
 
     def append(self, event):
@@ -151,7 +181,9 @@ class HashChainAuditLog:
                 parent_fd = _open_directory(self.path.parent)
             except OSError:
                 raise AuditError("La carpeta de auditoría no está disponible de forma segura") from None
+            lock_fd = None
             try:
+                lock_fd = self._acquire_file_lock(parent_fd)
                 state = self._verify_locked(parent_fd)
                 record = {
                     "seq": state["records"] + 1,
@@ -189,4 +221,6 @@ class HashChainAuditLog:
                 os.fsync(parent_fd)
                 return {"seq": record["seq"], "hash": record["hash"]}
             finally:
+                if lock_fd is not None:
+                    self._release_file_lock(lock_fd)
                 os.close(parent_fd)
