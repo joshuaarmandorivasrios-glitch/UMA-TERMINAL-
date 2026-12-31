@@ -13,6 +13,11 @@
 - La auditoría encadenada por hash detecta modificaciones del registro; no impide que alguien con control del dispositivo reescriba tanto el registro como otros archivos locales.
 - Los respaldos se verifican con SHA-256 y la restauración rechaza rutas traversal, enlaces y archivos especiales. No están cifrados y el checksum no acredita autenticidad si un atacante puede reemplazar tanto el archivo como su checksum. El backup exige detener servidor, Agent Bridge y consola; la restauración segura se hace con `bash uma.sh restore`, no extrayendo el TAR manualmente.
 
+## Terminal, paquetes y plataformas
+- UMA incorpora un adaptador CLI para detectar y utilizar gestores nativos presentes (pkg, apt, dnf/yum, pacman, zypper, apk, brew, winget, Chocolatey y Scoop). La disponibilidad depende del host y sus repositorios; no es un gestor universal ni instala gestores alternativos automáticamente. Las operaciones de modificación requieren la opción explícita --yes.
+- En Android/Termux, pkg instala paquetes preparados para Android/Bionic; los binarios Linux/glibc no son automáticamente compatibles. Un entorno proot aún no está integrado.
+- La detección de gestores Windows no implica que exista una terminal PTY Windows: ConPTY sigue pendiente.
+
 ## Terminal y plataformas
 - La terminal POSIX PTY está implementada y fue probada manualmente en Termux/Android con Brave para comandos habituales.
 - No es todavía una terminal ANSI/TUI completa: algunas aplicaciones interactivas, secuencias de control y atajos pueden no comportarse como en xterm.
