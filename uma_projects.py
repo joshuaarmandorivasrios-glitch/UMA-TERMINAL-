@@ -58,8 +58,9 @@ class ProjectRegistry:
         self._load()
 
     def _load(self):
-        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
-        flags |= getattr(os, "O_NOFOLLOW", 0)
+        if not hasattr(os, "O_NOFOLLOW"):
+            raise ProjectError("El sistema no permite abrir el registro sin seguir enlaces")
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0) | os.O_NOFOLLOW
         try:
             fd = os.open(str(self.file), flags)
         except FileNotFoundError:
@@ -115,21 +116,24 @@ class ProjectRegistry:
             self._save()
 
     def _save(self):
+        if self.state_dir.is_symlink():
+            raise ProjectError("La carpeta de estado dejó de ser segura")
         self.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not self.state_dir.is_dir() or self.state_dir.is_symlink():
+            raise ProjectError("La carpeta de estado dejó de ser segura")
         os.chmod(self.state_dir, 0o700)
         payload = json.dumps({"version": 1, "active_id": self.active_id,
                               "projects": self.projects}, ensure_ascii=False, separators=(",", ":"))
         temp = self.state_dir / (".projects-%d-%s.tmp" % (os.getpid(), secrets.token_hex(4)))
-        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(str(temp), str(self.file))
-            os.chmod(self.file, 0o600)
             try:
-                directory_fd = os.open(str(self.state_dir), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                directory_fd = os.open(str(self.state_dir), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_NOFOLLOW)
                 try:
                     os.fsync(directory_fd)
                 finally:
