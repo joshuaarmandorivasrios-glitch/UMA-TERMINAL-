@@ -95,8 +95,8 @@ class ProjectRunnerTests(unittest.TestCase):
     def test_generic_exec_timeout_is_bounded(self):
         fake = Mock()
         with patch("uma_run.subprocess.run", fake):
-            result = main(["--state", str(self.state), "exec", self.project["id"],
-                           "--timeout", "3601", "--", "python", "-V"])
+            result = main(["--state", str(self.state), "exec", "--timeout", "3601", self.project["id"],
+                           "--", "python", "-V"])
         self.assertEqual(result, 2)
         fake.assert_not_called()
 
