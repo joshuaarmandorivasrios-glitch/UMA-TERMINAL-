@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/types.h>
@@ -40,6 +41,20 @@ Java_com_uma_mobile_NativePty_nativeSpawn(JNIEnv *env, jobject thiz,
         return NULL;
     }
 
+    char home_env[4096];
+    char tmp_env[4096];
+    if (snprintf(home_env, sizeof(home_env), "HOME=%s", cwd) >= (int)sizeof(home_env) ||
+        snprintf(tmp_env, sizeof(tmp_env), "TMPDIR=%s", cwd) >= (int)sizeof(tmp_env)) {
+        close(master);
+        (*env)->ReleaseStringUTFChars(env, cwd_value, cwd);
+        throw_io(env, "La ruta privada del workspace es demasiado larga");
+        return NULL;
+    }
+    char *const child_env[] = {home_env, tmp_env, "PATH=/system/bin:/system/xbin",
+                               "TERM=xterm-256color", "COLORTERM=truecolor", NULL};
+    long open_max = sysconf(_SC_OPEN_MAX);
+    int max_fd = open_max < 64 ? 1024 : (open_max > 8192 ? 8192 : (int)open_max);
+
     struct winsize window = {0};
     window.ws_row = (unsigned short)(rows < 5 ? 5 : (rows > 100 ? 100 : rows));
     window.ws_col = (unsigned short)(cols < 20 ? 20 : (cols > 240 ? 240 : cols));
@@ -64,12 +79,9 @@ Java_com_uma_mobile_NativePty_nativeSpawn(JNIEnv *env, jobject thiz,
         dup2(slave, STDERR_FILENO);
         if (slave > STDERR_FILENO) close(slave);
         if (chdir(cwd) != 0) chdir("/");
-        setenv("HOME", cwd, 1);
-        setenv("TMPDIR", "/data/local/tmp", 0);
-        setenv("PATH", "/system/bin:/system/xbin", 1);
-        setenv("TERM", "xterm-256color", 1);
-        setenv("COLORTERM", "truecolor", 1);
-        execl("/system/bin/sh", "sh", "-i", (char *)NULL);
+        for (int descriptor = 3; descriptor < max_fd; ++descriptor) close(descriptor);
+        char *const child_argv[] = {"sh", "-i", NULL};
+        execve("/system/bin/sh", child_argv, child_env);
         _exit(127);
     }
 
@@ -138,16 +150,18 @@ Java_com_uma_mobile_NativePty_nativeClose(JNIEnv *env, jobject thiz,
     if (pid > 0) {
         kill(-(pid_t)pid, SIGTERM);
         int status = 0;
+        int reaped = 0;
         for (int attempt = 0; attempt < 10; ++attempt) {
             pid_t result = waitpid((pid_t)pid, &status, WNOHANG);
-            if (result == (pid_t)pid || (result < 0 && errno == ECHILD)) break;
+            if (result == (pid_t)pid || (result < 0 && errno == ECHILD)) {
+                reaped = 1;
+                break;
+            }
             struct timespec delay = {0, 50 * 1000 * 1000};
             nanosleep(&delay, NULL);
         }
-        if (waitpid((pid_t)pid, &status, WNOHANG) == 0) {
-            kill(-(pid_t)pid, SIGKILL);
-            waitpid((pid_t)pid, &status, 0);
-        }
+        if (kill(-(pid_t)pid, 0) == 0) kill(-(pid_t)pid, SIGKILL);
+        if (!reaped) waitpid((pid_t)pid, &status, 0);
     }
     if (fd >= 0) close(fd);
 }
