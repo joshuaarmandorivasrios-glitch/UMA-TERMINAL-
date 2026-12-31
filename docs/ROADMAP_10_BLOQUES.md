@@ -3,7 +3,7 @@
 Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanece intacta.
 
 ## Principios
-- El núcleo y la ejecución viven en el dispositivo/equipo del usuario; Vercel solo aloja la interfaz cuando se use.
+- El núcleo, la ejecución y la consola web viven en el dispositivo/equipo del usuario; Vercel no es requisito ni runtime.
 - La consola web es un cliente local; no convierte el navegador en un servidor remoto de ejecución.
 - Los agentes no heredan la terminal interactiva del operador.
 - NOVA-ALERT-1 permanece independiente; no se modifican código, corpus ni pesos sin autorización explícita.
