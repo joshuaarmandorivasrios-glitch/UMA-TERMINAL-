@@ -188,8 +188,12 @@ def make_handler(runtime, approval_hash, scheduler=None):
                 if path.path == "/v1/capabilities":
                     return self.reply(200, capabilities_dict())
                 if path.path == "/health":
+                    project_fingerprint = __import__("hashlib").sha256(
+                        str(runtime.root).encode("utf-8")
+                    ).hexdigest()
                     return self.reply(200, {"name": "UMA Agent Bridge", "version": "4",
-                                            "status": "ready"})
+                                            "status": "ready",
+                                            "project_fingerprint": project_fingerprint})
                 if path.path == "/v1/workspace/list":
                     q = parse_qs(path.query)
                     relative = q.get("path", ["."])[0]

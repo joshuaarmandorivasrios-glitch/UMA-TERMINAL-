@@ -31,7 +31,7 @@ El workflow `UMA Operations Studio Checks` instala las versiones fijadas por `ap
 ## Límites no ocultos
 
 - La compatibilidad de Vite/esbuild con Android/Bionic debe probarse en Termux; CI Linux no demuestra que funcione en el Samsung.
-- El workspace React sigue siendo de lectura; el editor web no guarda cambios.
+- El editor permite solicitar guardados de texto como trabajos aprobables; compara SHA-256 y exige aprobación desde Termux. No modifica archivos directamente desde el navegador.
 - La interfaz no crea una APK ni sustituye el empaquetado Android nativo.
 - No se ha conectado todavía el complemento UMA para ChatGPT.
 - No se cambió `main`, no se hizo merge ni despliegue remoto.

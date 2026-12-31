@@ -49,6 +49,11 @@ export default function App() {
   const [projectsError, setProjectsError] = useState("");
   const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
   const [workspaceFile, setWorkspaceFile] = useState<WorkspaceFile | null>(null);
+  const [workspaceDraft, setWorkspaceDraft] = useState("");
+  const [workspaceDirty, setWorkspaceDirty] = useState(false);
+  const [workspaceSaveMessage, setWorkspaceSaveMessage] = useState("");
+  const [pendingWorkspaceJobId, setPendingWorkspaceJobId] = useState("");
+  const [pendingWorkspacePath, setPendingWorkspacePath] = useState("");
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [editorTab, setEditorTab] = useState<"code" | "preview">("code");
@@ -246,6 +251,11 @@ export default function App() {
     if (!activeProjectId) {
       setWorkspaceEntries([]);
       setWorkspaceFile(null);
+      setWorkspaceDraft("");
+      setWorkspaceDirty(false);
+      setPendingWorkspaceJobId("");
+      setPendingWorkspacePath("");
+      setWorkspaceSaveMessage("");
       setWorkspaceError("");
       return () => { active = false; };
     }
@@ -269,6 +279,17 @@ export default function App() {
     return () => { active = false; };
   }, [activeProjectId, workspacePath, refreshKey]);
 
+  async function loadWorkspaceFile(relative: string) {
+    if (!activeProjectId) throw new Error("No hay un proyecto activo.");
+    const response = await fetch("/api/workspace/read?project_id=" + encodeURIComponent(activeProjectId) + "&path=" + encodeURIComponent(relative), { cache: "no-store" });
+    const data = await response.json().catch(() => ({})) as WorkspaceFile & {error?:string};
+    if (!response.ok) throw new Error(data.error || "No se pudo leer el archivo.");
+    setWorkspaceFile(data);
+    setWorkspaceDraft(data.content);
+    setWorkspaceDirty(false);
+    setWorkspaceSaveMessage("");
+  }
+
   async function openWorkspaceFile(entry: WorkspaceEntry) {
     if (!entry.readable) {
       setWorkspaceError("Este archivo supera el límite de lectura o no es compatible.");
@@ -278,16 +299,62 @@ export default function App() {
     setWorkspaceError("");
     try {
       const relative = workspacePath === "." ? entry.name : workspacePath + "/" + entry.name;
-      const response = await fetch("/api/workspace/read?project_id=" + encodeURIComponent(activeProjectId) + "&path=" + encodeURIComponent(relative), { cache: "no-store" });
-      if (!response.ok) throw new Error("No se pudo leer el archivo.");
-      const data = await response.json() as WorkspaceFile;
-      setWorkspaceFile(data);
+      await loadWorkspaceFile(relative);
     } catch (error) {
       setWorkspaceError(error instanceof Error ? error.message : "Error al leer el archivo.");
     } finally {
       setWorkspaceLoading(false);
     }
   }
+
+  async function requestWorkspaceSave() {
+    if (!workspaceFile || !workspaceDirty || pendingWorkspaceJobId || !activeProjectId) return;
+    setWorkspaceLoading(true);
+    setWorkspaceError("");
+    setWorkspaceSaveMessage("");
+    try {
+      const response = await fetch("/api/workspace/write", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project_id: activeProjectId,
+          path: workspaceFile.path,
+          text: workspaceDraft,
+          expected_sha256: workspaceFile.sha256
+        })
+      });
+      const result = await response.json().catch(() => ({})) as {job_id?:string;error?:string};
+      if (!response.ok || !result.job_id) throw new Error(result.error || "No se pudo crear la solicitud de guardado.");
+      setPendingWorkspaceJobId(result.job_id);
+      setPendingWorkspacePath(workspaceFile.path);
+      setWorkspaceSaveMessage("Solicitud creada. Aprueba el trabajo en Termux: bash uma.sh agentctl approve " + result.job_id);
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : "No se pudo solicitar el guardado.");
+    } finally {
+      setWorkspaceLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!pendingWorkspaceJobId) return;
+    const job = liveJobs.find((item) => item.id === pendingWorkspaceJobId);
+    if (!job) return;
+    if (job.status === "completed") {
+      const path = pendingWorkspacePath;
+      setPendingWorkspaceJobId("");
+      setPendingWorkspacePath("");
+      setWorkspaceSaveMessage("Guardado confirmado por el motor local.");
+      if (path && activeProjectId) {
+        void loadWorkspaceFile(path).catch((error) => {
+          setWorkspaceError(error instanceof Error ? error.message : "No se pudo verificar el archivo guardado.");
+        });
+      }
+    } else if (job.status === "failed" || job.status === "cancelled") {
+      setPendingWorkspaceJobId("");
+      setPendingWorkspacePath("");
+      setWorkspaceSaveMessage("El guardado no se completó. Revisa el trabajo en la sección Trabajos.");
+    }
+  }, [liveJobs, pendingWorkspaceJobId, pendingWorkspacePath, activeProjectId]);
 
   const title = nav.find((item) => item.id === section)?.label ?? "Resumen";
   const time = useMemo(() => clock.toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }), [clock]);
@@ -403,7 +470,7 @@ export default function App() {
           </>}
 
           {section === "workspace" && <section className="ide-shell">
-            <div className="ide-toolbar"><div className="ide-breadcrumb"><Folder size={15}/> {activeProject ? activeProject.name.toUpperCase() : "SIN PROYECTO"} <span>/</span> <strong>{workspaceFile?.path ?? workspacePath}</strong></div><div className="ide-actions"><span className="readonly-pill"><LockKeyhole size={12}/> SOLO LECTURA</span><button className="icon-btn" onClick={() => setTreeOpen(!treeOpen)} title="Mostrar u ocultar explorador"><PanelLeftClose size={16}/></button><button className="icon-btn" onClick={() => setTerminalOpen(!terminalOpen)} title="Mostrar u ocultar terminal"><PanelBottomClose size={16}/></button></div></div>
+            <div className="ide-toolbar"><div className="ide-breadcrumb"><Folder size={15}/> {activeProject ? activeProject.name.toUpperCase() : "SIN PROYECTO"} <span>/</span> <strong>{workspaceFile?.path ?? workspacePath}</strong></div><div className="ide-actions"><span className="readonly-pill"><LockKeyhole size={12}/> {pendingWorkspaceJobId ? "APROBACIÓN PENDIENTE" : workspaceDirty ? "CAMBIOS LOCALES" : "EDICIÓN CONTROLADA"}</span><button className="icon-btn" onClick={() => setTreeOpen(!treeOpen)} title="Mostrar u ocultar explorador"><PanelLeftClose size={16}/></button><button className="icon-btn" onClick={() => setTerminalOpen(!terminalOpen)} title="Mostrar u ocultar terminal"><PanelBottomClose size={16}/></button></div></div>
             <div className="ide-main">
               {treeOpen && <aside className="file-tree"><div className="tree-title">EXPLORADOR <button className="tree-refresh" onClick={refresh} aria-label="Actualizar archivos"><RefreshCw size={12}/></button></div><div className="tree-root"><Folder size={14}/> {activeProject ? activeProject.name.toUpperCase() : "SIN PROYECTO"}</div>
                 {activeProject ? <>
@@ -413,14 +480,21 @@ export default function App() {
                 </> : <div className="empty-state">{projectsLoading ? "Cargando proyectos…" : "Registra una carpeta desde Termux para explorar sus archivos reales."}</div>}
               </aside>}
               <div className="editor-area">
-                <div className="editor-tabs"><div className="editor-tab"><FileCode2 size={13}/>{workspaceFile?.path ?? "Sin archivo seleccionado"}<span>SOLO LECTURA</span></div><div className="editor-switch"><button className={editorTab === "code" ? "active" : ""} onClick={() => setEditorTab("code")}>Código</button><button className={editorTab === "preview" ? "active" : ""} onClick={() => setEditorTab("preview")}>Detalles</button></div></div>
+                <div className="editor-tabs"><div className="editor-tab"><FileCode2 size={13}/>{workspaceFile?.path ?? "Sin archivo seleccionado"}<span>{workspaceDirty ? "MODIFICADO" : "EDICIÓN CONTROLADA"}</span></div><div className="editor-switch"><button className={editorTab === "code" ? "active" : ""} onClick={() => setEditorTab("code")}>Código</button><button className={editorTab === "preview" ? "active" : ""} onClick={() => setEditorTab("preview")}>Detalles</button></div></div>
                 {workspaceError && <div className="workspace-error">{workspaceError}</div>}
-                {editorTab === "code" ? <div className="code-view"><div className="line-numbers">{(workspaceFile?.content ?? "").split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><pre><code>{workspaceFile?.content ?? ""}</code></pre></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{workspaceFile?.path ?? "Sin archivo seleccionado"}</h3><p>{workspaceFile ? "Archivo real del proyecto seleccionado. Vista de solo lectura." : "Selecciona un archivo de un proyecto registrado para visualizarlo."}</p><div><span>Tamaño</span><b>{workspaceFile ? workspaceFile.size + " bytes" : "—"}</b></div><div><span>SHA-256</span><b>{workspaceFile ? workspaceFile.sha256.slice(0,16) + "…" : "—"}</b></div><div><span>Acceso</span><b>Solo lectura</b></div></div>}
-                <div className="editor-status"><span><GitBranch size={12}/> {activeProject ? activeProject.name : "SIN PROYECTO"}</span><span>UTF-8</span><span>LF</span><span>{workspaceFile ? "ARCHIVO REAL" : "SIN ARCHIVO"}</span></div>
+                {editorTab === "code" ? <div className="code-view editor-code-view"><div className="line-numbers">{(workspaceDraft || "").split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><textarea className="workspace-editor" value={workspaceDraft} onChange={(event) => { setWorkspaceDraft(event.target.value); setWorkspaceDirty(true); }} disabled={!workspaceFile || !!pendingWorkspaceJobId} spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-label="Editor de archivo del proyecto"/></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{workspaceFile?.path ?? "Sin archivo seleccionado"}</h3><p>{workspaceFile ? "Archivo de texto del proyecto. El guardado se envía como trabajo con aprobación humana y verificación SHA-256." : "Selecciona un archivo de un proyecto registrado para visualizarlo."}</p><div><span>Tamaño original</span><b>{workspaceFile ? workspaceFile.size + " bytes" : "—"}</b></div><div><span>SHA-256 original</span><b>{workspaceFile ? workspaceFile.sha256.slice(0,16) + "…" : "—"}</b></div><div><span>Acceso</span><b>Lectura + guardado aprobado</b></div></div>}
+                <div className="editor-status"><span><GitBranch size={12}/> {activeProject ? activeProject.name : "SIN PROYECTO"}</span><span>UTF-8</span><span>LF</span><span>{workspaceDirty ? "MODIFICADO" : workspaceFile ? "ARCHIVO REAL" : "SIN ARCHIVO"}</span></div>
+                <div className="workspace-save-bar">
+                  <span>{workspaceSaveMessage || (workspaceDirty ? "Hay cambios locales sin guardar." : "Los cambios se guardan solo después de aprobación local.")}</span>
+                  <button className="text-btn" onClick={() => void requestWorkspaceSave()} disabled={!workspaceFile || !workspaceDirty || !!pendingWorkspaceJobId || workspaceLoading}>
+                    {workspaceLoading ? "Procesando…" : pendingWorkspaceJobId ? "Pendiente de aprobación" : "Solicitar guardado"}
+                  </button>
+                  {workspaceFile && <button className="text-btn" onClick={() => void loadWorkspaceFile(workspaceFile.path)} disabled={workspaceLoading || !!pendingWorkspaceJobId}>Recargar archivo</button>}
+                </div>
               </div>
             </div>
             {terminalOpen && <div className="ide-terminal"><div className="terminal-heading"><div><TerminalSquare size={14}/> TERMINAL DEL OPERADOR</div><button className="text-btn" onClick={() => openSection("terminal")}>Abrir terminal completa ↗</button><button className="icon-btn" onClick={() => setTerminalOpen(false)} aria-label="Ocultar terminal"><X size={14}/></button></div><div className="terminal-preview"><p>La terminal interactiva se abre en su propio espacio y ejecuta comandos reales en el dispositivo.</p><button className="text-btn" onClick={() => openSection("terminal")}><TerminalSquare size={14}/> Abrir terminal del operador</button><small>Esta vista previa no simula la salida de una shell.</small></div></div>}
-            <div className="ide-disclaimer"><CircleHelp size={14}/> {activeProject ? "Archivos reales de " + activeProject.name + ". Se excluyen rutas protegidas, enlaces simbólicos y archivos mayores de 256 KiB. El navegador solo tiene lectura." : "No hay proyecto activo. Registra una carpeta desde Termux y vuelve a cargar la consola."}</div>
+            <div className="ide-disclaimer"><CircleHelp size={14}/> {activeProject ? "Archivos reales de " + activeProject.name + ". UMA verifica que Agent Bridge use esa misma raíz y compara SHA-256 antes de crear un guardado. Cada escritura requiere aprobación humana en Termux; el navegador nunca recibe el token de aprobación." : "No hay proyecto activo. Registra una carpeta desde Termux y vuelve a cargar la consola."}</div>
           </section>}
 
           {section === "projects" && <section className="panel full-panel"><div className="panel-head"><div><h2>Espacios de trabajo</h2><p>Proyectos registrados localmente, cada uno con su propia raíz de archivos.</p></div><span className="status-pill">{projects.length} registrados</span></div>
@@ -429,7 +503,7 @@ export default function App() {
             {projectsLoading ? <div className="empty-state">Consultando el registro local…</div> : filteredProjects.map((p) => <div className="project-row expanded" key={p.id}><div className="project-icon teal"><FolderGit2 size={19}/></div><div className="project-info"><strong>{p.name}</strong><span>{p.location}</span><code>{p.id}</code></div><button className={p.active ? "status-pill" : "project-select"} onClick={() => void activateProject(p)}>{p.active ? "ACTIVO" : "Abrir proyecto"}</button></div>)}
             {!projectsLoading && filteredProjects.length === 0 && <div className="empty-state">{projects.length ? "No hay proyectos que coincidan con la búsqueda." : "No hay proyectos registrados. Usa el comando del CLI local de UMA mostrado abajo."}</div>}
             <div className="notice"><FolderGit2 size={17}/><span>Para registrar un proyecto, usa el CLI local de UMA: <code>bash uma.sh projects add "Nombre" "/ruta/de/la/carpeta"</code>. La web no puede añadir rutas arbitrarias; solo puede seleccionar proyectos registrados por el operador.</span></div>
-            <div className="notice"><ShieldCheck size={17}/><span>El explorador es de solo lectura. Se bloquean rutas secretas, enlaces simbólicos, archivos binarios y archivos superiores a 256 KiB.</span></div><div className="notice"><CircleHelp size={17}/><span>Importante: el Agent Bridge sigue limitado a la carpeta que se indicó al iniciarlo. Cambiar el proyecto aquí cambia el explorador y la carpeta inicial de nuevas terminales; no amplía automáticamente los permisos del agente.</span></div>
+            <div className="notice"><ShieldCheck size={17}/><span>El editor permite solicitar guardados de archivos de texto pequeños. Cada cambio crea un trabajo de escritura ligado al hash SHA-256 actual y exige aprobación local en Termux; no se escribe directamente desde el navegador.</span></div><div className="notice"><CircleHelp size={17}/><span>Importante: el Agent Bridge sigue limitado a la carpeta que se indicó al iniciarlo. Cambiar el proyecto aquí cambia el explorador y la carpeta inicial de nuevas terminales; no amplía automáticamente los permisos del agente.</span></div>
           </section>}          {section === "git" && <GitPanel projectId={activeProjectId} projectName={activeProject?.name || ""} refreshKey={refreshKey}/>}
 
           {section === "agents" && <AgentsPanel bridgeConnected={bridgeStatus.connected} liveJobs={liveJobs} bridgeError={bridgeError}/>}

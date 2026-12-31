@@ -491,8 +491,13 @@ class AgentRuntime:
         path = step.get("path", ".")
         if op in {"list", "read", "search", "write", "mkdir", "delete"}:
             self.path(path)
-        if op == "write" and (not isinstance(step.get("text"), str) or len(step["text"]) > MAX_TEXT):
-            raise AgentError("Contenido inválido o demasiado grande")
+        if op == "write":
+            if not isinstance(step.get("text"), str) or len(step["text"]) > MAX_TEXT:
+                raise AgentError("Contenido inválido o demasiado grande")
+            expected = step.get("expected_sha256", "")
+            if (not isinstance(expected, str)
+                    or (expected and not re.fullmatch(r"[0-9a-f]{64}", expected))):
+                raise AgentError("expected_sha256 debe ser una huella SHA-256 hexadecimal válida")
         if op == "exec":
             argv = step.get("argv")
             if not isinstance(argv, list) or not argv or len(argv) > 64 or any(not isinstance(x, str) or len(x) > 4096 for x in argv):

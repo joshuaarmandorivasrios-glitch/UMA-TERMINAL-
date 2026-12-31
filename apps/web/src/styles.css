@@ -184,3 +184,15 @@
 .uma-dialog-primary{border:1px solid #438f80;background:#245b51;color:#e6fff8}
 .uma-dialog-danger{border:1px solid #9b535b;background:#65333b;color:#ffe5e5}
 @media(max-width:520px){.uma-dialog{padding:18px;border-radius:14px}.uma-dialog-actions{display:grid;grid-template-columns:1fr 1fr}.uma-dialog-actions button{padding:9px 7px;font-size:11px}}
+
+
+/* Editor de archivos con guardado por trabajo y aprobación local. */
+.editor-code-view{display:flex;align-items:stretch;min-height:320px;max-height:62vh;overflow:auto}
+.editor-code-view .line-numbers{flex:none;min-width:42px;user-select:none}
+.workspace-editor{display:block;flex:1;min-width:0;min-height:320px;width:100%;resize:vertical;border:0;outline:0;padding:0 14px 18px;background:transparent;color:#c8ddd7;font:inherit;font-family:'DM Mono',monospace;line-height:1.8;tab-size:4;white-space:pre;overflow:auto;caret-color:#72d9c7}
+.workspace-editor:focus{box-shadow:inset 2px 0 #5ccdbb}
+.workspace-editor:disabled{opacity:.72}
+.workspace-save-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border-top:1px solid var(--line);background:rgba(10,25,30,.72)}
+.workspace-save-bar>span{flex:1;min-width:180px;color:var(--muted);font-size:9px;line-height:1.45}
+.workspace-save-bar button{white-space:nowrap}
+@media(max-width:760px){.editor-code-view{max-height:52vh;min-height:280px}.workspace-editor{min-height:280px;padding-left:8px;padding-right:8px;font-size:8px}.workspace-save-bar{align-items:stretch}.workspace-save-bar>span{flex-basis:100%}.workspace-save-bar button{flex:1;justify-content:center}}

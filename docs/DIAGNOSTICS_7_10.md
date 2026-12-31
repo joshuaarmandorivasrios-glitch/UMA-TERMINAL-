@@ -44,7 +44,7 @@ Las rutas críticas de modificación, borrado, backup, restauración y auditorí
 - Runtime local, Agent Bridge, scheduler, registro de proyectos, Git workspace, diagnósticos, consola local y terminal PTY tienen pruebas automatizadas.
 - La consola web se ejecuta localmente en el dispositivo: API en 127.0.0.1:4174 y Vite de desarrollo en 127.0.0.1:5173. Vercel no es necesario para el runtime ni la vista previa.
 - La terminal PTY es una sesión real del operador local; no es una simulación ni un shell entregado al Agent Bridge.
-- El workspace web lista y lee archivos permitidos; sigue siendo de solo lectura. Git en la web expone consultas; las mutaciones sensibles quedan en CLI con confirmación.
+- El workspace web lista, lee y permite solicitar escrituras de archivos de texto pequeños como trabajos pendientes; compara SHA-256 y exige aprobación humana en Termux. Git en la web sigue siendo de consulta.
 - El Project Runner detecta tareas para Node.js (npm, pnpm, Yarn y Bun), Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make. Ejecuta argv sin shell=True, solo tras seleccionar una tarea, con límites de tiempo en run/exec. No instala paquetes automáticamente.
 - El diagnóstico local ahora comprueba la presencia del Project Runner y módulos centrales, y verifica la integridad de la cadena de auditoría existente sin sobrescribir registros dañados.
 - UMA ofrece detección de gestores de paquetes, planes de herramientas de desarrollo y entornos Linux rootless opcionales. Esas capas son adaptadores al sistema disponible, no un kernel Linux propio ni root real de Android.

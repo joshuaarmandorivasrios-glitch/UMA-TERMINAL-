@@ -1,4 +1,5 @@
 import json
+import hashlib
 from unittest.mock import patch
 import tempfile
 import threading
@@ -20,6 +21,10 @@ class FakeBridge:
     def post(self, path, payload):
         if path.endswith("/cancel"):
             return {"job": {"status": "cancelled"}}
+        if path == "/v1/jobs":
+            self.submissions.append(payload)
+            return {"job": {"id": "b" * 24, "status": "approval_required"},
+                    "pending_approval": {"index": 0}}
         raise RuntimeError("ruta no disponible")
 
     def get(self, path):
@@ -29,7 +34,8 @@ class FakeBridge:
             return {"counts": {"queued": 2, "running": 1, "completed": 7}, "max_active": 100, "max_workers": 2}
         if path == "/health":
             return {"name": "UMA Agent Bridge", "version": "4", "status": "ready",
-                    "project": "/private/project/path"}
+                    "project": "/private/project/path",
+                    "project_fingerprint": getattr(self, "project_fingerprint", "")}
         if path.startswith("/v1/jobs"):
             return {"jobs": [{
                 "id": "job-123",
@@ -81,6 +87,10 @@ class ConsoleTests(unittest.TestCase):
         self.project = self.projects.add("Proyecto real", str(self.project_root))
         self.terminal = TerminalManager(self.root, state_dir=self.state / "terminal", project_registry=self.projects)
         self.bridge = FakeBridge()
+        self.bridge.submissions = []
+        self.bridge.project_fingerprint = hashlib.sha256(
+            str(self.project_root.resolve()).encode("utf-8")
+        ).hexdigest()
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
             make_handler(self.dist, self.bridge, self.terminal, self.projects,
@@ -181,6 +191,63 @@ class ConsoleTests(unittest.TestCase):
         status, raw = self.request("/api/workspace/read" + query + "&path=main.py")
         self.assertEqual(status, 200)
         self.assertIn("real project", json.loads(raw)["content"])
+
+    def test_workspace_write_creates_exact_approval_job_without_writing_in_browser(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        digest = hashlib.sha256(b"print('real project')").hexdigest()
+        status, raw = self.request(
+            "/api/workspace/write", "POST", headers,
+            {"project_id": self.project["id"], "path": "main.py",
+             "text": "print('edited safely')", "expected_sha256": digest}
+        )
+        self.assertEqual(status, 202, raw.decode("utf-8"))
+        result = json.loads(raw)
+        self.assertEqual(result["status"], "approval_required")
+        self.assertTrue(result["approval_required"])
+        self.assertEqual(result["job_id"], "b" * 24)
+        self.assertEqual(len(self.bridge.submissions), 1)
+        step = self.bridge.submissions[0]["steps"][0]
+        self.assertEqual(step["op"], "write")
+        self.assertEqual(step["path"], "main.py")
+        self.assertEqual(step["expected_sha256"], digest)
+        self.assertEqual((self.project_root / "main.py").read_text(encoding="utf-8"),
+                         "print('real project')")
+
+    def test_workspace_write_rejects_stale_file_digest(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        status, raw = self.request(
+            "/api/workspace/write", "POST", headers,
+            {"project_id": self.project["id"], "path": "main.py",
+             "text": "stale edit", "expected_sha256": "a" * 64}
+        )
+        self.assertEqual(status, 409, raw.decode("utf-8"))
+        self.assertEqual(self.bridge.submissions, [])
+
+    def test_workspace_write_rejects_project_not_bound_to_agent_bridge(self):
+        other_root = self.root / "other-project"
+        other_root.mkdir()
+        (other_root / "main.py").write_text("other", encoding="utf-8")
+        other = self.projects.add("Otro proyecto", str(other_root))
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        digest = hashlib.sha256(b"other").hexdigest()
+        status, raw = self.request(
+            "/api/workspace/write", "POST", headers,
+            {"project_id": other["id"], "path": "main.py",
+             "text": "should not be sent", "expected_sha256": digest}
+        )
+        self.assertEqual(status, 409, raw.decode("utf-8"))
+        self.assertEqual(self.bridge.submissions, [])
+
+    def test_workspace_write_requires_same_local_origin(self):
+        digest = hashlib.sha256(b"print('real project')").hexdigest()
+        status, _ = self.request(
+            "/api/workspace/write", "POST",
+            {"Content-Type": "application/json"},
+            {"project_id": self.project["id"], "path": "main.py",
+             "text": "no origin", "expected_sha256": digest}
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(self.bridge.submissions, [])
 
     def test_terminal_delete_endpoint_removes_session_history(self):
         session = self.terminal.create(title="API borrar")

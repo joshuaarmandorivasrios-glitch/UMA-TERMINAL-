@@ -227,6 +227,15 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertNotIn("approved", current)
         self.assertFalse((self.root / "expired.txt").exists())
 
+    def test_write_rejects_malformed_expected_sha256(self):
+        for value in ("bad", "a" * 63, "g" * 64, 123):
+            with self.subTest(value=value):
+                with self.assertRaises(AgentError):
+                    self.runtime._validate_step({
+                        "op": "write", "path": "file.txt", "text": "safe",
+                        "expected_sha256": value
+                    })
+
     def test_write_requires_exact_approval_and_backup_on_overwrite(self):
         job = self.runtime.submit("crear archivo", [{"op": "write", "path": "a.txt", "text": "uno"}])
         job = self.wait_status(job["id"], "approval_required")

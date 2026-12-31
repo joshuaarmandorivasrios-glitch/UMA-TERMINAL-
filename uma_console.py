@@ -1,4 +1,4 @@
-"""Consola web local de solo lectura para UMA.
+"""Consola web local de UMA con lectura y solicitudes de escritura aprobables.
 
 Sirve el build de Vite y expone una API same-origin que consulta Agent Bridge.
 Nunca entrega tokens al navegador ni expone endpoints de aprobación/escritura.
@@ -464,7 +464,9 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                 return self._json(405, {"error": "consola de solo lectura; método no permitido"})
             parsed = urllib.parse.urlsplit(self.path)
             cancel_match = re.fullmatch(r"/api/jobs/([a-f0-9]{24})/cancel", parsed.path)
-            if parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active" or parsed.path == "/api/diagnostics/report" or cancel_match:
+            if (parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active"
+                    or parsed.path == "/api/diagnostics/report" or parsed.path == "/api/workspace/write"
+                    or cancel_match):
                 origin = self.headers.get("Origin", "")
                 host = self.headers.get("Host", "")
                 try:
@@ -479,7 +481,8 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(403, {"error": "origen local requerido"})
                 try:
                     size = int(self.headers.get("Content-Length", "0"))
-                    if size <= 0 or size > 20000:
+                    max_body = 300000 if parsed.path == "/api/workspace/write" else 20000
+                    if size <= 0 or size > max_body:
                         raise ValueError("cuerpo no válido")
                     data = json.loads(self.rfile.read(size).decode("utf-8"))
                     if not isinstance(data, dict):
@@ -489,6 +492,57 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                             return self._json(503, {"error": "Registro de proyectos no disponible"})
                         projects.refresh()
                         return self._json(200, projects.activate(data.get("project_id")))
+                    if parsed.path == "/api/workspace/write":
+                        if projects is None:
+                            return self._json(503, {"error": "Registro de proyectos no disponible"})
+                        project_id = data.get("project_id")
+                        relative = data.get("path")
+                        content = data.get("text")
+                        expected = data.get("expected_sha256")
+                        if (not isinstance(project_id, str) or not isinstance(relative, str)
+                                or not isinstance(content, str) or not isinstance(expected, str)
+                                or len(expected) != 64
+                                or any(ch not in "0123456789abcdef" for ch in expected)):
+                            return self._json(400, {"error": "Datos de edición no válidos"})
+                        if len(content.encode("utf-8")) > 262144:
+                            return self._json(413, {"error": "El archivo supera el límite de 256 KiB"})
+                        try:
+                            projects.refresh()
+                            project = projects.get(project_id)
+                            current = projects.workspace_read(project_id, relative)
+                        except ProjectError:
+                            return self._json(400, {"error": "No se pudo verificar el archivo del proyecto"})
+                        if current.get("sha256") != expected:
+                            return self._json(409, {"error": "El archivo cambió desde que lo abriste. Vuelve a cargarlo antes de editar."})
+                        try:
+                            health = bridge.get("/health")
+                        except RuntimeError:
+                            return self._json(503, {"error": "Agent Bridge no disponible; no se creó ninguna escritura"})
+                        project_fingerprint = __import__("hashlib").sha256(
+                            str(Path(project["path"]).expanduser().resolve()).encode("utf-8")
+                        ).hexdigest()
+                        if health.get("project_fingerprint") != project_fingerprint:
+                            return self._json(409, {"error": "Agent Bridge está vinculado a otro proyecto. Inícialo con la raíz correcta."})
+                        try:
+                            submitted = bridge.post("/v1/jobs", {
+                                "title": "Guardar archivo " + relative[:120],
+                                "steps": [{
+                                    "op": "write", "path": relative, "text": content,
+                                    "expected_sha256": expected
+                                }]
+                            })
+                        except RuntimeError:
+                            return self._json(503, {"error": "No se pudo crear la solicitud de guardado"})
+                        job = submitted.get("job", {})
+                        job_id = job.get("id")
+                        if (not isinstance(job_id, str) or len(job_id) != 24
+                                or job.get("status") not in ("queued", "approval_required")):
+                            return self._json(502, {"error": "El motor no confirmó la solicitud de escritura; revisa la cola local"})
+                        return self._json(202, {
+                            "job_id": job_id, "status": str(job.get("status")),
+                            "approval_required": True,
+                            "message": "Solicitud creada. Debes aprobar la escritura desde Termux."
+                        })
                     if parsed.path == "/api/diagnostics/report":
                         try:
                             item = diagnostics.report(data)
@@ -541,7 +595,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
 
 
 def main():
-    parser = argparse.ArgumentParser(description="UMA local read-only web console")
+    parser = argparse.ArgumentParser(description="UMA local operator console")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=4174)
     parser.add_argument("--dist", default=str(Path(__file__).parent / "web" / "console"))

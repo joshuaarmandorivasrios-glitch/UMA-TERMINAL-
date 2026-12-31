@@ -28,6 +28,17 @@ class LocalConsoleAssetTests(unittest.TestCase):
         self.assertIn('target: "http://127.0.0.1:4174"', config)
         self.assertNotIn('host: "0.0.0.0"', config)
 
+    def test_react_workspace_editor_uses_approval_gated_save_api(self):
+        app = (REACT / "src" / "App.tsx").read_text(encoding="utf-8")
+        self.assertIn("/api/workspace/write", app)
+        self.assertIn("expected_sha256", app)
+        self.assertIn("Solicitar guardado", app)
+        self.assertIn("agentctl approve", app)
+        self.assertIn("APROBACIÓN PENDIENTE", app)
+        css = (REACT / "src" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn(".workspace-editor", css)
+        self.assertIn(".workspace-save-bar", css)
+
     def test_launcher_uses_react_studio_and_local_ports(self):
         launcher = (ROOT / "uma-web.sh").read_text(encoding="utf-8")
         self.assertIn("npm ci --no-audit --no-fund", launcher)

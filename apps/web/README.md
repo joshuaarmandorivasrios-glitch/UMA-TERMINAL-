@@ -18,7 +18,7 @@ Abre Brave/Chrome en `http://127.0.0.1:5173`. La API local escucha en `http://12
 
 - Operations Studio: resumen, proyectos, workspace, Git, agentes, trabajos, actividad, seguridad y diagnósticos.
 - Terminal PTY local con xterm.js, ajuste de tamaño, ANSI, historial, varias sesiones y teclas táctiles.
-- Explorador de proyectos y lectura de archivos permitidos.
+- Explorador y editor de archivos de texto pequeños; los guardados se convierten en trabajos con aprobación humana local y verificación SHA-256.
 - Estado real de Agent Bridge; las funciones desconectadas se identifican como tales.
 - Cancelación cooperativa de trabajos; aprobaciones sensibles permanecen en el CLI local.
 
@@ -26,7 +26,7 @@ Abre Brave/Chrome en `http://127.0.0.1:5173`. La API local escucha en `http://12
 
 - Tanto Vite como la API escuchan solo en loopback. No cambies el host a `0.0.0.0` ni expongas puertos a LAN, Internet, túneles o proxies.
 - La terminal hereda los permisos del usuario Android/Linux; no es un sandbox del sistema operativo.
-- El workspace web sigue siendo de solo lectura; no es todavía un IDE con guardado de archivos desde el navegador.
+- El editor web no escribe directamente: solicita un trabajo de escritura, verifica la raíz autorizada y el SHA-256 del archivo; el operador debe aprobarlo desde Termux.
 - Git en la interfaz es de consulta; cambios Git sensibles se realizan desde el CLI con confirmación.
 - UMA funciona localmente sin Vercel, GitHub, ChatGPT ni servicios remotos. GitHub es repositorio/CI opcional, no runtime.
 - Esta vista web no equivale a una APK nativa. El proyecto Android, sus permisos, ciclo de vida, empaquetado e instalación deben construirse y probarse aparte.

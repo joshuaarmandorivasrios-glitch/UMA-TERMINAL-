@@ -35,7 +35,7 @@
 
 ## Git y workspace
 - La vista Git de la consola es de solo lectura. Las operaciones stage/commit/pull/push están disponibles por CLI; no hay UI para ramas, stash ni resolución de conflictos.
-- El explorador de workspace del Agent Bridge es de solo lectura; las escrituras y eliminaciones se presentan como trabajos con aprobación.
+- El explorador web puede solicitar escritura de archivos de texto pequeños como trabajos aprobables, con comprobación SHA-256 y verificación de que Agent Bridge esté ligado a la misma raíz. Las escrituras y eliminaciones del runtime requieren aprobación; la web no recibe el token humano.
 - NOVA-ALERT-1 no se incorpora ni modifica como parte de UMA. Su registro y ejecución requieren una decisión explícita posterior.
 - No se ha validado todavía el conjunto completo de funciones en una sesión prolongada de Android/Termux ni en equipos Windows.
 

@@ -229,6 +229,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(data["status"], "ready")
         self.assertNotIn("project", data)
+        self.assertRegex(data.get("project_fingerprint", ""), r"^[a-f0-9]{64}$")
         self.assertNotIn(str(self.root), json.dumps(data))
 
     def test_capabilities_endpoint_reports_host_without_claiming_windows(self):

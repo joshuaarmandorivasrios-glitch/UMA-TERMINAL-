@@ -28,6 +28,7 @@ Agent Bridge es independiente. Si se necesitan agentes y trabajos, inícialo des
 | `/api/projects` | GET | Proyectos registrados |
 | `/api/workspace/list` | GET | Lista segura de archivos del proyecto |
 | `/api/workspace/read` | GET | Lee texto permitido del proyecto |
+| `/api/workspace/write` | POST | Crea un trabajo de escritura pendiente de aprobación humana |
 | `/api/diagnostics` | GET | Diagnósticos locales |
 | `/api/diagnostics/report` | POST | Guarda un reporte local |
 | `/api/terminal/sessions` | GET/POST | Lista o crea una sesión PTY |
@@ -47,7 +48,7 @@ Las aprobaciones del Agent Runtime permanecen en el CLI local; el token humano n
 - Vite y la API escuchan solo en loopback; no admiten bind público.
 - Host/Origin se validan en la API; no hay CORS ni destinos arbitrarios.
 - Los proyectos se registran desde el CLI local.
-- El workspace web solo lista y lee texto pequeño; no guarda, borra ni ejecuta archivos.
+- El workspace web lista y lee texto pequeño. Puede solicitar una escritura como trabajo pendiente: verifica que el Agent Bridge use la misma raíz del proyecto, compara SHA-256 y exige aprobación humana local antes de modificar el archivo. El navegador nunca recibe el token de aprobación.
 - La terminal PTY ejecuta con los permisos del usuario local; no es un sandbox.
 - La API aplica límites, redacción de diagnósticos y cabeceras de seguridad.
 - No expongas los puertos a LAN, Internet, túneles ni proxies públicos.
