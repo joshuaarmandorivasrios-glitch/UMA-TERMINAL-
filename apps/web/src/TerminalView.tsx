@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import {
   Maximize2, Minimize2, Square, TerminalSquare, Wifi, WifiOff,
-  Plus, X, Pencil, RefreshCw, CircleDot, ArrowUp, ArrowDown, ArrowLeft, ArrowRight
+  Plus, X, Pencil, RefreshCw, CircleDot, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Trash2
 } from "lucide-react";
 
 type Session = { id: string; title: string; status: string; created: number; updated: number; project_id?: string | null; project_name?: string | null };
@@ -301,6 +301,26 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
     }
   };
 
+  const remove = async (session: Session) => {
+    if (!window.confirm("¿Borrar definitivamente " + session.title + "? Se detendrá si sigue activa y se eliminará su historial local.")) return;
+    setBusy(true);
+    try {
+      await api("/api/terminal/delete", "POST", { id: session.id });
+      const remaining = sessions.filter((item) => item.id !== session.id);
+      setSessions(remaining);
+      if (activeId === session.id) {
+        const next = remaining.find((item) => item.status === "running") || remaining[0];
+        setActiveId(next?.id || "");
+        setConnected(next?.status === "running");
+      }
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo borrar la sesión.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const refreshSessions = async () => {
     setRefreshing(true);
     try { await refresh(); setError(""); }
@@ -347,7 +367,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
             <CircleDot size={11} className={item.status === "running" ? "tab-running" : "tab-stopped"}/>
             <span>{item.title}</span>
           </button>
-          <button className="terminal-tab-close" onClick={() => void close(item)} title="Cerrar sesión"><X size={12}/></button>
+          <button className="terminal-tab-close" onClick={() => void close(item)} title="Cerrar sesión"><X size={12}/></button>\n          <button className="terminal-tab-close" onClick={() => void remove(item)} title="Borrar sesión e historial" disabled={busy}><Trash2 size={12}/></button>
         </div>)}
       </div>
       <button className="terminal-refresh" onClick={() => void refreshSessions()} disabled={refreshing} title="Actualizar sesiones"><RefreshCw size={14}/></button>
