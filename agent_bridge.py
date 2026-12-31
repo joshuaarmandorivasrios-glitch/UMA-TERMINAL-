@@ -24,6 +24,8 @@ def _credential_parent(path, create=False):
     path = Path(os.path.abspath(os.fspath(Path(path).expanduser())))
     if path.name in ("", ".", "..") or "/" in path.name or "\0" in path.name:
         raise ValueError("Nombre de credencial no válido")
+    if not create and not path.parent.exists():
+        raise FileNotFoundError(str(path.parent))
     try:
         fd = AgentRuntime._open_absolute_directory(path.parent, create=create)
     except (AgentError, OSError):
