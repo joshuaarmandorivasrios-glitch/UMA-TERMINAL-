@@ -370,7 +370,7 @@ export default function App() {
             <button className="primary-btn" onClick={() => openSection("workspace")}><Code2 size={16}/> Abrir espacio de código</button>
           </div>
 
-          {noticeVisible && <div className="notice-banner"><div className="notice-symbol"><Radio size={16}/></div><div><strong>{bridgeStatus.connected ? "Conexión local activa · solo lectura" : "Consola local sin nodo conectado"}</strong><span>{bridgeStatus.connected ? "Estado, trabajos y eventos consultados desde Agent Bridge. Las aprobaciones siguen siendo exclusivas del operador en Termux." : `${bridgeError}`}</span></div><button className="icon-btn" onClick={() => setNoticeVisible(false)} aria-label="Cerrar aviso"><X size={16}/></button></div>}
+          {noticeVisible && <div className="notice-banner"><div className="notice-symbol"><Radio size={16}/></div><div><strong>{bridgeStatus.connected ? "Conexión local activa · solo lectura" : "Consola local sin nodo conectado"}</strong><span>{bridgeStatus.connected ? (bridgeError || "Estado, trabajos y eventos consultados desde Agent Bridge. Las aprobaciones siguen siendo exclusivas del operador en Termux.") : bridgeError}</span></div><button className="icon-btn" onClick={() => setNoticeVisible(false)} aria-label="Cerrar aviso"><X size={16}/></button></div>}
 
           {section === "overview" && <>
             <div className="stats-grid">
