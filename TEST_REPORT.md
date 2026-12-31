@@ -262,7 +262,7 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Cerrar una sesión conserva su historial; borrarla elimina el registro local y aclara que no modifica archivos del proyecto.
 - Se endureció el inicio PTY: si falla la resolución de shell, el ajuste del terminal o el arranque del proceso, se cierran los descriptores y se termina el proceso parcial cuando corresponda.
 - La entrada PTY rechaza tipos que no sean texto antes de codificarlos.
-- Se añadieron dos pruebas: cierre de descriptores ante fallo de shell y rechazo de entrada no textual.
+- Se añadieron pruebas de regresión para liberación de descriptores ante fallo de inicio, rechazo de entrada no textual, límite del buffer de salida y cursor antiguo truncado; también se añadió una prueba HTTP para la validación de tipo de entrada.
 - Commits de este bloque: `21bd1ad731340a1ae6988e216fb1d7adf95f3bd8`, `c7fdfdb6ddcaeadc745471678d1600c8ade3ab37`, `882e9a146fcc89e01790ff377ea0ad18144bd766`, `12c2398a8d030e9f07a7a0eee825cb3ea7502a20`, `a03c451f5df480e363ae0d71effde92d1d81529d`, `7a092da432f98eb80f476afaa45e8c2fdc6e5527`, `dd48c4f49c29326468589b5b24dec8760eae033c`, `8443c80c02062fbdc18ad8f5b47a17321a3059d3`.
 - **Validación pendiente:** UMA Web Console Build run 296 y UMA Agent Bridge Tests run 339 terminaron en `startup_failure`, sin jobs ejecutados. El estado Vercel continúa limitado por cuota de builds. Las pruebas añadidas no se han ejecutado en Termux ni en un runner válido; no se declara aprobación.
 
