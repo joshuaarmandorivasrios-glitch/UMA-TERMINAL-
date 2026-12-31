@@ -16,7 +16,9 @@ from pathlib import Path
 
 def inspect_token(path: Path):
     """Valida un token privado sin seguir symlinks ni devolver su contenido."""
-    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    if not hasattr(os, "O_NOFOLLOW"):
+        return False, "el sistema no permite abrir sin seguir enlaces", None
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | os.O_NOFOLLOW
     try:
         fd = os.open(str(path), flags)
     except FileNotFoundError:
@@ -77,7 +79,8 @@ def diagnose(state: Path, root: Path):
     def add(level, label, detail):
         results.append((level, label, detail))
 
-    if state.is_symlink():
+    state_safe = not state.is_symlink()
+    if not state_safe:
         add("ERROR", "Carpeta de estado", "La ruta de estado es un enlace simbólico.")
     elif state.exists() and state.is_dir():
         add("OK", "Carpeta de estado", "Disponible.")
@@ -93,20 +96,29 @@ def diagnose(state: Path, root: Path):
             "Código " + filename,
             "Encontrado." if (root / filename).is_file() else "Falta el archivo.")
 
+    token_results = {}
     for label, filename in (("Token Agent Bridge", "agent.token"),
                             ("Token de aprobación", "agent-approval.token")):
-        ok, detail, _ = inspect_token(state / filename)
+        if state_safe:
+            ok, detail, token_value = inspect_token(state / filename)
+        else:
+            ok, detail, token_value = False, "carpeta de estado insegura", None
+        token_results[filename] = token_value
         add("OK" if ok else "ERROR", label, detail + ". Nunca se muestra el contenido.")
 
     agent_url = os.environ.get("UMA_AGENT_URL", "http://127.0.0.1:8766")
-    parsed = urllib.parse.urlsplit(agent_url)
-    if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost") or parsed.path not in ("", "/"):
-        add("ERROR", "Dirección Agent Bridge", "UMA_AGENT_URL debe apuntar a una dirección HTTP loopback.")
-        agent_port = 8766
-    else:
-        agent_port = parsed.port or 80
+    try:
+        parsed = urllib.parse.urlsplit(agent_url)
+        valid_url = (parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost")
+                     and parsed.path in ("", "/") and not parsed.username and not parsed.password
+                     and not parsed.query and not parsed.fragment and (parsed.port is None or 1 <= parsed.port <= 65535))
+    except ValueError:
+        valid_url = False
+    if not valid_url:
+        add("ERROR", "Dirección Agent Bridge", "UMA_AGENT_URL debe apuntar a una dirección HTTP loopback válida.")
+        agent_url = "http://127.0.0.1:8766"
 
-    ok, _, token = inspect_token(state / "agent.token")
+    ok, _, token = inspect_token(state / "agent.token") if state_safe else (False, "", None)
     if ok and token:
         try:
             health = request_json(agent_url.rstrip("/") + "/health", token)
