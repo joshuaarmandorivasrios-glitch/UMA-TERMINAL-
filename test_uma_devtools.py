@@ -43,8 +43,16 @@ class DevToolsTests(unittest.TestCase):
 
     def test_profile_ready_requires_all_required_tools(self):
         def which(name):
+            # pip se consulta mediante el mismo intérprete Python; su presencia
+            # en PATH no demuestra que el módulo pip esté instalado.
             return "/bin/" + name if name in ("python3", "git") else None
-        report = dev.inspect_profile("python", which=which, runner=lambda *a, **k: Result(stdout="ok"))
+
+        def runner(args, **kwargs):
+            if "-m" in args and "pip" in args:
+                return Result(stderr="No module named pip", returncode=1)
+            return Result(stdout="ok")
+
+        report = dev.inspect_profile("python", which=which, runner=runner)
         self.assertFalse(report["ready"])
         self.assertEqual(report["missing_required"], ["pip"])
 
