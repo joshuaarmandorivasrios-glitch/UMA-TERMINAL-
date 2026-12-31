@@ -28,6 +28,11 @@ class LocalConsoleAssetTests(unittest.TestCase):
                 self.assertIn(endpoint, js)
         self.assertNotIn("innerHTML", js)
         self.assertNotIn("eval(", js)
+        self.assertIn('sessions.filter(s=>s.status==="running")', js)
+        self.assertIn('/api/terminal/close', js)
+        self.assertIn('/api/terminal/delete', js)
+        self.assertIn("Historial de terminales", js)
+        self.assertIn("Terminal cerrada", js)
 
     def test_launcher_does_not_require_node_or_remote_host(self):
         launcher = (ROOT / "uma-web.sh").read_text(encoding="utf-8")
