@@ -103,6 +103,18 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertTrue(self.root.is_dir())
         self.assertTrue(self.state.is_dir())
 
+    def test_runtime_rejects_symlinked_state_parent_directory(self):
+        real_parent = self.root.parent / "real-state-parent"
+        real_parent.mkdir()
+        linked_parent = self.root.parent / "linked-state-parent"
+        try:
+            linked_parent.symlink_to(real_parent, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AgentError):
+            AgentRuntime(self.root, linked_parent / "uma-state", self.token)
+        self.assertFalse((real_parent / "uma-state").exists())
+
     def test_runtime_rejects_symlinked_state_directory(self):
         outside = Path(self.tmp.name) / "outside-state"
         outside.mkdir()
