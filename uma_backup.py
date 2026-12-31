@@ -13,6 +13,7 @@ import os
 import secrets
 import stat
 import tarfile
+import tempfile
 from pathlib import Path, PurePosixPath
 
 MAX_ARCHIVE_BYTES = 200 * 1024 * 1024
@@ -32,7 +33,7 @@ def _require_safe_dirfd():
         raise BackupError("El sistema no permite restaurar con operaciones relativas seguras")
 
 
-def _open_directory(path):
+def _open_directory(path, create=False):
     """Open every absolute path component without following symlinks."""
     absolute = Path(os.path.abspath(os.fspath(path)))
     fd = os.open(os.path.sep, _DIR_FLAGS)
@@ -40,7 +41,16 @@ def _open_directory(path):
         for part in absolute.parts[1:]:
             if part in ("", ".", ".."):
                 raise BackupError("Ruta de directorio no válida")
-            next_fd = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            try:
+                next_fd = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(part, 0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                next_fd = os.open(part, _DIR_FLAGS, dir_fd=fd)
             os.close(fd)
             fd = next_fd
         return fd
@@ -65,11 +75,10 @@ def _open_regular_at(parent_fd, name, max_bytes, message):
         raise
 
 
-def _verify_checksum(archive_fd, parent_fd, archive_name):
-    checksum_fd = _open_regular_at(
-        parent_fd, archive_name + ".sha256", 4096,
-        "El checksum debe ser un archivo regular pequeño y seguro",
-    )
+def _verified_archive_snapshot(archive_fd, parent_fd, archive_name):
+    """Copy and verify one immutable snapshot; extraction uses these exact bytes."""
+    checksum_fd = _open_regular_at(parent_fd, archive_name + ".sha256", 4096,
+                                  "El checksum debe ser un archivo regular pequeño y seguro")
     try:
         raw = os.read(checksum_fd, 4097)
         if len(raw) > 4096:
@@ -82,16 +91,36 @@ def _verify_checksum(archive_fd, parent_fd, archive_name):
         os.close(checksum_fd)
     if not fields or len(fields[0]) != 64 or any(ch not in "0123456789abcdefABCDEF" for ch in fields[0]):
         raise BackupError("El checksum no tiene un formato válido")
+    before = os.fstat(archive_fd)
+    if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_ARCHIVE_BYTES:
+        raise BackupError("El respaldo debe ser un archivo regular dentro del límite permitido")
+    snapshot = tempfile.TemporaryFile(mode="w+b")
     digest = hashlib.sha256()
-    os.lseek(archive_fd, 0, os.SEEK_SET)
-    while True:
-        chunk = os.read(archive_fd, 1024 * 1024)
-        if not chunk:
-            break
-        digest.update(chunk)
-    os.lseek(archive_fd, 0, os.SEEK_SET)
-    if not hmac.compare_digest(digest.hexdigest(), fields[0].lower()):
-        raise BackupError("El checksum del respaldo no coincide")
+    total = 0
+    try:
+        os.lseek(archive_fd, 0, os.SEEK_SET)
+        while True:
+            chunk = os.read(archive_fd, 1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_ARCHIVE_BYTES:
+                raise BackupError("El archivo de respaldo supera el límite permitido")
+            digest.update(chunk)
+            snapshot.write(chunk)
+        after = os.fstat(archive_fd)
+        before_id = (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+        after_id = (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+        if before_id != after_id or total != before.st_size:
+            raise BackupError("El respaldo cambió durante su verificación")
+        if not hmac.compare_digest(digest.hexdigest(), fields[0].lower()):
+            raise BackupError("El checksum del respaldo no coincide")
+        snapshot.flush()
+        snapshot.seek(0)
+        return snapshot
+    except Exception:
+        snapshot.close()
+        raise
 
 
 def _safe_members(bundle):
@@ -230,8 +259,8 @@ def restore_archive(archive_path, state_path):
             archive_parent_fd, archive_input.name, MAX_ARCHIVE_BYTES,
             "El respaldo debe ser un archivo regular seguro dentro del límite permitido",
         )
-        _verify_checksum(archive_fd, archive_parent_fd, archive_input.name)
-        state_parent_fd = _open_directory(state_input.parent)
+        snapshot = _verified_archive_snapshot(archive_fd, archive_parent_fd, archive_input.name)
+        state_parent_fd = _open_directory(state_input.parent, create=True)
         try:
             existing = os.stat(state_input.name, dir_fd=state_parent_fd, follow_symlinks=False)
         except FileNotFoundError:
@@ -244,10 +273,9 @@ def restore_archive(archive_path, state_path):
         os.mkdir(stage_name, 0o700, dir_fd=state_parent_fd)
         stage_fd = os.open(stage_name, _DIR_FLAGS, dir_fd=state_parent_fd)
         try:
-            with os.fdopen(os.dup(archive_fd), "rb") as archive_stream:
-                with tarfile.open(fileobj=archive_stream, mode="r:gz") as bundle:
-                    entries = _safe_members(bundle)
-                    _extract_to_stage(bundle, entries, stage_fd)
+            with tarfile.open(fileobj=snapshot, mode="r:gz") as bundle:
+                entries = _safe_members(bundle)
+                _extract_to_stage(bundle, entries, stage_fd)
             os.fchmod(stage_fd, 0o700)
             os.fsync(stage_fd)
         finally:
@@ -288,6 +316,8 @@ def restore_archive(archive_path, state_path):
                 except OSError:
                     pass
             os.close(state_parent_fd)
+        if "snapshot" in locals():
+            snapshot.close()
         if archive_fd is not None:
             os.close(archive_fd)
         os.close(archive_parent_fd)
