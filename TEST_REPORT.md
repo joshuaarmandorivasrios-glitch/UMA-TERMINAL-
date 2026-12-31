@@ -281,3 +281,13 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadieron tres regresiones: rechazo de archivos grandes antes de leer contenido, rechazo de destinos no regulares y rechazo de bytes NUL/rutas con barra invertida.
 - Pruebas de proyecto en el archivo: 9. No se han ejecutado todavía; GitHub Actions run 346 terminó en `startup_failure` y no creó jobs. Vercel sigue limitado por cuota de builds. No declarar validación aprobada.
 - Commits: `9adde5f108007cc11b154d3b7a9f662433715165`, `9967f7bf0dffd2d7ce4c6acd8bc5d5c76caf515a`, `c4f4fb0186f72f00e82171e913b3fd6c6ec0474c`, `18ec6db20716f83d9ac5af397caf8f3ae1bb38f3`.
+
+
+### Catálogo de agentes: persistencia privada y recuperación — 2026-12-30
+- El registro local ahora carga sólo JSON regular acotado a 64 KiB y evita seguir enlaces simbólicos cuando la plataforma ofrece `O_NOFOLLOW`.
+- Los datos cargados se validan por perfil y tipo; estructuras corruptas o campos inesperados se descartan sin romper el catálogo.
+- Las actualizaciones se escriben en un temporal exclusivo, con permisos privados, `fsync` y reemplazo atómico.
+- Los ejecutables configurados rechazan entradas vacías, demasiado largas o con byte NUL.
+- Se añadieron pruebas de recuperación ante JSON malformado y permisos/limpieza del archivo temporal. El archivo de pruebas de agentes contiene 6 pruebas.
+- Validación pendiente: GitHub Actions run 346 no inició ningún job (`startup_failure`); las pruebas no se han ejecutado localmente en Termux. No declarar aprobadas.
+- Commits: `01da7e614d07723d84de464e827296d13766fa23`, `02e3451ad5524b12d29294324f404127350f43ad`, `2467bf0f58988499612ffa340ae6a8c03a41a3c6`, `378d9374b095af345b92cb647860d8089f3dc9ff`.
