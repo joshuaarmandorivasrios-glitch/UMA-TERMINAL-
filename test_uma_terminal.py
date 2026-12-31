@@ -55,7 +55,7 @@ class TerminalManagerTests(unittest.TestCase):
 
     def test_output_buffer_stays_bounded_and_old_cursor_is_marked_truncated(self):
         session = self.manager.create()
-        self.manager.write(session["id"], "head -c 320000 /dev/zero | tr '\\000' x\\r")
+        self.manager.write(session["id"], "head -c 320000 /dev/zero | base64\r")
         deadline = time.time() + 10
         truncated = False
         while time.time() < deadline:
