@@ -42,3 +42,8 @@
 ## Toolchain de desarrollo
 - Los perfiles de desarrollo diagnostican herramientas del host y generan planes de instalación revisables. No instalan ni actualizan herramientas automáticamente.
 - Los perfiles y nombres de paquetes son una base práctica, no garantía de disponibilidad en cada repositorio, arquitectura o versión de distribución.
+
+
+## Interfaz de operador
+- Los flujos de renombrar, cerrar y borrar sesiones PTY, así como cancelar trabajos, usan diálogos propios adaptables a pantallas táctiles en lugar de confirmaciones nativas del navegador.
+- La terminal mantiene el límite de tres sesiones activas y hasta 20 registros históricos. La salida PTY se consulta periódicamente; no se garantiza todavía el comportamiento perfecto de todas las aplicaciones TUI.
