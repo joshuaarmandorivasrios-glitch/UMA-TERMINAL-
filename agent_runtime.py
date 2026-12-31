@@ -235,24 +235,36 @@ class AgentRuntime:
         return loaded
 
     def _save(self):
-        raw = json.dumps(self.jobs, ensure_ascii=False, indent=2).encode("utf-8")
-        if len(raw) > MAX_JOBS_FILE_BYTES:
-            raise AgentError("El registro de trabajos alcanzó el límite de almacenamiento")
-        tmp = self.jobs_file.with_suffix(".tmp")
-        with tmp.open("wb") as stream:
-            stream.write(raw)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.jobs_file)
-        try:
-            descriptor = os.open(str(self.state), os.O_RDONLY)
+        # Serialize snapshots and use a unique temporary file per write. Workers
+        # and cancellation can save concurrently, so a shared ".tmp" path is unsafe.
+        with self.lock:
+            raw = json.dumps(self.jobs, ensure_ascii=False, indent=2).encode("utf-8")
+            if len(raw) > MAX_JOBS_FILE_BYTES:
+                raise AgentError("El registro de trabajos alcanzó el límite de almacenamiento")
+            descriptor, tmp_name = tempfile.mkstemp(
+                prefix=".agent-jobs-", suffix=".tmp", dir=str(self.state)
+            )
             try:
-                os.fsync(descriptor)
+                with os.fdopen(descriptor, "wb") as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.chmod(tmp_name, 0o600)
+                os.replace(tmp_name, self.jobs_file)
+                try:
+                    directory_fd = os.open(str(self.state), os.O_RDONLY)
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+                except OSError:
+                    pass
             finally:
-                os.close(descriptor)
-        except OSError:
-            pass
+                try:
+                    if os.path.exists(tmp_name):
+                        os.unlink(tmp_name)
+                except OSError:
+                    pass
 
     def _event(self, job_id, kind, detail):
         item = {"time": time.time(), "job_id": job_id, "type": kind,
