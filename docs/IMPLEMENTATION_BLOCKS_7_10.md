@@ -98,11 +98,11 @@ El AgentRuntime ahora ofrece un kill switch persistente en el directorio de esta
 ### Pendiente antes de declarar completos los bloques 7–10
 - Identidad criptográfica por agente, scopes por operación y cuotas independientes por agente/proyecto. Hoy existe un token de agente por instancia/proyecto y límites compartidos del runtime.
 - Identidad independiente del solicitante y cuotas por agente: las aprobaciones ya son de un solo uso, caducan a los cinco minutos y se ligan a job, proyecto, índice y huella; todavía no incorporan una identidad criptográfica separada del agente solicitante.
-- Manifiesto firmado/autenticado de respaldos, cifrado opcional y pruebas de recuperación completa en Termux. El comando de backup ahora exige detener los servicios y la restauración rechaza archivos de respaldo/checksum enlazados simbólicamente y destinos raíz.
+- Manifiesto firmado/autenticado de respaldos, cifrado opcional y pruebas de recuperación completa en Termux. El comando de backup exige detener los servicios. La restauración ahora abre archivo/checksum y destino con descriptores, verifica una instantánea exacta del respaldo, extrae en staging privado, limita rutas/entradas/tamaño y cambia el estado mediante rename relativo con rollback.
 - MCP validado con un cliente/SDK real; el adaptador actual tiene pruebas internas y solo transporte stdio local.
 - Flujos declarativos con zona horaria, calendario/DST, condiciones, reintentos e idempotencia durable de extremo a extremo. El scheduler actual es de intervalos fijos y política at-most-once conservadora.
-- Los dos diagnósticos generales estáticos están completados y sus hallazgos principales corregidos. El runtime y el scheduler validan registros persistidos con límites de tamaño y compactan historial/salidas. La matriz CI 52978804558 terminó en success en Python 3.9, 3.11 y 3.14; la build web 52978379143 también terminó en success. Sigue pendiente la validación manual en Termux/Android/Brave.
-- Validación automatizada completa en GitHub Actions y validación local en Android/Termux/Brave. Los diagnósticos estáticos ya están documentados en `docs/DIAGNOSTICS_7_10.md`.
+- Los dos diagnósticos generales estáticos están actualizados en `docs/DIAGNOSTICS_7_10.md`. La matriz CI 52995620648 terminó en success en Python 3.9, 3.11 y 3.14; la build web 52979284877 también terminó en success. Sigue pendiente la validación manual en Termux/Android/Brave.
+- Validación automatizada completa en GitHub Actions; la suite local en Termux y la validación manual en Android/Brave siguen pendientes. Los dos diagnósticos estáticos actualizados están en `docs/DIAGNOSTICS_7_10.md`.
 - Backend ConPTY y aplicación Android nativa quedan fuera de la validación actual; no se declaran implementados.
 
 El checksum SHA-256 detecta corrupción accidental, pero no demuestra autenticidad frente a alguien que puede reemplazar el respaldo y su archivo .sha256. La restauración segura no equivale a un backup cifrado o firmado.
@@ -111,15 +111,16 @@ El checksum SHA-256 detecta corrupción accidental, pero no demuestra autenticid
 ## Estado actualizado al 31-12-2026
 
 ### Validación automatizada verificada
-- Agent Bridge Tests run 52979478686: éxito completo en Python 3.9, 3.11 y 3.14.
-- Incluye compilación de módulos, runtime, Agent Bridge, registro de proyectos, Git workspace, agentes, diagnósticos, consola local, PTY, relay, capacidades, auditoría, restauración de respaldos, MCP, scheduler y sintaxis Bash.
+- Agent Bridge Tests run 52995620648: éxito completo en Python 3.9, 3.11 y 3.14.
+- Incluye compilación de módulos, runtime, Agent Bridge, registro de proyectos, Git workspace, agentes, diagnósticos, consola local, PTY, relay, capacidades, auditoría con bloqueo entre instancias, restauración de respaldos, MCP, scheduler, Project Runner multi-lenguaje y sintaxis Bash.
 - Web Console Build run 52978379143: TypeScript y Vite build aprobados.
 - La rama de trabajo permanece separada de main; no se ha hecho merge ni despliegue.
 
 ### Estado de las superficies
 - Consola web local y terminal PTY: implementadas y con CI aprobada; falta la validación manual del usuario en Termux/Brave.
 - Agent Bridge, runtime y scheduler: pruebas automatizadas aprobadas; falta prueba integral en el Samsung Android.
-- ChatGPT Companion: el complemento privado disponible sigue siendo Skills-only; aún no expone herramientas operativas ni está conectado al dispositivo.
+- ChatGPT Companion: existe el plugin privado UMA Companion v0.1.0 (plugins_6b35cbb243948191a1dac70932c60331), con cuatro Skills; sigue siendo Skills-only y aún no expone herramientas operativas ni está conectado al dispositivo. Se actualizará el mismo plugin después de la validación del núcleo Android.
+- Project Runner: detecta y ejecuta tareas seleccionadas de Node.js, Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make; usa argv sin shell y no instala dependencias automáticamente.
 - Android: el árbol del repositorio no contiene proyecto Gradle, AndroidManifest ni APK. El empaquetado nativo no está implementado.
 - Vercel y relay remoto: no forman parte del runtime local ni están desplegados.
 
