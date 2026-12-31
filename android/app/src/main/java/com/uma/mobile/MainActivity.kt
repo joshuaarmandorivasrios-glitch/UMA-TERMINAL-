@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     @Volatile private var shellActive = false
     @Volatile private var ptyFd = -1
     @Volatile private var shellPid = -1
+    @Volatile private var ptyGeneration = 0
     @Volatile private var terminalReady = false
     private var readerThread: Thread? = null
 
@@ -119,17 +120,23 @@ class MainActivity : Activity() {
             if (handles.size < 2 || handles[0] < 0 || handles[1] <= 0) {
                 throw IOException("El backend PTY no devolvió identificadores válidos")
             }
-            ptyFd = handles[0].toInt()
-            shellPid = handles[1].toInt()
-            shellActive = true
+            val fd = handles[0].toInt()
+            val pid = handles[1].toInt()
+            val generation = synchronized(this) {
+                ptyGeneration += 1
+                ptyFd = fd
+                shellPid = pid
+                shellActive = true
+                ptyGeneration
+            }
             Log.i("UMA_PTY", "PTY_STARTED")
             status.text = "PTY ACTIVA · ANDROID"
             writeTerminal("\r\nUMA Mobile · terminal local\r\nWorkspace privado: ${workspace.name}\r\n")
             readerThread = thread(name = "uma-android-pty-reader", isDaemon = true) {
                 val buffer = ByteArray(8192)
                 try {
-                    while (shellActive) {
-                        val count = NativePty.nativeRead(ptyFd, buffer)
+                    while (shellActive && ptyGeneration == generation) {
+                        val count = NativePty.nativeRead(fd, buffer)
                         if (count > 0) {
                             val chunk = String(buffer, 0, count, StandardCharsets.UTF_8)
                             if (chunk.contains("\r\nUMA_ANDROID_PTY_IO_OK\r\n")) {
@@ -147,12 +154,12 @@ class MainActivity : Activity() {
                 } catch (error: Exception) {
                     Log.e("UMA_PTY", "PTY_READ_FAILED", error)
                 } finally {
-                    releasePtyFromReader()
+                    releasePtyFromReader(generation, fd, pid)
                 }
             }
             writerExecutor.execute {
                 try {
-                    writeBytes("echo UMA_ANDROID_PTY_IO_OK\r".toByteArray(StandardCharsets.UTF_8))
+                    writeBytes(fd, generation, "echo UMA_ANDROID_PTY_IO_OK\r".toByteArray(StandardCharsets.UTF_8))
                 } catch (error: Exception) {
                     Log.w("UMA_PTY", "PTY_SELF_TEST_FAILED", error)
                 }
@@ -165,17 +172,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun writeBytes(bytes: ByteArray) {
-        val fd = ptyFd
-        if (!shellActive || fd < 0) return
+    private fun writeBytes(fd: Int, generation: Int, bytes: ByteArray) {
+        if (!shellActive || ptyGeneration != generation || fd < 0) return
         var offset = 0
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-        while (offset < bytes.size && shellActive && System.nanoTime() < deadline) {
+        while (offset < bytes.size && shellActive && ptyGeneration == generation &&
+            System.nanoTime() < deadline) {
             val written = NativePty.nativeWrite(fd, bytes.copyOfRange(offset, bytes.size))
             if (written < 0) throw IOException("La PTY rechazó la entrada")
             if (written == 0) Thread.sleep(8) else offset += written
         }
-        if (offset != bytes.size) throw IOException("Tiempo límite al enviar entrada")
+        if (ptyGeneration == generation && offset != bytes.size) {
+            throw IOException("Tiempo límite al enviar entrada")
+        }
     }
 
     private fun writeTerminal(value: String) {
@@ -185,13 +194,16 @@ class MainActivity : Activity() {
     }
 
     private fun stopShell() {
-        val fd = ptyFd
-        val pid = shellPid
-        shellActive = false
-        ptyFd = -1
-        shellPid = -1
-        if (fd >= 0 || pid > 0) {
-            try { NativePty.nativeClose(fd, pid) } catch (error: Exception) {
+        val handles = synchronized(this) {
+            ptyGeneration += 1
+            shellActive = false
+            val current = Pair(ptyFd, shellPid)
+            ptyFd = -1
+            shellPid = -1
+            current
+        }
+        if (handles.first >= 0 || handles.second > 0) {
+            try { NativePty.nativeClose(handles.first, handles.second) } catch (error: Exception) {
                 Log.w("UMA_PTY", "PTY_CLOSE_FAILED", error)
             }
         }
@@ -199,26 +211,35 @@ class MainActivity : Activity() {
         writeTerminal("\r\n[PTY detenida]\r\n")
     }
 
-    private fun releasePtyFromReader() {
-        if (!shellActive) return
-        val fd = ptyFd
-        val pid = shellPid
-        shellActive = false
-        ptyFd = -1
-        shellPid = -1
+    private fun releasePtyFromReader(generation: Int, fd: Int, pid: Int) {
+        val shouldClose = synchronized(this) {
+            if (ptyGeneration != generation || ptyFd != fd) {
+                false
+            } else {
+                shellActive = false
+                ptyFd = -1
+                shellPid = -1
+                true
+            }
+        }
+        if (!shouldClose) return
         if (fd >= 0 || pid > 0) {
             try { NativePty.nativeClose(fd, pid) } catch (_: Exception) {}
         }
-        mainHandler.post { status.text = "PTY DETENIDA" }
+        mainHandler.post {
+            if (ptyGeneration == generation) status.text = "PTY DETENIDA"
+        }
     }
 
     inner class TerminalBridge {
         @JavascriptInterface
         fun send(value: String) {
             val bytes = value.toByteArray(StandardCharsets.UTF_8)
+            val fd = ptyFd
+            val generation = ptyGeneration
             try {
                 writerExecutor.execute {
-                    try { writeBytes(bytes) } catch (error: Exception) {
+                    try { writeBytes(fd, generation, bytes) } catch (error: Exception) {
                         Log.w("UMA_PTY", "PTY_WRITE_FAILED", error)
                     }
                 }
@@ -228,7 +249,8 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun resize(rows: Int, columns: Int) {
             val fd = ptyFd
-            if (shellActive && fd >= 0) {
+            val generation = ptyGeneration
+            if (shellActive && fd >= 0 && ptyGeneration == generation) {
                 try { NativePty.nativeResize(fd, rows, columns) } catch (_: Exception) {}
             }
         }
