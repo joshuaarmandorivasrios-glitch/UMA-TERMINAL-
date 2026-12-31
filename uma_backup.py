@@ -24,20 +24,37 @@ class BackupError(RuntimeError):
     pass
 
 
-def _verify_checksum(archive: Path) -> None:
-    checksum = Path(str(archive) + ".sha256")
-    if checksum.is_symlink() or not checksum.is_file():
-        raise BackupError("El checksum debe ser un archivo regular, no un enlace")
+def _verify_checksum(archive_fd: int, checksum_path: Path) -> None:
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise BackupError("El sistema no permite verificar respaldos sin seguir enlaces")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        fields = checksum.read_text(encoding="ascii").strip().split()
+        checksum_fd = os.open(str(checksum_path), flags)
     except OSError:
-        raise BackupError("No se encontró el archivo de checksum") from None
+        raise BackupError("El checksum no se puede abrir de forma segura") from None
+    try:
+        info = os.fstat(checksum_fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            raise BackupError("El checksum debe ser un archivo regular pequeño")
+        raw = os.read(checksum_fd, 4097)
+        if len(raw) > 4096:
+            raise BackupError("El checksum supera el límite")
+        try:
+            fields = raw.decode("ascii").strip().split()
+        except UnicodeError:
+            raise BackupError("El checksum no tiene un formato válido") from None
+    finally:
+        os.close(checksum_fd)
     if not fields or len(fields[0]) != 64 or any(ch not in "0123456789abcdefABCDEF" for ch in fields[0]):
         raise BackupError("El checksum no tiene un formato válido")
     digest = hashlib.sha256()
-    with archive.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
+    os.lseek(archive_fd, 0, os.SEEK_SET)
+    while True:
+        chunk = os.read(archive_fd, 1024 * 1024)
+        if not chunk:
+            break
+        digest.update(chunk)
+    os.lseek(archive_fd, 0, os.SEEK_SET)
     if not hmac.compare_digest(digest.hexdigest(), fields[0].lower()):
         raise BackupError("El checksum del respaldo no coincide")
 
@@ -83,72 +100,84 @@ def restore_archive(archive_path, state_path):
     if archive_input.is_symlink():
         raise BackupError("El respaldo no puede ser un enlace simbólico")
     archive = archive_input.resolve(strict=True)
-    if not archive.is_file():
-        raise BackupError("El respaldo debe ser un archivo regular")
-    state_input = Path(state_path).expanduser()
-    if state_input.name in ("", ".", ".."):
-        raise BackupError("No se permite restaurar sobre la raíz del sistema")
-    if state_input.is_symlink():
-        raise BackupError("El destino de estado no puede ser un enlace simbólico")
-    parent = state_input.parent.resolve()
-    parent.mkdir(parents=True, exist_ok=True)
-    state = parent / state_input.name
-    if state == parent or state.is_symlink() or (state.exists() and not state.is_dir()):
-        raise BackupError("El destino de estado no es un directorio seguro")
-    if archive.stat().st_size > MAX_ARCHIVE_BYTES:
-        raise BackupError("El archivo de respaldo supera el límite permitido")
-    _verify_checksum(archive)
-
-    staging = Path(tempfile.mkdtemp(prefix="." + state.name + ".restore-", dir=str(parent)))
-    old = parent / ("." + state.name + ".previous-" + str(os.getpid()))
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise BackupError("El sistema no permite abrir respaldos sin seguir enlaces")
     try:
-        with tarfile.open(archive, "r:gz") as bundle:
-            entries = _safe_members(bundle)
-            for member, relative in entries:
-                target = staging.joinpath(*relative.parts)
-                if member.isdir():
-                    target.mkdir(parents=True, exist_ok=True, mode=0o700)
-                    continue
-                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                source = bundle.extractfile(member)
-                if source is None:
-                    raise BackupError("No se pudo leer un archivo del respaldo")
-                remaining = member.size
-                with source, target.open("xb") as output:
-                    while remaining:
-                        chunk = source.read(min(1024 * 1024, remaining))
-                        if not chunk:
-                            raise BackupError("El respaldo terminó antes de completar un archivo")
-                        output.write(chunk)
-                        remaining -= len(chunk)
-                    if source.read(1):
-                        raise BackupError("El archivo del respaldo supera su tamaño declarado")
-                mode = member.mode & 0o700
-                os.chmod(target, mode if mode else 0o600)
-        for directory, _, _ in os.walk(staging, topdown=False):
-            os.chmod(directory, 0o700)
-        if old.exists() or old.is_symlink():
-            raise BackupError("Ya existe una restauración anterior pendiente")
-        had_state = state.exists()
-        if had_state:
-            os.replace(state, old)
+        archive_fd = os.open(str(archive), os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
+    except OSError:
+        raise BackupError("El respaldo no se puede abrir de forma segura") from None
+    try:
+        archive_info = os.fstat(archive_fd)
+        if not stat.S_ISREG(archive_info.st_mode):
+            raise BackupError("El respaldo debe ser un archivo regular")
+        if archive_info.st_size > MAX_ARCHIVE_BYTES:
+            raise BackupError("El archivo de respaldo supera el límite permitido")
+        _verify_checksum(archive_fd, Path(str(archive) + ".sha256"))
+
+        state_input = Path(state_path).expanduser()
+        if state_input.name in ("", ".", ".."):
+            raise BackupError("No se permite restaurar sobre la raíz del sistema")
+        if state_input.is_symlink():
+            raise BackupError("El destino de estado no puede ser un enlace simbólico")
+        parent = state_input.parent.resolve()
+        parent.mkdir(parents=True, exist_ok=True)
+        state = parent / state_input.name
+        if state == parent or state.is_symlink() or (state.exists() and not state.is_dir()):
+            raise BackupError("El destino de estado no es un directorio seguro")
+
+        staging = Path(tempfile.mkdtemp(prefix="." + state.name + ".restore-", dir=str(parent)))
+        old = parent / ("." + state.name + ".previous-" + str(os.getpid()))
         try:
-            os.replace(staging, state)
-        except OSError:
-            if had_state and old.exists():
-                os.replace(old, state)
-            raise
-        if old.exists():
+            with os.fdopen(os.dup(archive_fd), "rb") as archive_stream:
+                with tarfile.open(fileobj=archive_stream, mode="r:gz") as bundle:
+                    entries = _safe_members(bundle)
+                    for member, relative in entries:
+                        target = staging.joinpath(*relative.parts)
+                        if member.isdir():
+                            target.mkdir(parents=True, exist_ok=True, mode=0o700)
+                            continue
+                        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                        source = bundle.extractfile(member)
+                        if source is None:
+                            raise BackupError("No se pudo leer un archivo del respaldo")
+                        remaining = member.size
+                        with source, target.open("xb") as output:
+                            while remaining:
+                                chunk = source.read(min(1024 * 1024, remaining))
+                                if not chunk:
+                                    raise BackupError("El respaldo terminó antes de completar un archivo")
+                                output.write(chunk)
+                                remaining -= len(chunk)
+                            if source.read(1):
+                                raise BackupError("El archivo del respaldo supera su tamaño declarado")
+                        mode = member.mode & 0o700
+                        os.chmod(target, mode if mode else 0o600)
+            for directory, _, _ in os.walk(staging, topdown=False):
+                os.chmod(directory, 0o700)
+            if old.exists() or old.is_symlink():
+                raise BackupError("Ya existe una restauración anterior pendiente")
+            had_state = state.exists()
+            if had_state:
+                os.replace(state, old)
             try:
-                shutil.rmtree(old)
+                os.replace(staging, state)
             except OSError:
-                pass
-        return {"restored": True, "state": str(state)}
-    except (OSError, tarfile.TarError) as exc:
-        raise BackupError("No se pudo restaurar el respaldo: " + str(exc)) from None
+                if had_state and old.exists():
+                    os.replace(old, state)
+                raise
+            if old.exists():
+                try:
+                    shutil.rmtree(old)
+                except OSError:
+                    pass
+            return {"restored": True, "state": str(state)}
+        except (OSError, tarfile.TarError) as exc:
+            raise BackupError("No se pudo restaurar el respaldo: " + str(exc)) from None
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging, ignore_errors=True)
     finally:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
+        os.close(archive_fd)
 
 
 def main():
