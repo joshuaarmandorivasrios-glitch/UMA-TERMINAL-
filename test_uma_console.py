@@ -10,7 +10,7 @@ from pathlib import Path
 
 from uma_console import BridgeClient, make_handler, safe_events, safe_jobs, validate_bridge_url
 from uma_terminal import TerminalManager
-from uma_projects import ProjectRegistry
+from uma_projects import ProjectRegistry, ProjectError
 from uma_diagnostics import DiagnosticStore
 from uma_agents import AgentRegistry
 
