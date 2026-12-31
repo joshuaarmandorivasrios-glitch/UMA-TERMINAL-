@@ -139,6 +139,48 @@ class TerminalManagerTests(unittest.TestCase):
         restored.close_all()
 
 
+    def test_corrupted_terminal_history_is_preserved_and_fails_closed(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        metadata = self.state / "sessions.json"
+        original = b"{broken-history"
+        metadata.write_bytes(original)
+        with self.assertRaises(TerminalError):
+            TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        self.assertEqual(metadata.read_bytes(), original)
+
+    def test_oversized_terminal_history_fails_closed(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        metadata = self.state / "sessions.json"
+        metadata.write_bytes(b" " * (1024 * 1024 + 1))
+        with self.assertRaises(TerminalError):
+            TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        self.assertGreater(metadata.stat().st_size, 1024 * 1024)
+
+    def test_terminal_history_symlink_is_rejected(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        target = Path(self.tmp.name) / "outside-history.json"
+        original = b'{"sessions":[]}'
+        target.write_bytes(original)
+        metadata = self.state / "sessions.json"
+        try:
+            metadata.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("El entorno no permite enlaces simbólicos")
+        with self.assertRaises(TerminalError):
+            TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        self.assertEqual(target.read_bytes(), original)
+
+    def test_terminal_state_directory_symlink_is_rejected(self):
+        target = Path(self.tmp.name) / "outside-state"
+        target.mkdir()
+        link = Path(self.tmp.name) / "linked-state"
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("El entorno no permite enlaces simbólicos")
+        with self.assertRaises(TerminalError):
+            TerminalManager(Path(self.tmp.name), state_dir=link)
+
     def test_session_starts_inside_selected_registered_project(self):
         project_root = Path(self.tmp.name) / "selected-project"
         project_root.mkdir()
