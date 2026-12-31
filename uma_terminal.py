@@ -14,6 +14,7 @@ import pty
 import select
 import shutil
 import signal
+import stat
 import struct
 import subprocess
 import threading
@@ -27,6 +28,7 @@ MAX_READ = 32 * 1024
 MAX_INPUT = 16 * 1024
 MAX_TITLE = 48
 MAX_HISTORY = 20
+MAX_METADATA_BYTES = 1024 * 1024
 
 
 class TerminalError(Exception):
@@ -44,17 +46,46 @@ class TerminalManager:
         self.lock = threading.RLock()
         self.closed = False
         self.state_dir = Path(state_dir).expanduser() if state_dir else Path.home() / ".uma" / "terminal"
+        if self.state_dir.is_symlink():
+            raise TerminalError("La carpeta de estado de terminal no puede ser un enlace simbólico")
         self.metadata_file = self.state_dir / "sessions.json"
         self.history = self._load_metadata()
 
     def _load_metadata(self):
+        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not self.state_dir.is_dir() or self.state_dir.is_symlink():
+            raise TerminalError("La carpeta de estado de terminal no es segura")
+        os.chmod(self.state_dir, 0o700)
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0)
         try:
-            self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.chmod(self.state_dir, 0o700)
-            raw = json.loads(self.metadata_file.read_text(encoding="utf-8"))
-            rows = raw.get("sessions", []) if isinstance(raw, dict) else []
-        except (OSError, ValueError, TypeError):
+            fd = os.open(str(self.metadata_file), flags)
+        except FileNotFoundError:
             rows = []
+        except OSError:
+            raise TerminalError("El historial de terminal no se puede abrir de forma segura") from None
+        else:
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_METADATA_BYTES:
+                    raise TerminalError("El historial de terminal no es regular o supera el límite")
+                chunks = []
+                total = 0
+                while total <= MAX_METADATA_BYTES:
+                    chunk = os.read(fd, min(65536, MAX_METADATA_BYTES + 1 - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                if total > MAX_METADATA_BYTES:
+                    raise TerminalError("El historial de terminal supera el límite")
+                try:
+                    raw = json.loads(b"".join(chunks).decode("utf-8"))
+                except (ValueError, UnicodeError, RecursionError):
+                    raise TerminalError("El historial de terminal está dañado; se conserva sin sobrescribir") from None
+                rows = raw.get("sessions", []) if isinstance(raw, dict) else []
+            finally:
+                os.close(fd)
         clean = []
         for item in rows:
             if not isinstance(item, dict):
@@ -77,8 +108,8 @@ class TerminalManager:
         os.chmod(self.state_dir, 0o700)
         payload = json.dumps({"version": 1, "sessions": self.history[-MAX_HISTORY:]},
                              ensure_ascii=False, separators=(",", ":"))
-        temp = self.state_dir / (".sessions-%d-%d.tmp" % (os.getpid(), threading.get_ident()))
-        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        temp = self.state_dir / (".sessions-%d-%s.tmp" % (os.getpid(), uuid.uuid4().hex))
+        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(payload)
@@ -86,6 +117,14 @@ class TerminalManager:
                 os.fsync(stream.fileno())
             os.replace(str(temp), str(self.metadata_file))
             os.chmod(self.metadata_file, 0o600)
+            try:
+                directory_fd = os.open(str(self.state_dir), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                pass
         finally:
             try:
                 temp.unlink()
