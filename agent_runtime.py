@@ -884,7 +884,7 @@ class AgentRuntime:
             finally:
                 if os.path.exists(tmp):
                     os.unlink(tmp)
-            written = self._read_project_bytes(step["path"], MAX_TEXT)
+            written = step["text"].encode("utf-8")
             return {"path": str(p.relative_to(self.root)), "sha256": sha256(written), "backup": exists}
         if op == "mkdir":
             p = self.path(step["path"])
