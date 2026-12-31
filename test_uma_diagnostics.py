@@ -59,5 +59,28 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(item["source"], "api")
 
 
+    def test_diagnostic_store_rejects_symlink_and_corrupt_state_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / "outside.json"
+            outside.write_text("[]", encoding="utf-8")
+            state = root / "state"
+            state.mkdir()
+            path = state / "diagnostics.json"
+            try:
+                path.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable")
+            store = DiagnosticStore(state)
+            with self.assertRaises(RuntimeError):
+                store.list_reports()
+            self.assertEqual(outside.read_text(encoding="utf-8"), "[]")
+            path.unlink()
+            path.write_text("{broken", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                store.report({"message": "must not overwrite"})
+            self.assertEqual(path.read_text(encoding="utf-8"), "{broken")
+
+
 if __name__ == "__main__":
     unittest.main()
