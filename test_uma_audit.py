@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,6 +52,16 @@ class HashChainAuditTests(unittest.TestCase):
         with self.assertRaises(AuditError):
             HashChainAuditLog(self.path)
         self.assertEqual(outside.read_text(encoding="utf-8"), "private")
+
+    def test_multiple_audit_instances_serialize_appends(self):
+        logs = [HashChainAuditLog(self.path) for _ in range(6)]
+        def append_one(index):
+            return logs[index % len(logs)].append({"type": "parallel", "index": index})
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(append_one, range(30)))
+        report = self.audit.verify()
+        self.assertTrue(report["valid"])
+        self.assertEqual(report["records"], 30)
 
     def test_audit_rejects_symlinked_parent_directory(self):
         real_parent = Path(self.tmp.name) / "real-state"
