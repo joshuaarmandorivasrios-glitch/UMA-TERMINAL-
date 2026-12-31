@@ -28,6 +28,12 @@ class LocalConsoleAssetTests(unittest.TestCase):
         self.assertIn('target: "http://127.0.0.1:4174"', config)
         self.assertNotIn('host: "0.0.0.0"', config)
 
+    def test_npm_scripts_never_bind_to_public_interfaces(self):
+        package = (REACT / "package.json").read_text(encoding="utf-8")
+        self.assertNotIn("0.0.0.0", package)
+        self.assertIn('"dev": "vite --host 127.0.0.1"', package)
+        self.assertIn('"preview": "vite preview --host 127.0.0.1"', package)
+
     def test_react_workspace_editor_uses_approval_gated_save_api(self):
         app = (REACT / "src" / "App.tsx").read_text(encoding="utf-8")
         self.assertIn("/api/workspace/write", app)
