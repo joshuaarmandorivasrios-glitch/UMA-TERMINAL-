@@ -303,6 +303,12 @@ class AgentRuntimeTests(unittest.TestCase):
         with self.assertRaises(AgentError):
             self.runtime._execute({"op": "delete", "path": "huge-existing.txt"})
 
+    def test_agent_workspace_and_list_outputs_are_capped(self):
+        for index in range(505):
+            (self.root / ("entry-%03d.txt" % index)).write_text("x", encoding="utf-8")
+        self.assertEqual(len(self.runtime.workspace_list(".")["entries"]), 300)
+        self.assertEqual(len(self.runtime._execute({"op": "list", "path": "."})), 500)
+
     def test_events_are_persisted(self):
         job = self.runtime.submit("listar", [{"op": "list", "path": "."}])
         self.wait_status(job["id"], "completed")
