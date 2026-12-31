@@ -273,7 +273,7 @@ bash uma.sh tasks ID
 bash uma.sh run ID node:dev
 bash uma.sh run ID python:run
 bash uma.sh run ID --timeout 900 cargo:test
-bash uma.sh exec ID --timeout 900 -- python -m unittest discover -v
+bash uma.sh exec --timeout 900 ID -- python -m unittest discover -v
 ```
 
 Soporta detección de Node.js (npm/pnpm/Yarn/Bun), Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make. La detección no ejecuta scripts ni instala dependencias. Las tareas se ejecutan solo cuando el operador las elige, mediante argv y sin shell=True. Consulta `docs/PROJECT_RUNNER.md`.
