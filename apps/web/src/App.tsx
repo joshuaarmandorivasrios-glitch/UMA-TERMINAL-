@@ -435,7 +435,7 @@ export default function App() {
 
           {section === "security" && <section className="panel full-panel"><div className="panel-head"><div><h2>Seguridad y permisos</h2><p>Controles obligatorios antes de habilitar operaciones remotas.</p></div><ShieldCheck size={20} className="muted-icon"/></div>{[["Aprobación ligada al hash de la operación exacta","IMPLEMENTADO"],["Validación de rutas y límites por proyecto","IMPLEMENTADO · EN AUDITORÍA"],["Auditoría local encadenada y respaldos","IMPLEMENTADO · EN AUDITORÍA"],["Kill switch local del runtime","IMPLEMENTADO"],["Identidad y revocación de dispositivos","PENDIENTE"],["Relay remoto autenticado","EXPERIMENTAL"]].map(([label,state])=><div className="security-row" key={label}><ShieldCheck size={17}/><span>{label}</span><b>{state}</b></div>)}<div className="notice warning"><ShieldCheck size={17}/> El motor no es todavía un sandbox. La aprobación humana no elimina el riesgo de ejecutar código con los permisos del usuario.</div></section>}
 
-          <footer><span>UMA OPERATIONS STUDIO <b>0.2.1-preview</b></span><span>Vista actualizada: {lastSync.toLocaleTimeString("es-HN", {hour:"2-digit",minute:"2-digit",second:"2-digit"})} · SIN TELEMETRÍA EN VIVO</span></footer>
+          <footer><span>UMA OPERATIONS STUDIO <b>0.2.1-preview</b></span><span>Vista actualizada: {lastSync.toLocaleTimeString("es-HN", {hour:"2-digit",minute:"2-digit",second:"2-digit"})} · SIN TELEMETRÍA DEL SISTEMA</span></footer>
         </div>
       </main>
     </div>
