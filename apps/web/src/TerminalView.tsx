@@ -33,6 +33,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [ctrlMode, setCtrlMode] = useState(false);
+  const ctrlModeRef = useRef(false);
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -122,7 +123,15 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
     terminal.open(host);
     termRef.current = terminal;
     fitRef.current = fit;
-    const dataSubscription = terminal.onData((data) => { void send(data); });
+    const dataSubscription = terminal.onData((data) => {
+      if (ctrlModeRef.current && data.length === 1 && /^[a-z]$/i.test(data)) {
+        ctrlModeRef.current = false;
+        setCtrlMode(false);
+        void send(String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64));
+      } else {
+        void send(data);
+      }
+    });
     const resizeSubscription = terminal.onResize(({ rows, cols }) => {
       const id = activeIdRef.current;
       if (id) void api("/api/terminal/resize", "POST", { id, rows, cols }).catch((reason) => {
@@ -299,6 +308,14 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
     finally { setRefreshing(false); }
   };
 
+  const toggleCtrl = () => {
+    setCtrlMode((current) => {
+      ctrlModeRef.current = !current;
+      return !current;
+    });
+    termRef.current?.focus();
+  };
+
   const sendKey = (value: string) => {
     if (ctrlMode && value.length === 1 && /^[a-z]$/i.test(value)) {
       void send(String.fromCharCode(value.toUpperCase().charCodeAt(0) - 64));
@@ -343,7 +360,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
       </div>
       <div className="terminal-xterm-host" ref={hostRef} onClick={() => termRef.current?.focus()} />
       <div className="terminal-mobile-keys" aria-label="Teclas rápidas de terminal">
-        <button className={ctrlMode ? "key-active" : ""} onClick={() => setCtrlMode((value) => !value)}>Ctrl</button>
+        <button className={ctrlMode ? "key-active" : ""} onClick={toggleCtrl}>Ctrl</button>
         <button onClick={() => sendKey("\u001b")}>Esc</button>
         <button onClick={() => sendKey("\t")}>Tab</button>
         <button onClick={() => sendKey("\u001b[A")}><ArrowUp size={14}/></button>
