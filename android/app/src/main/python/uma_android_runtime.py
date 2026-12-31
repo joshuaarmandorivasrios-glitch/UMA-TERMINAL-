@@ -19,7 +19,7 @@ CORE_MODULES = (
     "uma_agents", "uma_diagnostics", "uma_platform", "uma_scheduler",
     "uma_packages", "uma_linux_env", "uma_run", "uma_devtools",
     "uma_telemetry", "uma_tool_inventory", "uma_terminal",
-    "agent_bridge", "uma_console",
+    "agent_bridge", "uma_console", "uma_mcp",
 )
 _services = None
 _services_lock = threading.RLock()

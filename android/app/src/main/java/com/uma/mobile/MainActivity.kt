@@ -229,10 +229,12 @@ class MainActivity : Activity() {
                     super.onPageFinished(view, url)
                     if (url.startsWith("http://127.0.0.1:")) {
                         view.evaluateJavascript(
-                            "(async()=>{const root=document.getElementById('root');" +
-                                "const ui=!!(root&&root.children.length>0);" +
-                                "try{const r=await fetch('/api/status',{headers:{'X-UMA-Local-Token':window.UMA.getLocalToken()}});" +
-                                "window.UMA.reportStudioReady(ui,r.ok);}catch(e){window.UMA.reportStudioReady(ui,false);}})()",
+                            "(async()=>{let ui=false;let api=false;" +
+                                "for(let i=0;i<40;i++){const root=document.getElementById('root');ui=!!(root&&root.children.length>0);" +
+                                "if(ui){try{const r=await fetch('/api/status',{headers:{'X-UMA-Local-Token':window.UMA.getLocalToken()}});" +
+                                "api=r.ok;if(api)break;}catch(e){api=false;}}" +
+                                "await new Promise(resolve=>setTimeout(resolve,250));}" +
+                                "window.UMA.reportStudioReady(ui,api);})()",
                             null
                         )
                     } else {
