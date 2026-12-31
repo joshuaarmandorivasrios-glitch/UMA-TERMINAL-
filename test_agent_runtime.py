@@ -186,6 +186,39 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual((self.root / "a.txt").read_text(), "dos")
         self.assertEqual(len(list((self.state / "agent-backups").iterdir())), 1)
 
+    def test_secure_file_operations_create_nested_paths_and_keep_backup(self):
+        result = self.runtime._execute({"op": "write", "path": "nested/deep/file.txt", "text": "primero"})
+        self.assertEqual(result["backup"], False)
+        self.assertEqual((self.root / "nested/deep/file.txt").read_text(encoding="utf-8"), "primero")
+        digest = hashlib.sha256(b"primero").hexdigest()
+        result = self.runtime._execute({"op": "write", "path": "nested/deep/file.txt",
+                                        "text": "segundo", "expected_sha256": digest})
+        self.assertTrue(result["backup"])
+        self.assertEqual((self.root / "nested/deep/file.txt").read_text(encoding="utf-8"), "segundo")
+        backups = list((self.state / "agent-backups").iterdir())
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_bytes(), b"primero")
+        deleted = self.runtime._execute({"op": "delete", "path": "nested/deep/file.txt"})
+        self.assertFalse((self.root / "nested/deep/file.txt").exists())
+        self.assertTrue((self.state / "agent-backups" / deleted["backup"]).is_file())
+
+    def test_secure_write_and_delete_reject_symlink_targets_and_parents(self):
+        outside = Path(self.tmp.name) / "outside.txt"
+        outside.write_text("no tocar", encoding="utf-8")
+        try:
+            os.symlink(outside, self.root / "linked.txt")
+            os.symlink(outside.parent, self.root / "linked-dir")
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AgentError):
+            self.runtime._execute({"op": "write", "path": "linked.txt", "text": "attack"})
+        with self.assertRaises(AgentError):
+            self.runtime._execute({"op": "delete", "path": "linked.txt"})
+        with self.assertRaises(AgentError):
+            self.runtime._execute({"op": "write", "path": "linked-dir/escaped.txt", "text": "attack"})
+        self.assertEqual(outside.read_text(encoding="utf-8"), "no tocar")
+        self.assertFalse((Path(self.tmp.name) / "escaped.txt").exists())
+
     def test_write_hash_supports_multibyte_utf8_content(self):
         content = "á" * 600000
         result = self.runtime._execute({"op": "write", "path": "unicode.txt", "text": content})
