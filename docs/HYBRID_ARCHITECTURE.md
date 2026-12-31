@@ -58,7 +58,7 @@ Termux es el entorno temporal de desarrollo y validación en Android. No será e
 | Agent Bridge y trabajos | Implementados; prueba real completa en Android pendiente |
 | MCP stdio local | Adaptador implementado; integración ChatGPT no conectada |
 | Relay remoto | Experimental, no desplegado |
-| Android nativo/APK | Pendiente; no hay proyecto Gradle |
+| Android nativo/APK | Preview Kotlin/Gradle; shell sin PTY; APK debug pendiente de CI y prueba en Samsung |
 | Desktop Windows/ConPTY | Pendiente |
 
 La arquitectura de la aplicación Android independiente, su Toolchain Manager y las puertas de aceptación están especificadas en `docs/ANDROID_RUNTIME_PLAN.md`.
