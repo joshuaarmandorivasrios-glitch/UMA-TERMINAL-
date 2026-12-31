@@ -335,6 +335,22 @@ class ConsoleTests(unittest.TestCase):
         self.assertIn("no se sobrescribió", json.loads(raw)["error"])
         self.assertEqual(diagnostics_path.read_text(encoding="utf-8"), "{broken")
 
+    def test_local_telemetry_api_returns_minimized_host_snapshot(self):
+        status, raw = self.request("/api/telemetry")
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        payload = json.loads(raw)
+        self.assertEqual(payload["source"], "local-host")
+        self.assertIsInstance(payload["platform"], str)
+        self.assertIn("memory", payload)
+        self.assertIn("disk_home", payload)
+        self.assertNotIn("processes", payload)
+        self.assertNotIn("username", payload)
+
+    def test_local_telemetry_api_does_not_require_agent_bridge(self):
+        self.bridge.get = lambda path: (_ for _ in ()).throw(RuntimeError("offline"))
+        status, raw = self.request("/api/telemetry")
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+
     def test_vite_development_origin_can_read_api_through_local_proxy(self):
         status, raw = self.request("/api/status", headers={"Origin": "http://127.0.0.1:5173"})
         self.assertEqual(status, 200, raw.decode("utf-8"))
