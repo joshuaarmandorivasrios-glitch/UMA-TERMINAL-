@@ -115,6 +115,22 @@ class TerminalManagerTests(unittest.TestCase):
         self.assertEqual(restored.list_sessions()["sessions"][0]["status"], "closed")
         restored.close_all()
 
+    def test_close_persisted_session_after_manager_restart(self):
+        session = self.manager.create(title="Sesión anterior")
+        sid = session["id"]
+        self.manager.stop(sid)
+        restored = TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        self.assertEqual(restored.list_sessions()["sessions"][0]["status"], "exited")
+        closed = restored.close(sid)
+        self.assertEqual(closed["status"], "closed")
+        self.assertFalse(restored.sessions)
+        self.assertEqual(restored.list_sessions()["sessions"][0]["status"], "closed")
+        restored.close_all()
+
+    def test_close_unknown_session_returns_terminal_error(self):
+        with self.assertRaises(TerminalError):
+            self.manager.close("a" * 32)
+
     def test_delete_permanently_removes_session_and_history(self):
         session = self.manager.create(title="Eliminar")
         sid = session["id"]
