@@ -227,3 +227,22 @@ Consulta:
 - `docs/SCHEDULER_LOCAL.md`
 
 La interfaz actual sigue siendo funcional y provisional. El diseño definitivo se realizará después de recibir la demostración visual del usuario.
+
+## Gestores de paquetes nativos (terminal de desarrollo)
+
+UMA detecta los gestores que ya existen en el sistema y los invoca sin `shell=True`. No reemplaza los repositorios del sistema: utiliza los del host.
+
+```bash
+bash uma.sh packages detect
+bash uma.sh packages search nodejs
+bash uma.sh packages search python
+bash uma.sh packages install nodejs --yes
+bash uma.sh packages remove paquete --yes
+bash uma.sh packages update --yes
+bash uma.sh packages upgrade --yes
+bash uma.sh packages list
+```
+
+En Termux se utiliza `pkg`. En Linux se detectan apt, dnf/yum, pacman, zypper o apk; en macOS, Homebrew; y en Windows, winget, Chocolatey o Scoop. Solo se utilizará un gestor instalado. Algunos sistemas solicitarán permisos administrativos, confirmación de licencias o interacción adicional.
+
+**Límite:** la terminal PTY actual sigue siendo POSIX; detectar winget en Windows no significa que el backend interactivo Windows/ConPTY ya esté implementado. En Android, un paquete Linux compilado para glibc no se vuelve compatible con Bionic por instalarlo desde UMA. Para ampliar compatibilidad Linux en Android se evaluará un entorno proot opcional, no activado automáticamente. Consulta `docs/PACKAGE_MANAGERS.md`.
