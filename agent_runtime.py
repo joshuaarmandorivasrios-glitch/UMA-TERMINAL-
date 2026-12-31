@@ -126,18 +126,19 @@ class AgentRuntime:
 
     def __init__(self, root, state, token, max_workers=2):
         self.root = Path(root).expanduser().resolve()
+        if not self.root.is_dir():
+            raise ValueError("La carpeta del proyecto no existe")
         state_path = Path(state).expanduser()
         if state_path.is_symlink():
             raise AgentError("La carpeta de estado no puede ser un enlace simbólico")
+        state_resolved = state_path.resolve()
+        if state_resolved == self.root or self.root in state_resolved.parents:
+            raise ValueError("El estado de UMA debe estar fuera del proyecto")
         state_path.mkdir(parents=True, exist_ok=True, mode=0o700)
         if not state_path.is_dir() or state_path.is_symlink():
             raise AgentError("La carpeta de estado no es segura")
         os.chmod(state_path, 0o700)
         self.state = state_path.resolve()
-        if not self.root.is_dir():
-            raise ValueError("La carpeta del proyecto no existe")
-        if self.state == self.root or self.root in self.state.parents:
-            raise ValueError("El estado de UMA debe estar fuera del proyecto")
         if not token or len(token) < 24:
             raise ValueError("Configura un token aleatorio de al menos 24 caracteres")
         self.token_hash = hashlib.sha256(token.encode()).digest()
