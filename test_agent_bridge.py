@@ -6,6 +6,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -85,6 +86,18 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(status, 400)
         status, _ = self.request("GET", "/v1/workspace/list", agent=False)
         self.assertEqual(status, 401)
+
+    def test_storage_errors_return_service_unavailable_not_bad_request(self):
+        with patch.object(self.runtime, "queue_stats", side_effect=OSError("private disk path")):
+            status, payload = self.request("GET", "/v1/queue")
+        self.assertEqual(status, 503)
+        self.assertEqual(payload["error"], "almacenamiento local no disponible")
+        self.assertNotIn("private disk path", json.dumps(payload))
+
+        with patch.object(self.runtime, "events", side_effect=OSError("private event path")):
+            status, payload = self.request("GET", "/v1/events")
+        self.assertEqual(status, 503)
+        self.assertEqual(payload["error"], "almacenamiento local no disponible")
 
     def test_auth_and_human_approval_are_separate(self):
         status, _ = self.request("GET", "/health", agent=False)
