@@ -129,22 +129,26 @@ class AgentRuntime:
         if not self.root.is_dir():
             raise ValueError("La carpeta del proyecto no existe")
         state_path = Path(state).expanduser()
-        if state_path.is_symlink():
-            raise AgentError("La carpeta de estado no puede ser un enlace simbólico")
+        if state_path.name in ("", ".", "..") or state_path.is_symlink():
+            raise AgentError("La carpeta de estado no puede ser raíz ni enlace simbólico")
         state_resolved = state_path.resolve()
-        if state_resolved == self.root or self.root in state_resolved.parents:
-            raise ValueError("El estado de UMA debe estar fuera del proyecto")
-        state_path.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if not state_path.is_dir() or state_path.is_symlink():
-            raise AgentError("La carpeta de estado no es segura")
-        os.chmod(state_path, 0o700)
-        self.state = state_path.resolve()
+        if (state_resolved == self.root or self.root in state_resolved.parents
+                or state_resolved in self.root.parents):
+            raise ValueError("El estado de UMA debe ser una carpeta privada separada del proyecto")
+        state_fd = self._open_absolute_directory(state_resolved, create=True)
+        try:
+            state_info = os.fstat(state_fd)
+            if not stat.S_ISDIR(state_info.st_mode):
+                raise AgentError("La carpeta de estado no es un directorio")
+            os.fchmod(state_fd, 0o700)
+            os.fsync(state_fd)
+        finally:
+            os.close(state_fd)
+        self.state = state_resolved
         if not token or len(token) < 24:
             raise ValueError("Configura un token aleatorio de al menos 24 caracteres")
         self.token_hash = hashlib.sha256(token.encode()).digest()
-        self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.backups = self.state / "agent-backups"
-        self.backups.mkdir(exist_ok=True, mode=0o700)
         self.jobs_file = self.state / "agent-jobs.json"
         self.events_file = self.state / "agent-events.jsonl"
         self.audit = HashChainAuditLog(self.state / "agent-audit.jsonl")
@@ -932,11 +936,12 @@ class AgentRuntime:
                 "size": len(data), "sha256": sha256(data)}
 
     @staticmethod
-    def _open_absolute_directory(path):
+    def _open_absolute_directory(path, create=False):
         """Open each absolute directory component without following symlinks."""
         absolute = Path(os.path.abspath(os.fspath(path)))
         if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
-                or os.open not in getattr(os, "supports_dir_fd", set())):
+                or os.open not in getattr(os, "supports_dir_fd", set())
+                or (create and os.mkdir not in getattr(os, "supports_dir_fd", set()))):
             raise AgentError("Este sistema no ofrece apertura segura de directorios")
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
         current = os.open(os.path.sep, flags)
@@ -944,7 +949,16 @@ class AgentRuntime:
             for part in absolute.parts[1:]:
                 if part in ("", ".", ".."):
                     raise AgentError("Ruta de directorio no válida")
-                nxt = os.open(part, flags, dir_fd=current)
+                try:
+                    nxt = os.open(part, flags, dir_fd=current)
+                except FileNotFoundError:
+                    if not create:
+                        raise
+                    try:
+                        os.mkdir(part, 0o700, dir_fd=current)
+                    except FileExistsError:
+                        pass
+                    nxt = os.open(part, flags, dir_fd=current)
                 os.close(current)
                 current = nxt
             result, current = current, None
