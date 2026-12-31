@@ -53,7 +53,6 @@ export default function App() {
   const [editorTab, setEditorTab] = useState<"code" | "preview">("code");
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
-  const [notice, setNotice] = useState("Vista de demostración: no hay un nodo conectado a esta consola.");
   const [noticeVisible, setNoticeVisible] = useState(true);
 
   useEffect(() => {
