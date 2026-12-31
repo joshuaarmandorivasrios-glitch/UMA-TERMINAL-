@@ -703,8 +703,14 @@ class AgentRuntime:
                     job["error"] = None if cancelled else redact(str(exc))
                     job["updated"] = time.time()
                     self._save()
-                    self._event(job_id, "job.cancelled" if cancelled else "step.failed",
-                                {"index": index, "error": job["error"] or "cancelled"})
+                    try:
+                        self._event(job_id, "job.cancelled" if cancelled else "step.failed",
+                                    {"index": index, "error": job["error"] or "cancelled"})
+                    except AgentError:
+                        # The audit chain may already be damaged (for example, during
+                        # emergency cancellation). Keep the job stopped without leaking
+                        # an unhandled exception from the worker thread.
+                        pass
                 return
 
     def workspace_list(self, relative="."):
