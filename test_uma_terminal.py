@@ -93,14 +93,31 @@ class TerminalManagerTests(unittest.TestCase):
         first = self.manager.create(title="Proyecto")
         second = self.manager.create(title="Pruebas")
         third = self.manager.create(title="Servidor")
-        self.assertEqual(len([s for s in self.manager.list_sessions()["sessions"] if s["status"] == "running"]), 3)
+        created = [first, second, third]
+        for number in range(4, self.manager.max_sessions + 1):
+            created.append(self.manager.create(title="Terminal %d" % number))
+        self.assertEqual(
+            len([s for s in self.manager.list_sessions()["sessions"] if s["status"] == "running"]),
+            self.manager.max_sessions,
+        )
+        self.assertEqual(self.manager.list_sessions()["active_limit"], self.manager.max_sessions)
         with self.assertRaises(TerminalError):
             self.manager.create()
         self.manager.stop(second["id"])
-        fourth = self.manager.create(title="Otra")
-        self.assertEqual(fourth["status"], "running")
+        replacement = self.manager.create(title="Otra")
+        self.assertEqual(replacement["status"], "running")
         self.assertEqual(self.manager.read(first["id"])["id"], first["id"])
         self.assertEqual(self.manager.read(third["id"])["id"], third["id"])
+
+    def test_terminal_session_limit_is_bounded_and_configurable(self):
+        expanded = TerminalManager(Path(self.tmp.name), max_sessions=99,
+                                   state_dir=Path(self.tmp.name) / "expanded-state")
+        self.assertEqual(expanded.max_sessions, 8)
+        expanded.close_all()
+        minimal = TerminalManager(Path(self.tmp.name), max_sessions=0,
+                                   state_dir=Path(self.tmp.name) / "minimal-state")
+        self.assertEqual(minimal.max_sessions, 1)
+        minimal.close_all()
 
     def test_rename_close_and_private_metadata_recovery(self):
         session = self.manager.create(title="Inicial")
