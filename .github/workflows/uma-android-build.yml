@@ -5,7 +5,10 @@ on:
     branches:
       - feat/uma-complete-dev-terminal-v1
     paths:
-      - "android/**"
+      - "android/app/**"
+      - "android/build.gradle"
+      - "android/settings.gradle"
+      - "android/gradle.properties"
       - ".github/workflows/uma-android-build.yml"
 permissions:
   contents: read
@@ -15,7 +18,7 @@ concurrency:
 jobs:
   debug-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -57,6 +60,7 @@ jobs:
             sleep 5
             adb logcat -d -s UMA_PTY:I UMA_PTY:E > /tmp/uma-pty-smoke.log
             cat /tmp/uma-pty-smoke.log
+            grep -q "XTERM_READY" /tmp/uma-pty-smoke.log
             grep -q "PTY_STARTED" /tmp/uma-pty-smoke.log
             grep -q "PTY_IO_OK" /tmp/uma-pty-smoke.log
       - name: Verify APK exists

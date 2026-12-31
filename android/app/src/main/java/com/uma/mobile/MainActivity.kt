@@ -94,9 +94,17 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
-                    terminalReady = true
-                    view.evaluateJavascript("window.umaFit && window.umaFit()", null)
-                    startShell()
+                    view.evaluateJavascript("(typeof window.umaWrite === 'function')") { result ->
+                        if (result == "true") {
+                            terminalReady = true
+                            Log.i("UMA_PTY", "XTERM_READY")
+                            view.evaluateJavascript("window.umaFit && window.umaFit()", null)
+                            startShell()
+                        } else {
+                            status.text = "XTERM NO DISPONIBLE"
+                            Log.e("UMA_PTY", "XTERM_ASSETS_MISSING")
+                        }
+                    }
                 }
             }
         }
