@@ -206,6 +206,24 @@ class ConsoleTests(unittest.TestCase):
         status, _ = self.request("/api/status", headers={"Host": "attacker.example"})
         self.assertEqual(status, 403)
 
+    def test_static_server_rejects_hidden_files_and_symlinks(self):
+        (self.dist / ".hidden").write_text("private", encoding="utf-8")
+        assets = self.dist / "assets"
+        assets.mkdir(exist_ok=True)
+        (assets / ".secret").write_text("private", encoding="utf-8")
+        outside = Path(self.tmp.name) / "outside.txt"
+        outside.write_text("private", encoding="utf-8")
+        link = self.dist / "linked.txt"
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        for path in ("/.hidden", "/assets/.secret", "/linked.txt"):
+            request = urllib.request.Request(self.base_url + path, headers={"Host": "127.0.0.1:%d" % self.port})
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(request, timeout=3)
+            self.assertEqual(error.exception.code, 404)
+
     def test_static_frontend_is_served(self):
         status, raw = self.request("/")
         self.assertEqual(status, 200)
