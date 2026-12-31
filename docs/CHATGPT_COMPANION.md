@@ -39,3 +39,27 @@ Fuentes oficiales consultadas:
 - https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
 - https://developers.openai.com/plugins/concepts/plugins
 - https://developers.openai.com/plugins/deploy/connect-chatgpt
+
+## Complemento privado existente: UMA Companion
+
+No se creará un complemento duplicado. El usuario ya creó el complemento personal y privado **UMA Companion**, versión **0.1.0**, ID de Plugin Creator `plugins_6b35cbb243948191a1dac70932c60331`.
+
+Incluye las habilidades:
+- UMA Project Operator
+- UMA Development Workflow
+- UMA Security Governance
+- UMA ChatGPT Bridge Readiness
+
+El release actual es Skills-only: contiene instrucciones y recursos, pero todavía no registra herramientas ejecutables ni abre una conexión al dispositivo. La siguiente actualización debe modificar este mismo complemento y conservar su identidad, nombre, alcance privado y habilidades útiles.
+
+### Orden de integración acordado
+
+1. Terminar el núcleo local y estabilizar la API REST versionada, permisos, auditoría, revocación y contratos de proyecto/terminal/trabajos.
+2. Probar la API y el Agent Bridge en el Samsung Android antes de habilitar acceso remoto.
+3. Diseñar las herramientas mínimas del Companion: estado, proyectos autorizados, exploración/lectura acotada, sesiones PTY, ejecución de tareas previamente autorizadas, trabajos/eventos y diagnósticos.
+4. Las operaciones mutables deben crear propuestas con huella exacta y requerir aprobación humana local. El Companion nunca recibe el token humano de aprobación.
+5. Actualizar el plugin existente desde Plugin Creator, añadir la configuración de servidor de herramientas y validar cada operación de extremo a extremo.
+6. Si la cuenta/superficie de ChatGPT no permite conectar un servidor personalizado, UMA seguirá funcionando sin Companion. No se prometerá disponibilidad en Free o en la app móvil sin una prueba real de la capacidad de conexión.
+
+No se iniciará un relay público, túnel ni servicio externo durante la finalización del núcleo. Cualquier transporte remoto será opcional, autenticado, revocable y aprobado por el usuario.
+
