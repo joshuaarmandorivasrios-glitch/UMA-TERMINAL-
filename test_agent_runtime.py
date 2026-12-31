@@ -455,6 +455,21 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertTrue(any(row["type"] == "step.started" for row in final["logs"]))
 
 
+    def test_kill_switch_does_not_follow_predictable_temp_symlink(self):
+        outside = Path(self.tmp.name) / "outside-kill-switch.json"
+        outside.write_text("must remain unchanged", encoding="utf-8")
+        link = self.state / "KILL_SWITCH.tmp"
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        result = self.runtime.engage_kill_switch()
+        self.assertTrue(result["persisted"])
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(outside.read_text(encoding="utf-8"), "must remain unchanged")
+        self.assertTrue(self.runtime.kill_switch_file.is_file())
+        self.runtime.release_kill_switch()
+
     def test_kill_switch_cancels_running_process_and_blocks_new_jobs(self):
         job = self.runtime.submit("proceso que se detiene", [{
             "op": "exec", "argv": [sys.executable, "-c", "import time; time.sleep(30)"], "timeout": 60
