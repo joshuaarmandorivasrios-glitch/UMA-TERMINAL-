@@ -107,6 +107,30 @@ class ProjectRunnerTests(unittest.TestCase):
         self.assertEqual(result, 2)
         fake.assert_not_called()
 
+    def test_symlinked_project_root_is_rejected(self):
+        outside = self.base / "outside-project"
+        outside.mkdir()
+        link = self.base / "project-link"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(RunError):
+            discover(link)
+
+    def test_symlinked_parent_of_project_root_is_rejected(self):
+        real_parent = self.base / "real-parent"
+        real_parent.mkdir()
+        project = real_parent / "project"
+        project.mkdir()
+        parent_link = self.base / "parent-link"
+        try:
+            parent_link.symlink_to(real_parent, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(RunError):
+            discover(parent_link / "project")
+
     def test_symlinked_manifest_is_rejected(self):
         outside = self.base / "outside.json"
         outside.write_text('{"scripts":{"dev":"echo bad"}}', encoding="utf-8")
