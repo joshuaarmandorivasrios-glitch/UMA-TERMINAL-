@@ -1,9 +1,12 @@
 import base64
 import json
+import os
+import pty
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from uma_terminal import TerminalManager, TerminalError
 from uma_projects import ProjectRegistry
@@ -34,6 +37,21 @@ class TerminalManagerTests(unittest.TestCase):
                 break
             time.sleep(0.05)
         self.assertIn(b"UMA_PTY_INTEGRATION_OK", output)
+
+    def test_create_closes_pty_descriptors_when_shell_resolution_fails(self):
+        master, slave = pty.openpty()
+        with patch("uma_terminal.pty.openpty", return_value=(master, slave)):
+            with patch.object(self.manager, "_shell", side_effect=TerminalError("shell missing")):
+                with self.assertRaises(TerminalError):
+                    self.manager.create()
+        for fd in (master, slave):
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+
+    def test_write_rejects_non_string_input_without_internal_error(self):
+        session = self.manager.create()
+        with self.assertRaises(TerminalError):
+            self.manager.write(session["id"], 123)
 
     def test_rejects_invalid_session_and_oversized_input(self):
         with self.assertRaises(TerminalError):
