@@ -15,7 +15,7 @@ El flujo `admin.py` + `server.py` que aparece debajo pertenece al panel anterior
 
 ## Plataforma local-first
 
-UMA funciona con un núcleo local independiente. La consola web local está en `web/console` y se ejecuta en el propio dispositivo mediante `bash uma-web.sh dev`; no requiere Node, Vercel ni GitHub para funcionar. La terminal PTY es local al operador, mientras que Agent Bridge es un servicio separado para agentes y trabajos. El diseño y los límites están en `docs/HYBRID_ARCHITECTURE.md`.
+UMA funciona con un núcleo local independiente. Operations Studio React está en `apps/web`; `web/console` se conserva como fallback. La vista de desarrollo usa Vite en `127.0.0.1:5173` y la API Python local en `127.0.0.1:4174`. Node/npm solo se requieren para instalar dependencias fijadas y compilar la interfaz; no requiere Vercel ni GitHub para ejecutarse después. La terminal PTY es local al operador, mientras Agent Bridge es un servicio separado para agentes y trabajos. El diseño y los límites están en `docs/HYBRID_ARCHITECTURE.md`.
 
 La integración operativa de ChatGPT sigue pendiente: el complemento privado disponible es Skills-only y todavía no expone herramientas conectadas al dispositivo. Consulta `docs/CHATGPT_COMPANION.md`.
 
@@ -47,11 +47,11 @@ Consulta `docs/AGENT_BRIDGE_V4.md` para rutas, operaciones y limitaciones.
 
 ### Explorador real de proyectos
 
-La rama actual `feat/uma-complete-dev-terminal-v1` incluye el registro local de proyectos y el explorador de lectura. Se filtran rutas protegidas, symlinks, binarios y archivos superiores a 256 KiB. El workspace web sigue siendo de solo lectura: no guarda, crea ni borra archivos.
+La rama actual `feat/uma-complete-dev-terminal-v1` incluye registro local de proyectos, explorador y editor de texto limitado a 256 KiB. Se filtran rutas protegidas, symlinks y binarios. El navegador puede solicitar guardados como trabajos con aprobación humana local y verificación SHA-256; no crea ni borra archivos y nunca recibe el token de aprobación.
 
 ### Consola web local y terminal PTY
 
-Desde la raíz del repositorio ejecuta `bash uma-web.sh install`, `bash uma-web.sh build` y `bash uma-web.sh dev`. Abre `http://127.0.0.1:4174` en Brave; la interfaz y la API se sirven desde el mismo proceso local. La consola separa la salud de la interfaz, la API y Agent Bridge. La terminal PTY local es interactiva y pertenece al operador; no es un sandbox ni una herramienta del Agent Bridge. Para trabajos/agentes inicia el puente por separado con `bash uma.sh agent-start RUTA 8766`. Guía: `docs/LOCAL_CONSOLE_API_V1.md`.
+Desde la raíz del repositorio ejecuta `bash uma-web.sh install`, `bash uma-web.sh build` y `bash uma-web.sh dev`. Abre `http://127.0.0.1:5173` en Brave; Vite sirve Operations Studio y reenvía `/api` al backend local `127.0.0.1:4174`. Ambos servicios quedan limitados a loopback. La terminal PTY local es interactiva y pertenece al operador; no es un sandbox ni una herramienta del Agent Bridge. Para trabajos/agentes inicia el puente por separado con `bash uma.sh agent-start RUTA 8766`. Guía: `docs/LOCAL_CONSOLE_API_V1.md`.
 
 ## MCP y clientes externos
 
@@ -71,7 +71,7 @@ Límites: tiempo, CPU y tamaño de archivo; RAM solo con UMA_MEM_MB.
 
 ## Partes
 core.py (permisos, archivos, procesos, Git, NOVA), server.py (MCP y API), agent_runtime.py, agent_bridge.py, agentctl.py, admin.py, web/.
-La consola real de pruebas está en web/console y usa el núcleo/API local. web/uma.html queda como demo heredada, no como terminal operativa.
+Operations Studio principal está en apps/web y usa la API Python local; web/console queda como fallback mínimo. web/uma.html es una demo heredada, no una terminal operativa.
 originals/ conserva las versiones anteriores.
 
 ## Panel web heredado — versión 3.0
@@ -96,7 +96,7 @@ Ver SECURITY.md, KNOWN_LIMITATIONS.md, CHANGELOG.md y TEST_REPORT.md.
 
 
 ## Workspace multi-proyecto (bloque 3, rama experimental)
-El registro local permite administrar hasta 100 carpetas de trabajo independientes. Las rutas se registran desde Termux; la consola web solo puede seleccionar una carpeta ya registrada y leer archivos de texto dentro de ella.
+El registro local permite administrar hasta 100 carpetas de trabajo independientes. Las rutas se registran desde Termux; la consola web solo puede seleccionar una carpeta ya registrada y explorar archivos de texto dentro de ella. Las escrituras se solicitan como trabajos con aprobación humana y hash de versión; el navegador no tiene acceso al token de aprobación.
 
 ```bash
 # Registrar una carpeta
@@ -112,7 +112,7 @@ bash uma.sh projects activate ID_DEL_PROYECTO
 bash uma.sh projects remove ID_DEL_PROYECTO
 ```
 
-El explorador bloquea `.git`, archivos `.env`, carpetas de credenciales, enlaces simbólicos, binarios y archivos superiores a 256 KiB. El registro se guarda en `~/.uma/projects.json` con permisos privados. La consola no permite añadir rutas ni escribir/borrar archivos.
+El explorador bloquea `.git`, archivos `.env`, carpetas de credenciales, enlaces simbólicos, binarios y archivos superiores a 256 KiB. El registro se guarda en `~/.uma/projects.json` con permisos privados. La consola no permite añadir rutas, crear ni borrar archivos; las escrituras de archivos existentes requieren aprobación local.
 
 **Límite importante:** el selector cambia el explorador y la carpeta inicial de las nuevas terminales, pero el Agent Bridge sigue limitado a la raíz que se autorizó al iniciarlo con `bash uma.sh agent-start RUTA`. No amplía automáticamente los permisos de ningún agente.
 
