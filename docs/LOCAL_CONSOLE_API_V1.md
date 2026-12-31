@@ -64,6 +64,6 @@ Ejecuta \`python test_uma_console.py\` y después \`bash uma.sh test\`. CI ejecu
 
 - El Agent Runtime valida cada ruta contra la raíz del proyecto y rechaza rutas protegidas como `.git`, `.env`, `.ssh`, `.aws` y nombres de credenciales/llaves.
 - Los listados no siguen enlaces simbólicos y se limitan a 300 elementos por carpeta.
-- La lectura se limita a archivos regulares UTF-8 de hasta 256 KiB; los binarios, rutas externas y enlaces simbólicos directos se rechazan.
+- La lectura se limita a archivos regulares UTF-8 de hasta 256 KiB. El tamaño se verifica antes de leer y la lectura queda acotada; en POSIX la apertura evita seguir enlaces simbólicos en cada componente. Los binarios, rutas externas, bytes NUL y rutas con separadores no válidos se rechazan.
 - La consola no conserva ni publica el token del agente al navegador. La lectura pasa por la API same-origin y el puente local autenticado.
 - Este modo sigue siendo de solo lectura. Guardado, terminal, PTY y operaciones Git desde el navegador no están habilitados.
