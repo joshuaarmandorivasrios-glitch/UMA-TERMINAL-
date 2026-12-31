@@ -32,6 +32,20 @@ class AgentRegistryTests(unittest.TestCase):
         self.assertEqual(row["status"], "adapter_ready")
         self.assertNotIn(str(candidate), str(row))
 
+    def test_corrupt_agent_registry_is_ignored_safely(self):
+        self.registry.path.write_text('{"nova":"not-an-object","claude":{"executable":42}}', encoding="utf-8")
+        self.assertEqual(self.registry.get("nova")["status"], "not_configured")
+        self.assertEqual(self.registry.get("claude")["status"], "not_configured")
+
+    def test_agent_registry_persistence_is_private_and_atomic(self):
+        candidate = Path(self.tmp.name) / "agent-cli"
+        candidate.write_text("#!/bin/sh\\necho adapter\\n", encoding="utf-8")
+        candidate.chmod(0o700)
+        self.registry.configure("nova", str(candidate))
+        self.assertEqual(self.registry.path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.registry.state.stat().st_mode & 0o777, 0o700)
+        self.assertFalse(self.registry.path.with_suffix(".tmp").exists())
+
     def test_remove_only_affects_configurable_profile(self):
         with self.assertRaises(ValueError):
             self.registry.remove("uma_runtime")
