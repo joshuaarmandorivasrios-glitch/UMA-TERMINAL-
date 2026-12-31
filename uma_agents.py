@@ -5,6 +5,8 @@ import argparse
 import json
 import os
 import shutil
+import secrets
+import stat
 from pathlib import Path
 
 PROFILES = {
@@ -26,22 +28,60 @@ class AgentRegistry:
             pass
 
     def _load(self):
+        fd = None
         try:
-            value = json.loads(self.path.read_text(encoding="utf-8"))
-            return value if isinstance(value, dict) else {}
-        except (OSError, ValueError):
+            flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(str(self.path), flags)
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+                return {}
+            raw = bytearray()
+            while len(raw) <= 65536:
+                chunk = os.read(fd, min(8192, 65537 - len(raw)))
+                if not chunk:
+                    break
+                raw.extend(chunk)
+            if len(raw) > 65536:
+                return {}
+            value = json.loads(raw.decode("utf-8"))
+        except (OSError, UnicodeError, ValueError, TypeError):
             return {}
+        finally:
+            if fd is not None:
+                os.close(fd)
+        if not isinstance(value, dict):
+            return {}
+        clean = {}
+        for agent_id in ("nova", "claude", "codex"):
+            row = value.get(agent_id)
+            executable = row.get("executable") if isinstance(row, dict) else None
+            if isinstance(executable, str) and executable and len(executable) <= 1024 and "\\0" not in executable:
+                clean[agent_id] = {"executable": executable}
+        return clean
 
     def _save(self, value):
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.path)
+        self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.state, 0o700)
+        payload = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        tmp = self.state / (".agents-%d-%s.tmp" % (os.getpid(), secrets.token_hex(4)))
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(str(tmp), str(self.path))
+            os.chmod(self.path, 0o600)
+        finally:
+            try:
+                tmp.unlink()
+            except FileNotFoundError:
+                pass
 
     def configure(self, agent_id, executable):
         if agent_id not in PROFILES or PROFILES[agent_id]["kind"] != "command":
             raise ValueError("Perfil de agente no configurable")
-        if not isinstance(executable, str) or not executable.strip() or len(executable) > 1024:
+        if not isinstance(executable, str) or not executable.strip() or len(executable) > 1024 or "\\0" in executable:
             raise ValueError("Indica un ejecutable válido")
         resolved = shutil.which(executable.strip())
         if not resolved:
