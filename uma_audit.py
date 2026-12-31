@@ -25,13 +25,12 @@ class HashChainAuditLog:
         self.path = Path(path).expanduser()
         self.max_bytes = max(1024, int(max_bytes))
         self.lock = threading.RLock()
+        if self.path.parent.is_symlink() or self.path.is_symlink():
+            raise AuditError("La ruta de auditoría no puede contener enlaces simbólicos")
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        try:
-            os.chmod(self.path.parent, 0o700)
-            if self.path.exists():
-                os.chmod(self.path, 0o600)
-        except OSError:
-            pass
+        if not self.path.parent.is_dir() or self.path.parent.is_symlink():
+            raise AuditError("La carpeta de auditoría no es segura")
+        os.chmod(self.path.parent, 0o700)
         self.verify()
 
     @staticmethod
@@ -40,16 +39,41 @@ class HashChainAuditLog:
         raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()
 
+    def _read_audit_bytes(self):
+        if not hasattr(os, "O_NOFOLLOW"):
+            raise AuditError("El sistema no permite leer auditoría sin seguir enlaces")
+        flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+        try:
+            fd = os.open(str(self.path), flags)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            raise AuditError("No se pudo abrir la auditoría local de forma segura") from None
+        try:
+            info = os.fstat(fd)
+            if not os.path.isfile(self.path) or not __import__("stat").S_ISREG(info.st_mode):
+                raise AuditError("La auditoría no es un archivo regular")
+            if info.st_size > self.max_bytes:
+                raise AuditError("La auditoría supera el límite; requiere archivado verificado")
+            os.fchmod(fd, 0o600)
+            chunks, total = [], 0
+            while total <= self.max_bytes:
+                chunk = os.read(fd, min(65536, self.max_bytes + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            if total > self.max_bytes:
+                raise AuditError("La auditoría supera el límite; requiere archivado verificado")
+            return b"".join(chunks)
+        finally:
+            os.close(fd)
+
     def verify(self):
         with self.lock:
-            if not self.path.exists():
+            raw = self._read_audit_bytes()
+            if raw is None:
                 return {"valid": True, "records": 0, "head": "0" * 64}
-            try:
-                raw = self.path.read_bytes()
-            except OSError as exc:
-                raise AuditError("No se pudo leer la auditoría local") from exc
-            if len(raw) > self.max_bytes:
-                raise AuditError("La auditoría supera el límite; requiere archivado verificado")
             previous = "0" * 64
             count = 0
             for number, line in enumerate(raw.splitlines(), 1):
@@ -83,12 +107,20 @@ class HashChainAuditLog:
             }
             record["hash"] = self._digest(record)
             encoded = (json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-            current_size = self.path.stat().st_size if self.path.exists() else 0
-            if current_size + len(encoded) > self.max_bytes:
-                raise AuditError("Auditoría llena; archiva y verifica antes de continuar")
-            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
-            fd = os.open(str(self.path), flags, 0o600)
+            if not hasattr(os, "O_NOFOLLOW"):
+                raise AuditError("El sistema no permite escribir auditoría sin seguir enlaces")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
             try:
+                fd = os.open(str(self.path), flags, 0o600)
+            except OSError:
+                raise AuditError("No se pudo abrir la auditoría para escritura segura") from None
+            try:
+                info = os.fstat(fd)
+                if not __import__("stat").S_ISREG(info.st_mode):
+                    raise AuditError("La auditoría no es un archivo regular")
+                if info.st_size + len(encoded) > self.max_bytes:
+                    raise AuditError("Auditoría llena; archiva y verifica antes de continuar")
+                os.fchmod(fd, 0o600)
                 view = memoryview(encoded)
                 while view:
                     written = os.write(fd, view)
