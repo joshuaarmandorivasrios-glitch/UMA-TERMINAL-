@@ -19,22 +19,36 @@ PROFILES = {
 
 class AgentRegistry:
     def __init__(self, state_dir):
-        self.state = Path(state_dir).expanduser().resolve()
-        self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
+        state_path = Path(state_dir).expanduser()
+        if state_path.is_symlink():
+            raise ValueError("La carpeta de agentes no puede ser un enlace simbólico")
+        state_path.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not state_path.is_dir() or state_path.is_symlink():
+            raise ValueError("La carpeta de agentes no es segura")
+        os.chmod(state_path, 0o700)
+        self.state = state_path.resolve()
         self.path = self.state / "agents.json"
-        try:
-            os.chmod(self.state, 0o700)
-        except OSError:
-            pass
+        self._corrupt = False
 
     def _load(self):
         fd = None
         try:
-            flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+            if not hasattr(os, "O_NOFOLLOW"):
+                raise OSError("O_NOFOLLOW unavailable")
+            flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
             fd = os.open(str(self.path), flags)
+        except FileNotFoundError:
+            self._corrupt = False
+            return {}
+        except OSError:
+            self._corrupt = True
+            return {}
+        try:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+                self._corrupt = True
                 return {}
+            os.fchmod(fd, 0o600)
             raw = bytearray()
             while len(raw) <= 65536:
                 chunk = os.read(fd, min(8192, 65537 - len(raw)))
@@ -42,15 +56,19 @@ class AgentRegistry:
                     break
                 raw.extend(chunk)
             if len(raw) > 65536:
+                self._corrupt = True
                 return {}
-            value = json.loads(raw.decode("utf-8"))
-        except (OSError, UnicodeError, ValueError, TypeError):
-            return {}
+            try:
+                value = json.loads(raw.decode("utf-8"))
+            except (UnicodeError, ValueError, RecursionError):
+                self._corrupt = True
+                return {}
         finally:
-            if fd is not None:
-                os.close(fd)
+            os.close(fd)
         if not isinstance(value, dict):
+            self._corrupt = True
             return {}
+        self._corrupt = False
         clean = {}
         for agent_id in ("nova", "claude", "codex"):
             row = value.get(agent_id)
@@ -60,23 +78,40 @@ class AgentRegistry:
         return clean
 
     def _save(self, value):
-        self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self._corrupt:
+            raise ValueError("El registro de agentes está dañado; se conserva sin sobrescribir")
+        if self.state.is_symlink() or not self.state.is_dir():
+            raise ValueError("La carpeta de agentes dejó de ser segura")
         os.chmod(self.state, 0o700)
         payload = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        tmp = self.state / (".agents-%d-%s.tmp" % (os.getpid(), secrets.token_hex(4)))
-        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        if len(payload) > 65536:
+            raise ValueError("El registro de agentes supera el límite")
+        tmp = self.state / (".agents-%d-%s.tmp" % (os.getpid(), secrets.token_hex(8)))
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
         try:
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(payload)
-                stream.flush()
-                os.fsync(stream.fileno())
+            view = memoryview(payload)
+            while view:
+                count = os.write(fd, view)
+                if count <= 0:
+                    raise OSError("No se pudo guardar el registro completo")
+                view = view[count:]
+            os.fsync(fd)
+            os.close(fd)
+            fd = -1
             os.replace(str(tmp), str(self.path))
-            os.chmod(self.path, 0o600)
+            directory_fd = os.open(str(self.state), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
         finally:
+            if fd >= 0:
+                os.close(fd)
             try:
                 tmp.unlink()
-            except FileNotFoundError:
+            except OSError:
                 pass
+
 
     def configure(self, agent_id, executable):
         if agent_id not in PROFILES or PROFILES[agent_id]["kind"] != "command":
