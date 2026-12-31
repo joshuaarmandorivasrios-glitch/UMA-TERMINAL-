@@ -147,22 +147,38 @@ class TerminalManager:
                 title = "Terminal %d" % number
             title = self._clean_title(title)
             master, slave = pty.openpty()
-            self.resize_fd(slave, rows, cols)
-            shell = self._shell()
-            env = os.environ.copy()
-            env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor"})
+            proc = None
             try:
+                self.resize_fd(slave, rows, cols)
+                shell = self._shell()
+                env = os.environ.copy()
+                env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor"})
                 proc = subprocess.Popen(
                     [shell, "-i"], cwd=str(cwd), env=env,
                     stdin=slave, stdout=slave, stderr=slave,
                     close_fds=True, start_new_session=True,
                 )
+                os.set_blocking(master, False)
             except Exception:
-                os.close(master)
+                if proc is not None and proc.poll() is None:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    try:
+                        proc.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        pass
+                try:
+                    os.close(master)
+                except OSError:
+                    pass
                 raise
             finally:
-                os.close(slave)
-            os.set_blocking(master, False)
+                try:
+                    os.close(slave)
+                except OSError:
+                    pass
             now = time.time()
             sid = uuid.uuid4().hex
             session = {
@@ -281,7 +297,7 @@ class TerminalManager:
 
     def write(self, sid, data):
         if not isinstance(data, str) or not data or len(data.encode("utf-8")) > MAX_INPUT:
-            raise TerminalError("Entrada vacía o demasiado grande")
+            raise TerminalError("Entrada vacía, no válida o demasiado grande")
         with self.lock:
             session = self._get(sid)
             if session["process"].poll() is not None or session["fd"] < 0:
