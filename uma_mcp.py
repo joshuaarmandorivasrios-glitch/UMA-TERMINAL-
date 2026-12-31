@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import sys
 import urllib.error
 import urllib.parse
@@ -141,11 +142,30 @@ class BridgeConnection:
             raise ValueError("MCP local solo admite Agent Bridge HTTP en loopback sin rutas adicionales")
         self.base_url = base_url.rstrip("/")
         token_path = Path(state).expanduser() / "agent.token"
-        if token_path.is_symlink() or not token_path.is_file():
-            raise ValueError("agent.token debe ser un archivo regular local")
-        if os.name == "posix" and token_path.stat().st_mode & 0o077:
-            raise ValueError("agent.token debe tener permisos privados 0600")
-        self.token = token_path.read_text(encoding="utf-8").strip()
+        if not hasattr(os, "O_NOFOLLOW"):
+            raise ValueError("El sistema no permite abrir agent.token sin seguir enlaces")
+        flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+        try:
+            token_fd = os.open(str(token_path), flags)
+        except OSError:
+            raise ValueError("agent.token no se puede abrir de forma segura") from None
+        try:
+            info = os.fstat(token_fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("agent.token debe ser un archivo regular")
+            if os.name == "posix" and info.st_mode & 0o077:
+                raise ValueError("agent.token debe tener permisos privados 0600")
+            if info.st_size > 4096:
+                raise ValueError("agent.token supera el límite permitido")
+            raw = os.read(token_fd, 4097)
+            if len(raw) > 4096:
+                raise ValueError("agent.token supera el límite permitido")
+            try:
+                self.token = raw.decode("utf-8").strip()
+            except UnicodeError:
+                raise ValueError("agent.token no contiene UTF-8 válido") from None
+        finally:
+            os.close(token_fd)
         if len(self.token) < 24:
             raise ValueError("Token local ausente o inválido")
 
