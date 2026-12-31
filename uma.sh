@@ -2,7 +2,13 @@
 # UMA local services and operator tools. State is private to this Termux user.
 cd "$(dirname "$0")" || exit 1
 S="${UMA_STATE:-$HOME/.uma}"
+if [ -L "$S" ]; then
+  echo "La carpeta de estado UMA no puede ser un enlace simbólico." >&2
+  exit 1
+fi
 mkdir -p -m 700 "$S"
+[ -d "$S" ] && [ ! -L "$S" ] || { echo "La carpeta de estado UMA no es segura." >&2; exit 1; }
+chmod 700 "$S"
 
 pid_matches() {
   local file="$1" script="$2" pid args
@@ -54,14 +60,16 @@ stop() {
 
 agent_start() {
   [ $# -ge 1 ] || { echo "Indica la carpeta del proyecto"; return 1; }
+  local port="${2:-8766}"
+  [[ "$port" =~ ^[0-9]+$ ]] && (( port >= 1 && port <= 65535 )) || { echo "Puerto Agent Bridge no válido (1–65535)."; return 1; }
   agent_running && { echo "Agent Bridge ya está encendido"; return 0; }
-  printf '%s\n' "$1" "${2:-8766}" > "$S/agent-args"
+  printf '%s\n' "$1" "$port" > "$S/agent-args"
   chmod 600 "$S/agent-args"
-  nohup env UMA_STATE="$S" python agent_bridge.py "$1" --state "$S" --port "${2:-8766}" > "$S/agent.log" 2>&1 &
+  nohup env UMA_STATE="$S" python agent_bridge.py "$1" --state "$S" --port "$port" > "$S/agent.log" 2>&1 &
   echo $! > "$S/agent.pid"
   sleep 1
   if agent_running; then
-    echo "Agent Bridge iniciado en 127.0.0.1:${2:-8766}"
+    echo "Agent Bridge iniciado en 127.0.0.1:$port"
   else
     rm -f "$S/agent.pid"
     echo "No se pudo iniciar Agent Bridge:"
@@ -109,7 +117,8 @@ import urllib.request
 from pathlib import Path
 state, port = sys.argv[1], sys.argv[2]
 try:
-    token = (Path(state) / "agent.token").read_text(encoding="utf-8").strip()
+    from agent_bridge import read_private_token
+    token = read_private_token(Path(state) / "agent.token")
     request = urllib.request.Request(
         "http://127.0.0.1:%s/v1/jobs?limit=200" % port,
         headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
