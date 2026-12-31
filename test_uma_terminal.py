@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from uma_terminal import TerminalManager, TerminalError
+from uma_terminal import MAX_BUFFER, TerminalManager, TerminalError
 from uma_projects import ProjectRegistry
 
 
@@ -52,6 +52,23 @@ class TerminalManagerTests(unittest.TestCase):
         session = self.manager.create()
         with self.assertRaises(TerminalError):
             self.manager.write(session["id"], 123)
+
+    def test_output_buffer_stays_bounded_and_old_cursor_is_marked_truncated(self):
+        session = self.manager.create()
+        self.manager.write(session["id"], "head -c 320000 /dev/zero | tr '\\000' x\\r")
+        deadline = time.time() + 10
+        truncated = False
+        while time.time() < deadline:
+            with self.manager.lock:
+                current = self.manager.sessions[session["id"]]
+                self.assertLessEqual(len(current["buffer"]), MAX_BUFFER)
+                base = current["base"]
+            if base > 0:
+                truncated = self.manager.read(session["id"], 0)["truncated"]
+                if truncated:
+                    break
+            time.sleep(0.05)
+        self.assertTrue(truncated, "el cursor antiguo debe informar que se recortó la salida")
 
     def test_rejects_invalid_session_and_oversized_input(self):
         with self.assertRaises(TerminalError):
