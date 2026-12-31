@@ -279,6 +279,7 @@ def main(argv=None):
     run.add_argument("extra", nargs=argparse.REMAINDER)
     execute = sub.add_parser("exec")
     execute.add_argument("project_id")
+    execute.add_argument("--timeout", type=int, default=600)
     execute.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     try:
@@ -288,8 +289,10 @@ def main(argv=None):
             command = args.command[1:] if args.command[:1] == ["--"] else args.command
             if not command or len(command) > 64 or any(not isinstance(x, str) or len(x) > 4096 for x in command):
                 raise RunError("Usa exec ID -- programa argumento1 argumento2; no se admite shell")
+            if not 1 <= args.timeout <= 3600:
+                raise RunError("El tiempo límite debe estar entre 1 y 3600 segundos")
             argv_out = command
-            timeout = 600
+            timeout = args.timeout
         else:
             data = discover(root)
             if args.action in ("inspect", "tasks"):
