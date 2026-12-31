@@ -517,6 +517,7 @@ class AgentRuntime:
             )
             temp_name = ".kill-switch-" + secrets.token_hex(16) + ".tmp"
             temp_fd = None
+            temp_created = False
             try:
                 temp_fd = os.open(
                     temp_name,
@@ -524,6 +525,7 @@ class AgentRuntime:
                     0o600,
                     dir_fd=state_fd,
                 )
+                temp_created = True
                 payload = (json.dumps({"engaged": True, "time": time.time()}) + "\n").encode("utf-8")
                 view = memoryview(payload)
                 while view:
@@ -541,10 +543,11 @@ class AgentRuntime:
             finally:
                 if temp_fd is not None:
                     os.close(temp_fd)
-                try:
-                    os.unlink(temp_name, dir_fd=state_fd)
-                except FileNotFoundError:
-                    pass
+                if temp_created:
+                    try:
+                        os.unlink(temp_name, dir_fd=state_fd)
+                    except FileNotFoundError:
+                        pass
                 os.close(state_fd)
         except OSError:
             # The in-memory switch remains engaged for this process lifetime.
