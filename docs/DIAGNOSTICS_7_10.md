@@ -13,6 +13,8 @@ Alcance: dos auditorías estáticas del código y contratos del repositorio, com
 - Las aprobaciones de operaciones sensibles se ligan al trabajo, proyecto, índice y huella exacta; son de un solo uso y caducan.
 - Lecturas de archivos, escrituras y borrados del runtime usan descriptores, rechazo de enlaces simbólicos y límites de tamaño. Las escrituras usan temporal exclusivo y reemplazo atómico; los borrados usan un nombre temporal de retirada y backup.
 - La apertura de las raíces del proyecto y del estado recorre componentes mediante descriptores sin seguir symlinks. El runtime rechaza carpetas de estado que sean raíz, ancestro o descendiente del proyecto.
+- Agent Bridge abre las carpetas de estado y credenciales mediante descriptores; lectura y escritura de tokens rechazan enlaces simbólicos en el archivo y en cualquier componente del directorio padre. Los tokens existentes con permisos inseguros se rechazan en lugar de corregirse silenciosamente.
+- La metadata de sesiones PTY usa descriptores relativos, límites de tamaño, temporales exclusivos y reemplazo atómico; el directorio de estado y sus ancestros se validan sin seguir enlaces.
 - Los backups de archivos modificados o eliminados se guardan bajo un directorio privado abierto mediante descriptor, con nombre aleatorio, creación exclusiva y sincronización.
 - La restauración de archivos de estado abre archivo y checksum sin seguir symlinks, verifica tamaño y SHA-256, copia el respaldo a una instantánea temporal y extrae exactamente esa instantánea. Solo admite archivos regulares y directorios, rechaza rutas de escape y límites excedidos, extrae en staging privado y cambia el estado mediante rename relativo al descriptor del directorio padre. Si el cambio falla, intenta restaurar el estado anterior.
 - La limpieza de staging y del estado anterior recorre directorios mediante descriptores y no sigue enlaces.
@@ -59,15 +61,15 @@ UMA ya supera una terminal básica en amplitud de arquitectura: integra proyecto
 
 ## Validación automatizada
 
-- Agent Bridge Tests run 52997013179: success en Python 3.9, 3.11 y 3.14.
-- Incluye runtime, Agent Bridge, proyectos, Git, agentes, diagnósticos, consola, PTY, relay, capacidades, auditoría con bloqueo concurrente, restauración de respaldos, MCP, scheduler, Project Runner y sintaxis Bash.
-- Web Console Build run 52979284877: TypeScript y Vite build aprobados.
+- Agent Bridge Tests run 52998607161: success completo en Python 3.9, 3.11 y 3.14.
+- Incluye runtime, credenciales del Agent Bridge, proyectos, Git, agentes, diagnósticos, consola, metadata y PTY, relay, capacidades, auditoría con bloqueo concurrente, restauración de respaldos, MCP, scheduler, Project Runner y sintaxis Bash de ambos lanzadores locales.
+- Web Console Build run 52998120529: TypeScript y Vite build aprobados.
 - La validación CI no demuestra que el entorno Android tenga todas las herramientas disponibles; falta prueba en el dispositivo real.
 
 ## Puertas de cierre antes del diseño y APK
 
 1. Sincronizar la rama de trabajo en Termux y ejecutar la suite local completa con `bash uma.sh test`.
-2. Levantar la vista previa local con `bash uma-web.sh dev` y validar en Brave la API, proyectos, workspace, Git de lectura, PTY, trabajos, eventos y diagnósticos.
+2. Levantar la vista previa local con `bash uma.sh web dev` y validar en Brave la API, proyectos, workspace, Git de lectura, PTY, trabajos, eventos y diagnósticos.
 3. Validar backup/restore con una carpeta de prueba, scheduler, kill switch, auditoría y permisos; nunca usar datos importantes en la primera restauración.
 4. Registrar errores reales y corregirlos en un bloque integrado; repetir CI y suite local.
 5. Ejecutar un segundo diagnóstico general sobre el resultado observado en el Samsung.
