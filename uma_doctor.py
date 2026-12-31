@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Diagnóstico local de UMA. No envía datos ni muestra credenciales."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import stat
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+
+def inspect_token(path: Path):
+    """Valida un token privado sin seguir symlinks ni devolver su contenido."""
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except FileNotFoundError:
+        return False, "no existe", None
+    except OSError:
+        return False, "no se pudo abrir de forma segura", None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            return False, "no es un archivo regular", None
+        if info.st_mode & 0o077:
+            return False, "permisos demasiado abiertos (se requiere 600)", None
+        if info.st_size > 4096:
+            return False, "supera el límite de tamaño", None
+        raw = os.read(fd, 4097)
+        if len(raw) > 4096:
+            return False, "supera el límite de tamaño", None
+        try:
+            token = raw.decode("utf-8").strip()
+        except UnicodeError:
+            return False, "no contiene texto UTF-8 válido", None
+        if len(token) < 24:
+            return False, "contenido demasiado corto", None
+        return True, "archivo privado válido", token
+    finally:
+        os.close(fd)
+
+
+def request_json(url: str, token: str | None = None, timeout: float = 2.5):
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        if response.status != 200:
+            raise RuntimeError("HTTP %s" % response.status)
+        raw = response.read(1_000_001)
+    if len(raw) > 1_000_000:
+        raise RuntimeError("respuesta demasiado grande")
+    value = json.loads(raw.decode("utf-8"))
+    if not isinstance(value, dict):
+        raise RuntimeError("respuesta JSON no válida")
+    return value
+
+
+def port_open(port: int, timeout: float = 0.4) -> bool:
+    sock = socket.socket()
+    sock.settimeout(timeout)
+    try:
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+    finally:
+        sock.close()
+
+
+def diagnose(state: Path, root: Path):
+    results = []
+
+    def add(level, label, detail):
+        results.append((level, label, detail))
+
+    if state.is_symlink():
+        add("ERROR", "Carpeta de estado", "La ruta de estado es un enlace simbólico.")
+    elif state.exists() and state.is_dir():
+        add("OK", "Carpeta de estado", "Disponible.")
+    else:
+        add("WARN", "Carpeta de estado", "Todavía no existe; Agent Bridge la crea al iniciarse.")
+
+    python_ok = sys.version_info >= (3, 10)
+    add("OK" if python_ok else "ERROR", "Python",
+        sys.version.split()[0] + (" · compatible" if python_ok else " · se requiere Python 3.10 o superior"))
+
+    for filename in ("agent_bridge.py", "agent_runtime.py", "uma_console.py", "uma_terminal.py", "uma_scheduler.py"):
+        add("OK" if (root / filename).is_file() else "ERROR",
+            "Código " + filename,
+            "Encontrado." if (root / filename).is_file() else "Falta el archivo.")
+
+    for label, filename in (("Token Agent Bridge", "agent.token"),
+                            ("Token de aprobación", "agent-approval.token")):
+        ok, detail, _ = inspect_token(state / filename)
+        add("OK" if ok else "ERROR", label, detail + ". Nunca se muestra el contenido.")
+
+    agent_url = os.environ.get("UMA_AGENT_URL", "http://127.0.0.1:8766")
+    parsed = urllib.parse.urlsplit(agent_url)
+    if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost") or parsed.path not in ("", "/"):
+        add("ERROR", "Dirección Agent Bridge", "UMA_AGENT_URL debe apuntar a una dirección HTTP loopback.")
+        agent_port = 8766
+    else:
+        agent_port = parsed.port or 80
+
+    ok, _, token = inspect_token(state / "agent.token")
+    if ok and token:
+        try:
+            health = request_json(agent_url.rstrip("/") + "/health", token)
+            ready = health.get("status") == "ready"
+            add("OK" if ready else "ERROR", "Agent Bridge",
+                "Conectado y listo." if ready else "Respondió, pero no está listo.")
+        except urllib.error.HTTPError as exc:
+            add("ERROR", "Agent Bridge", "Rechazó la conexión (HTTP %s). Revisa token y puerto." % exc.code)
+        except (OSError, ValueError, RuntimeError) as exc:
+            add("ERROR", "Agent Bridge", "No responde: %s." % type(exc).__name__)
+    else:
+        add("ERROR", "Agent Bridge", "No se pudo comprobar porque el token local no es válido.")
+
+    if port_open(4174):
+        try:
+            status = request_json("http://127.0.0.1:4174/api/status")
+            connected = status.get("connected") is True
+            add("OK" if connected else "WARN", "API de consola (4174)",
+                "Consola y Agent Bridge conectados." if connected else
+                "Consola activa; Agent Bridge desconectado: " + str(status.get("error", "sin detalle"))[:160])
+            try:
+                request_json("http://127.0.0.1:4174/api/queue")
+                add("OK", "Cola local", "Consulta correcta.")
+            except (OSError, ValueError, RuntimeError, urllib.error.HTTPError) as exc:
+                add("ERROR", "Cola local", "Falló la consulta: %s." % type(exc).__name__)
+        except (OSError, ValueError, RuntimeError, urllib.error.HTTPError) as exc:
+            add("ERROR", "API de consola (4174)", "No respondió correctamente: %s." % type(exc).__name__)
+    else:
+        add("WARN", "API de consola (4174)", "Apagada. Se inicia con bash uma.sh console-start.")
+
+    dist = root / "apps" / "web" / "dist" / "index.html"
+    add("OK" if dist.is_file() else "WARN", "Build web",
+        "Existe apps/web/dist/index.html." if dist.is_file() else "Falta. Ejecuta bash uma-web.sh build.")
+    node = shutil.which("node")
+    npm = shutil.which("npm")
+    add("OK" if node and npm else "WARN", "Node.js / npm",
+        "Disponibles." if node and npm else "Faltan. Instala nodejs-lts con pkg.")
+    if port_open(5173):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:5173/", timeout=2.5) as response:
+                web_ok = response.status == 200
+            add("OK" if web_ok else "ERROR", "Vista web (5173)",
+                "Vista local respondiendo." if web_ok else "Respuesta HTTP inesperada.")
+        except (OSError, urllib.error.URLError):
+            add("ERROR", "Vista web (5173)", "El puerto está abierto, pero la vista no responde.")
+    else:
+        add("WARN", "Vista web (5173)", "No está iniciada. Ejecuta bash uma-web.sh dev.")
+
+    return results
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Diagnóstico privado y local de UMA")
+    parser.add_argument("--state", default=os.environ.get("UMA_STATE", str(Path.home() / ".uma")))
+    args = parser.parse_args()
+    state = Path(args.state).expanduser()
+    root = Path(__file__).resolve().parent
+    print("\nUMA · DIAGNÓSTICO LOCAL")
+    print("No se envían datos a Internet ni se imprimen tokens.\n")
+    results = diagnose(state, root)
+    for level, label, detail in results:
+        print("[%-5s] %-27s %s" % (level, label, detail))
+    errors = sum(level == "ERROR" for level, _, _ in results)
+    warnings = sum(level == "WARN" for level, _, _ in results)
+    print("\nResultado: %d error(es), %d aviso(s)." % (errors, warnings))
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
