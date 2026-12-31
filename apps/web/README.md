@@ -6,32 +6,32 @@ Consola web local de UMA, construida con Vite, React y TypeScript.
 
 Desde la raíz del repositorio:
 
-\`\`\`bash
+```bash
 bash uma-web.sh install
 bash uma-web.sh build
 bash uma-web.sh dev
-\`\`\`
+```
 
 Abre en Brave/Chrome del mismo dispositivo:
 
 - Interfaz de desarrollo: http://127.0.0.1:5173
 - API local de consola: http://127.0.0.1:4174
 
-El comando \`uma-web.sh dev\` inicia la API local, comprueba su endpoint de diagnóstico y ejecuta Vite enlazado exclusivamente a loopback. La vista Vite reenvía las rutas \`/api\` a la API local. Mantén Termux abierto mientras la usas.
+El comando `uma-web.sh dev` inicia la API local, comprueba su endpoint de diagnóstico y ejecuta Vite enlazado exclusivamente a loopback. La vista Vite reenvía las rutas `/api` a la API local. Mantén Termux abierto mientras la usas.
 
 Para detener Vite, pulsa Ctrl+C en su sesión. Para detener la API local:
 
-\`\`\`bash
+```bash
 bash uma-web.sh stop-api
-\`\`\`
+```
 
 ## Build
 
-\`\`\`bash
+```bash
 bash uma-web.sh build
-\`\`\`
+```
 
-También puedes usar \`npm ci\` y \`npm run build\` desde \`apps/web\`.
+También puedes usar `npm ci` y `npm run build` desde `apps/web`.
 
 ## Funciones conectadas
 
