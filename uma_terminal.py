@@ -231,10 +231,29 @@ class TerminalManager:
                 "project_name": project["name"] if project else None,
             }
             self.sessions[sid] = session
-            self._upsert_record(self._record(session))
-            reader = threading.Thread(target=self._read_loop, args=(sid,), daemon=True)
-            session["reader"] = reader
-            reader.start()
+            try:
+                self._upsert_record(self._record(session))
+                reader = threading.Thread(target=self._read_loop, args=(sid,), daemon=True)
+                session["reader"] = reader
+                reader.start()
+            except Exception:
+                self.sessions.pop(sid, None)
+                if proc.poll() is None:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+                    try:
+                        proc.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        pass
+                if session["fd"] >= 0:
+                    try:
+                        os.close(session["fd"])
+                    except OSError:
+                        pass
+                    session["fd"] = -1
+                raise TerminalError("No se pudo guardar el historial local; la sesión no se inició") from None
             return self.describe(session)
 
     @staticmethod
