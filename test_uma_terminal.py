@@ -42,6 +42,12 @@ class TerminalManagerTests(unittest.TestCase):
         with self.assertRaises(TerminalError):
             self.manager.write(session["id"], "x" * 20000)
 
+    def test_read_clamps_cursor_beyond_available_output(self):
+        session = self.manager.create()
+        result = self.manager.read(session["id"], 10**12)
+        self.assertEqual(result["data"], "")
+        self.assertLess(result["offset"], 10**12)
+
     def test_stop_terminates_session(self):
         session = self.manager.create()
         result = self.manager.stop(session["id"])
