@@ -24,7 +24,8 @@ from pathlib import Path
 
 from agent_runtime import AgentRuntime, AgentError
 
-MAX_SESSIONS = 3
+MAX_SESSIONS = 8
+DEFAULT_SESSIONS = 6
 MAX_BUFFER = 256 * 1024
 MAX_READ = 32 * 1024
 MAX_INPUT = 16 * 1024
@@ -38,7 +39,7 @@ class TerminalError(Exception):
 
 
 class TerminalManager:
-    def __init__(self, workspace, max_sessions=MAX_SESSIONS, state_dir=None, project_registry=None):
+    def __init__(self, workspace, max_sessions=DEFAULT_SESSIONS, state_dir=None, project_registry=None):
         self.workspace = Path(workspace).expanduser().resolve()
         self.project_registry = project_registry
         if not self.workspace.is_dir():
@@ -198,7 +199,7 @@ class TerminalManager:
                 raise TerminalError("La terminal está cerrada")
             active = [s for s in self.sessions.values() if s["process"].poll() is None]
             if len(active) >= self.max_sessions:
-                raise TerminalError("Límite alcanzado: máximo de 3 terminales activas")
+                raise TerminalError("Límite alcanzado: máximo de %d terminales activas" % self.max_sessions)
             if title is None:
                 used = {s["title"] for s in self.sessions.values()}
                 used.update(item["title"] for item in self.history)
@@ -383,8 +384,27 @@ class TerminalManager:
             if session["process"].poll() is not None or session["fd"] < 0:
                 raise TerminalError("La sesión ya terminó")
             try:
-                os.write(session["fd"], data.encode("utf-8"))
-            except OSError:
+                pending = memoryview(data.encode("utf-8"))
+                deadline = time.monotonic() + 2.0
+                while pending:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TerminalError("La terminal no aceptó toda la entrada dentro del tiempo límite")
+                    _, writable, _ = select.select([], [session["fd"]], [], min(remaining, 0.25))
+                    if not writable:
+                        continue
+                    try:
+                        written = os.write(session["fd"], pending)
+                    except OSError as exc:
+                        if exc.errno in (errno.EINTR, errno.EAGAIN, errno.EWOULDBLOCK):
+                            continue
+                        raise
+                    if written <= 0:
+                        raise TerminalError("La terminal dejó de aceptar entrada")
+                    pending = pending[written:]
+            except TerminalError:
+                raise
+            except (OSError, ValueError):
                 raise TerminalError("No se pudo escribir en la terminal") from None
             session["updated"] = time.time()
             return self.describe(session)
