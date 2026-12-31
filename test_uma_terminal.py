@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import subprocess
 import pty
 import tempfile
 import time
@@ -114,6 +115,23 @@ class TerminalManagerTests(unittest.TestCase):
         restored = TerminalManager(Path(self.tmp.name), state_dir=self.state)
         self.assertEqual(restored.list_sessions()["sessions"][0]["status"], "closed")
         restored.close_all()
+
+    def test_create_terminates_shell_if_session_metadata_cannot_be_saved(self):
+        spawned = []
+        original = subprocess.Popen
+
+        def tracked(*args, **kwargs):
+            process = original(*args, **kwargs)
+            spawned.append(process)
+            return process
+
+        with patch("uma_terminal.subprocess.Popen", side_effect=tracked):
+            with patch.object(self.manager, "_upsert_record", side_effect=TerminalError("storage unavailable")):
+                with self.assertRaises(TerminalError):
+                    self.manager.create(title="No persistir")
+        self.assertEqual(self.manager.sessions, {})
+        self.assertEqual(len(spawned), 1)
+        self.assertIsNotNone(spawned[0].poll())
 
     def test_close_persisted_session_after_manager_restart(self):
         session = self.manager.create(title="Sesión anterior")
