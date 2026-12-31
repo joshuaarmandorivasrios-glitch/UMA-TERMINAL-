@@ -76,15 +76,36 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
           script: |
+            set -eu
             adb wait-for-device
+            adb logcat -c
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -n com.uma.mobile.debug/com.uma.mobile.MainActivity
-            sleep 5
-            adb logcat -d -s UMA_PTY:I UMA_PTY:E UMA_PYTHON:I UMA_PYTHON:E UMA_APP:I UMA_APP:E > /tmp/uma-pty-smoke.log
+            adb shell am force-stop com.uma.mobile.debug
+            adb shell am start -W -n com.uma.mobile.debug/com.uma.mobile.MainActivity
+            for attempt in $(seq 1 90); do
+              adb logcat -d -s UMA_PTY:I UMA_PTY:E UMA_PYTHON:I UMA_PYTHON:E UMA_APP:I UMA_APP:E > /tmp/uma-pty-smoke.log
+              if grep -q "PYTHON_RUNTIME_READY" /tmp/uma-pty-smoke.log; then
+                break
+              fi
+              if grep -q "PYTHON_RUNTIME_FAILED" /tmp/uma-pty-smoke.log; then
+                break
+              fi
+              sleep 1
+            done
+            adb logcat -d -v time > /tmp/uma-full-logcat.log
+            echo "===== UMA TAGGED LOGS ====="
             cat /tmp/uma-pty-smoke.log
-            grep -q "PYTHON_RUNTIME_READY" /tmp/uma-pty-smoke.log
-            grep -q "PYTHON_CORE_IMPORTS_OK" /tmp/uma-pty-smoke.log
-            grep -q "PYTHON_SUBPROCESS_OK" /tmp/uma-pty-smoke.log
-            grep -q "OPERATIONS_STUDIO_SERVER_READY" /tmp/uma-pty-smoke.log
-            grep -q "OPERATIONS_STUDIO_READY" /tmp/uma-pty-smoke.log
-            grep -q "PYTHON_CORE_PTY_OK" /tmp/uma-pty-smoke.log
+            if ! grep -q "PYTHON_RUNTIME_READY" /tmp/uma-pty-smoke.log; then
+              echo "===== FULL ANDROID LOGCAT (STARTUP FAILURE) ====="
+              tail -n 1200 /tmp/uma-full-logcat.log
+              adb shell dumpsys activity activities | tail -n 120
+              exit 1
+            fi
+            for marker in PYTHON_CORE_IMPORTS_OK PYTHON_SUBPROCESS_OK OPERATIONS_STUDIO_SERVER_READY OPERATIONS_STUDIO_READY PYTHON_CORE_PTY_OK; do
+              if ! grep -q "$marker" /tmp/uma-pty-smoke.log; then
+                echo "Missing Android smoke marker: $marker"
+                echo "===== FULL ANDROID LOGCAT ====="
+                tail -n 1200 /tmp/uma-full-logcat.log
+                exit 1
+              fi
+            done
