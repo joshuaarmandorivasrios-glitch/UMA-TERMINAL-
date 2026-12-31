@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import os
+import stat
 import threading
 import time
 from pathlib import Path
@@ -51,7 +52,7 @@ class HashChainAuditLog:
             raise AuditError("No se pudo abrir la auditoría local de forma segura") from None
         try:
             info = os.fstat(fd)
-            if not os.path.isfile(self.path) or not __import__("stat").S_ISREG(info.st_mode):
+            if not stat.S_ISREG(info.st_mode):
                 raise AuditError("La auditoría no es un archivo regular")
             if info.st_size > self.max_bytes:
                 raise AuditError("La auditoría supera el límite; requiere archivado verificado")
@@ -116,7 +117,7 @@ class HashChainAuditLog:
                 raise AuditError("No se pudo abrir la auditoría para escritura segura") from None
             try:
                 info = os.fstat(fd)
-                if not __import__("stat").S_ISREG(info.st_mode):
+                if not stat.S_ISREG(info.st_mode):
                     raise AuditError("La auditoría no es un archivo regular")
                 if info.st_size + len(encoded) > self.max_bytes:
                     raise AuditError("Auditoría llena; archiva y verifica antes de continuar")
