@@ -349,6 +349,14 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(reports[0]["source"], "backend")
 
 
+    def test_projects_api_returns_safe_service_error_when_registry_is_damaged(self):
+        with patch.object(self.projects, "refresh", side_effect=ProjectError("registry damaged")):
+            status, raw = self.request("/api/projects")
+        self.assertEqual(status, 503)
+        payload = json.loads(raw)
+        self.assertIn("requiere revisión", payload["error"])
+        self.assertNotIn(str(self.project_root), raw.decode("utf-8"))
+
     def test_projects_api_refreshes_registry_written_by_separate_cli_process(self):
         second_root = self.root / "external-project"
         second_root.mkdir()
