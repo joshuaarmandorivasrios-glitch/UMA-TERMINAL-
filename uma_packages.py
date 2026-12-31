@@ -44,7 +44,7 @@ def _candidates():
             ("pkg", "pkg", "termux", ("install", "{name}"), ("uninstall", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("list-installed",)),
         ]
     return [
-        ("apt", "apt-get", "debian", ("install", "{name}"), ("remove", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("list", "--installed")),
+        ("apt", "apt", "debian", ("install", "{name}"), ("remove", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("list", "--installed")),
         ("dnf", "dnf", "fedora", ("install", "{name}"), ("remove", "{name}"), ("search", "{name}"), ("check-update",), ("upgrade",), ("list", "installed")),
         ("yum", "yum", "rhel", ("install", "{name}"), ("remove", "{name}"), ("search", "{name}"), ("makecache",), ("update",), ("list", "installed")),
         ("pacman", "pacman", "arch", ("-S", "--needed", "{name}"), ("-R", "{name}"), ("-Ss", "{name}"), ("-Sy",), ("-Syu",), ("-Q")),
