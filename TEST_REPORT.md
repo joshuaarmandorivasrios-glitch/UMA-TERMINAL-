@@ -272,3 +272,12 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - `test_uma_console.py` contiene 25 pruebas, incluida la comprobación de que la API responde 400 ante una entrada de terminal con tipo incorrecto, en lugar de provocar un error interno.
 - Commits adicionales: `6b4f397256e7b8742df4a4230ec820a3d0515bfa`, `543a0cd78715e78623fc1ae5653808d3d5a4710d`, `d7c18088d64269bdedcf9ac1714cae9628fc5117`.
 - Las pruebas están añadidas al repositorio, pero no se han ejecutado en este entorno ni en un runner de GitHub válido. No marcar como aprobadas.
+
+
+### Explorador de proyectos: lecturas acotadas y rutas estrictas — 2026-12-30
+- La lectura de archivos consulta el tamaño con `fstat` antes de leer y limita la lectura efectiva a 256 KiB + 1 byte; evita cargar primero archivos grandes completos en memoria.
+- En POSIX, la apertura recorre directorios con descriptores y `O_NOFOLLOW`, y exige que el destino sea un archivo regular.
+- Se corrigieron las comprobaciones de byte NUL y separadores de ruta para que rechacen los valores reales, no secuencias de texto escapadas.
+- Se añadieron tres regresiones: rechazo de archivos grandes antes de leer contenido, rechazo de destinos no regulares y rechazo de bytes NUL/rutas con barra invertida.
+- Pruebas de proyecto en el archivo: 9. No se han ejecutado todavía; GitHub Actions run 346 terminó en `startup_failure` y no creó jobs. Vercel sigue limitado por cuota de builds. No declarar validación aprobada.
+- Commits: `9adde5f108007cc11b154d3b7a9f662433715165`, `9967f7bf0dffd2d7ce4c6acd8bc5d5c76caf515a`, `c4f4fb0186f72f00e82171e913b3fd6c6ec0474c`, `18ec6db20716f83d9ac5af397caf8f3ae1bb38f3`.
