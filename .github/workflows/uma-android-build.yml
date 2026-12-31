@@ -84,10 +84,10 @@ jobs:
             adb shell am start -W -n com.uma.mobile.debug/com.uma.mobile.MainActivity
             for attempt in $(seq 1 90); do
               adb logcat -d -s UMA_PTY:I UMA_PTY:E UMA_PYTHON:I UMA_PYTHON:E UMA_APP:I UMA_APP:E > /tmp/uma-pty-smoke.log
-              if grep -q "PYTHON_RUNTIME_READY" /tmp/uma-pty-smoke.log; then
+              if grep -q "OPERATIONS_STUDIO_READY" /tmp/uma-pty-smoke.log; then
                 break
               fi
-              if grep -q "PYTHON_RUNTIME_FAILED" /tmp/uma-pty-smoke.log; then
+              if grep -q "PYTHON_RUNTIME_FAILED" /tmp/uma-pty-smoke.log || grep -q "OPERATIONS_STUDIO_NOT_READY" /tmp/uma-pty-smoke.log; then
                 break
               fi
               sleep 1
