@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import heapq
 import json
 import os
 import secrets
@@ -230,7 +231,8 @@ class ProjectRegistry:
             raise ProjectError("La ruta no es una carpeta")
         entries = []
         try:
-            children = sorted(base.iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold()))
+            children = heapq.nsmallest(MAX_ENTRIES, base.iterdir(),
+                                        key=lambda p: (not p.is_dir(), p.name.casefold()))
         except OSError:
             raise ProjectError("No se pudo leer esta carpeta") from None
         for item in children[:MAX_ENTRIES]:
