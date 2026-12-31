@@ -266,8 +266,11 @@ class TerminalManager:
             except (TypeError, ValueError):
                 raise TerminalError("Cursor no válido") from None
             base = session["base"]
+            end = base + len(session["buffer"])
             truncated = cursor < base
-            cursor = max(cursor, base)
+            # A cursor supplied by a stale or malformed client must never
+            # advance beyond the bytes currently available in this session.
+            cursor = min(max(cursor, base), end)
             start = cursor - base
             data = bytes(session["buffer"][start:start + MAX_READ])
             return {
