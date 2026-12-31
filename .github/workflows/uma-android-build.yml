@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: uma-android-{{ github.ref }}
+  group: uma-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   debug-apk:
@@ -30,7 +30,7 @@ jobs:
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
       - name: Install Android platform
-        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
