@@ -186,6 +186,7 @@ case "$c" in
   mcp) python uma_mcp.py ;;
   packages) python uma_packages.py "$@" ;;
   linux) python uma_linux_env.py "$@" ;;
+  devtools) python uma_devtools.py "$@" ;;
   backup)
     if running || agent_running || console_running; then
       echo "Por seguridad, detén primero el servidor, Agent Bridge y la consola antes de respaldar."
@@ -201,8 +202,8 @@ case "$c" in
     python uma_backup.py "$1" --state "$S"
     ;;
   test)
-    python -m py_compile uma_linux_env.py test_uma_linux_env.py uma_packages.py test_uma_packages.py uma_backup.py test_uma_backup.py agent_runtime.py agent_bridge.py agentctl.py uma_platform.py test_uma_platform.py uma_audit.py test_uma_audit.py uma_mcp.py test_uma_mcp.py uma_scheduler.py test_uma_scheduler.py test_agent_runtime.py test_agent_bridge.py uma_console.py uma_terminal.py uma_projects.py uma_git.py uma_agents.py uma_diagnostics.py test_uma_agents.py test_uma_diagnostics.py test_uma_console.py test_uma_terminal.py test_uma_projects.py test_uma_git.py relay/uma_relay.py relay_node.py &&
-    python test_uma_linux_env.py && python test_uma_packages.py && python test_uma_backup.py && python test_core.py && python test_mcp.py && python test_agent_runtime.py &&
+    python -m py_compile uma_devtools.py test_uma_devtools.py uma_linux_env.py test_uma_linux_env.py uma_packages.py test_uma_packages.py uma_backup.py test_uma_backup.py agent_runtime.py agent_bridge.py agentctl.py uma_platform.py test_uma_platform.py uma_audit.py test_uma_audit.py uma_mcp.py test_uma_mcp.py uma_scheduler.py test_uma_scheduler.py test_agent_runtime.py test_agent_bridge.py uma_console.py uma_terminal.py uma_projects.py uma_git.py uma_agents.py uma_diagnostics.py test_uma_agents.py test_uma_diagnostics.py test_uma_console.py test_uma_terminal.py test_uma_projects.py test_uma_git.py relay/uma_relay.py relay_node.py &&
+    python test_uma_devtools.py && python test_uma_linux_env.py && python test_uma_packages.py && python test_uma_backup.py && python test_core.py && python test_mcp.py && python test_agent_runtime.py &&
     python test_agent_bridge.py && python test_uma_projects.py && python test_uma_git.py && python test_uma_agents.py && python test_uma_diagnostics.py &&
     python test_uma_console.py && python test_uma_terminal.py &&
     python -m unittest discover -s relay -p 'test_uma_relay.py' -v && python test_relay_node.py && python test_uma_platform.py && python test_uma_audit.py && python test_uma_mcp.py && python test_uma_scheduler.py
