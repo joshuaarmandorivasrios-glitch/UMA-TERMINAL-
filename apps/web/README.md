@@ -1,8 +1,8 @@
-# UMA Web Console
+# UMA Operations Studio
 
-Consola web local de UMA, construida con Vite, React y TypeScript.
+Interfaz local de UMA construida con React, TypeScript, Vite y xterm.js. La vista React es la interfaz principal; `web/console` se conserva como fallback mínimo si el frontend avanzado no puede arrancar.
 
-## Inicio local en Android/Termux o Linux
+## Inicio en Android/Termux o Linux
 
 Desde la raíz del repositorio:
 
@@ -12,41 +12,26 @@ bash uma-web.sh build
 bash uma-web.sh dev
 ```
 
-Abre en Brave/Chrome del mismo dispositivo:
+Abre Brave/Chrome en `http://127.0.0.1:5173`. La API local escucha en `http://127.0.0.1:4174` y Vite reenvía `/api` a esa API. Mantén Termux abierto mientras usas la interfaz. Pulsa Ctrl+C en la sesión de Vite para detener la vista y ejecuta `bash uma-web.sh stop-api` para detener la API.
 
-- Interfaz de desarrollo: http://127.0.0.1:5173
-- API local de consola: http://127.0.0.1:4174
+## Funciones de la interfaz
 
-El comando `uma-web.sh dev` inicia la API local, comprueba su endpoint de diagnóstico y ejecuta Vite enlazado exclusivamente a loopback. La vista Vite reenvía las rutas `/api` a la API local. Mantén Termux abierto mientras la usas.
+- Operations Studio: resumen, proyectos, workspace, Git, agentes, trabajos, actividad, seguridad y diagnósticos.
+- Terminal PTY local con xterm.js, ajuste de tamaño, ANSI, historial, varias sesiones y teclas táctiles.
+- Explorador de proyectos y lectura de archivos permitidos.
+- Estado real de Agent Bridge; las funciones desconectadas se identifican como tales.
+- Cancelación cooperativa de trabajos; aprobaciones sensibles permanecen en el CLI local.
 
-Para detener Vite, pulsa Ctrl+C en su sesión. Para detener la API local:
+## Seguridad y límites
 
-```bash
-bash uma-web.sh stop-api
-```
+- Tanto Vite como la API escuchan solo en loopback. No cambies el host a `0.0.0.0` ni expongas puertos a LAN, Internet, túneles o proxies.
+- La terminal hereda los permisos del usuario Android/Linux; no es un sandbox del sistema operativo.
+- El workspace web sigue siendo de solo lectura; no es todavía un IDE con guardado de archivos desde el navegador.
+- Git en la interfaz es de consulta; cambios Git sensibles se realizan desde el CLI con confirmación.
+- UMA funciona localmente sin Vercel, GitHub, ChatGPT ni servicios remotos. GitHub es repositorio/CI opcional, no runtime.
+- Esta vista web no equivale a una APK nativa. El proyecto Android, sus permisos, ciclo de vida, empaquetado e instalación deben construirse y probarse aparte.
+- El complemento UMA para ChatGPT aún no tiene herramientas operativas conectadas; UMA sigue funcionando independientemente.
 
-## Build
+## Dependencias
 
-```bash
-bash uma-web.sh build
-```
-
-También puedes usar `npm ci` y `npm run build` desde `apps/web`.
-
-## Funciones conectadas
-
-- Estado separado de la interfaz web, la API local y Agent Bridge.
-- Explorador de proyectos registrados en modo lectura.
-- Terminal interactiva PTY local del operador, administrada por la API de consola.
-- Vistas de trabajos, eventos, diagnósticos, agentes y Git con los permisos que expone el backend.
-- Las funciones que requieren Agent Bridge aparecen desconectadas cuando el puente no está activo; no se inventan datos en vivo.
-
-## Límites
-
-- No necesita Vercel, una cuenta cloud ni GitHub para ejecutarse después de instalar dependencias y construir el frontend.
-- GitHub es repositorio y canal opcional de sincronización; no es runtime de UMA.
-- La consola solo escucha en loopback. No la expongas a LAN, Internet, túneles ni proxies públicos.
-- La terminal ejecuta con los permisos locales del proceso UMA; no es un sandbox del sistema operativo.
-- El workspace web sigue siendo de solo lectura. No se debe confundir con un IDE con guardado/edición remota.
-- La aplicación Android nativa y el APK todavía no existen en esta rama; el navegador local es la superficie de validación actual.
-- El complemento operativo de ChatGPT sigue pendiente; la UMA local no depende de él.
+Las versiones se fijan en `package-lock.json`. `install` usa `npm ci` para reproducibilidad. La disponibilidad de Vite/esbuild en Android/Bionic debe comprobarse en el dispositivo; si falla, no se declara validado el frontend Android.

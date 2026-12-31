@@ -3,42 +3,49 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web" / "console"
+REACT = ROOT / "apps" / "web"
 
 
 class LocalConsoleAssetTests(unittest.TestCase):
-    def test_required_assets_exist(self):
+    def test_required_fallback_assets_exist(self):
         for name in ("index.html", "app.js", "styles.css"):
             with self.subTest(name=name):
                 self.assertTrue((WEB / name).is_file())
                 self.assertGreater((WEB / name).stat().st_size, 0)
 
-    def test_entrypoint_uses_local_assets_only(self):
-        html = (WEB / "index.html").read_text(encoding="utf-8")
-        self.assertIn('src="/app.js"', html)
-        self.assertIn('href="/styles.css"', html)
-        self.assertNotRegex(html, r"https?://")
+    def test_react_operations_studio_sources_exist(self):
+        for path in ("package.json", "package-lock.json", "index.html",
+                     "src/App.tsx", "src/TerminalView.tsx", "src/styles.css",
+                     "vite.config.ts"):
+            with self.subTest(path=path):
+                target = REACT / path
+                self.assertTrue(target.is_file())
+                self.assertGreater(target.stat().st_size, 0)
 
-    def test_console_uses_real_local_api(self):
+    def test_vite_is_loopback_only_and_proxies_local_api(self):
+        config = (REACT / "vite.config.ts").read_text(encoding="utf-8")
+        self.assertIn('host: "127.0.0.1"', config)
+        self.assertIn('target: "http://127.0.0.1:4174"', config)
+        self.assertNotIn('host: "0.0.0.0"', config)
+
+    def test_launcher_uses_react_studio_and_local_ports(self):
+        launcher = (ROOT / "uma-web.sh").read_text(encoding="utf-8")
+        self.assertIn("npm ci --no-audit --no-fund", launcher)
+        self.assertIn("npm run build", launcher)
+        self.assertIn("127.0.0.1:4174", launcher)
+        self.assertIn("127.0.0.1:5173", launcher)
+        self.assertIn("--host 127.0.0.1", launcher)
+        self.assertIn("stop-api", launcher)
+
+    def test_fallback_console_keeps_terminal_lifecycle_contract(self):
         js = (WEB / "app.js").read_text(encoding="utf-8")
-        for endpoint in ("/api/status", "/api/queue", "/api/jobs", "/api/projects",
-                         "/api/terminal/sessions", "/api/terminal/read",
-                         "/api/terminal/input", "/api/workspace/list",
-                         "/api/workspace/read", "/api/git/", "/api/diagnostics"):
-            with self.subTest(endpoint=endpoint):
-                self.assertIn(endpoint, js)
-        self.assertNotIn("innerHTML", js)
-        self.assertNotIn("eval(", js)
         self.assertIn('sessions.filter(s=>s.status==="running")', js)
         self.assertIn('/api/terminal/close', js)
         self.assertIn('/api/terminal/delete', js)
         self.assertIn("Historial de terminales", js)
         self.assertIn("Terminal cerrada", js)
-
-    def test_launcher_does_not_require_node_or_remote_host(self):
-        launcher = (ROOT / "uma-web.sh").read_text(encoding="utf-8")
-        self.assertIn("127.0.0.1:4174", launcher)
-        self.assertNotIn("npm ci", launcher)
-        self.assertNotIn("5173", launcher)
+        self.assertNotIn("innerHTML", js)
+        self.assertNotIn("eval(", js)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-name: UMA Local Console Checks
+name: UMA Operations Studio Checks
 on:
   workflow_dispatch:
   push:
@@ -8,18 +8,26 @@ on:
       - feat/uma-complete-dev-terminal-v1
     paths:
       - "web/console/**"
+      - "apps/web/**"
       - "uma_console.py"
+      - "uma_terminal.py"
       - "uma-web.sh"
       - "test_uma_web.py"
+      - "uma_doctor.py"
+      - "test_uma_doctor.py"
       - ".github/workflows/uma-web-build.yml"
   pull_request:
     branches:
       - main
     paths:
       - "web/console/**"
+      - "apps/web/**"
       - "uma_console.py"
+      - "uma_terminal.py"
       - "uma-web.sh"
       - "test_uma_web.py"
+      - "uma_doctor.py"
+      - "test_uma_doctor.py"
       - ".github/workflows/uma-web-build.yml"
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,7 +37,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,11 +45,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Set up Node.js for syntax validation
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate Python, shell and JavaScript syntax
-        run: python -m py_compile uma_console.py uma_terminal.py agent_runtime.py && bash -n uma-web.sh uma.sh && node --check web/console/app.js
-      - name: Validate local operator console
-        run: python test_uma_web.py
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install locked frontend dependencies
+        working-directory: apps/web
+        run: npm ci --no-audit --no-fund
+      - name: Build Operations Studio
+        working-directory: apps/web
+        run: npm run build
+      - name: Validate Python, shell and fallback assets
+        run: python -m py_compile uma_console.py uma_terminal.py agent_runtime.py uma_doctor.py && bash -n uma-web.sh uma.sh && node --check web/console/app.js && python test_uma_web.py && python test_uma_doctor.py

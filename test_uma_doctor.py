@@ -80,6 +80,26 @@ class UmaDoctorTests(unittest.TestCase):
         self.assertTrue(all(len(row) == 3 for row in rows))
         self.assertTrue(any(row[1] == "Token Agent Bridge" for row in rows))
 
+    def test_diagnose_checks_react_operations_studio_assets(self):
+        app = self.root / "apps" / "web"
+        source = app / "src"
+        source.mkdir(parents=True)
+        for name in ("package.json", "package-lock.json", "index.html", "vite.config.ts"):
+            (app / name).write_text("{}", encoding="utf-8")
+        for name in ("App.tsx", "TerminalView.tsx", "styles.css", "main.tsx"):
+            (source / name).write_text("source", encoding="utf-8")
+        rows = diagnose(self.root / "state", self.root)
+        studio = next(row for row in rows if row[1] == "Recursos Operations Studio")
+        self.assertEqual(studio[0], "OK")
+
+    def test_diagnose_reports_vite_and_api_ports_separately(self):
+        source = Path(__file__).resolve().parent / "uma_doctor.py"
+        code = source.read_text(encoding="utf-8")
+        self.assertIn('port_open(4174)', code)
+        self.assertIn('port_open(5173)', code)
+        self.assertIn('Operations Studio (5173)', code)
+        self.assertIn('API de consola (4174)', code)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -179,20 +179,35 @@ def diagnose(state: Path, root: Path):
                 add("OK", "Cola local", "Consulta correcta.")
             except (OSError, ValueError, RuntimeError, urllib.error.HTTPError) as exc:
                 add("WARN", "Cola local", "No disponible: %s." % type(exc).__name__)
-            with urllib.request.urlopen("http://127.0.0.1:4174/", timeout=2.5) as response:
-                web_ok = response.status == 200
-            add("OK" if web_ok else "ERROR", "Interfaz web (4174)",
-                "Consola respondiendo." if web_ok else "Respuesta HTTP inesperada.")
         except (OSError, ValueError, RuntimeError, urllib.error.HTTPError) as exc:
             add("ERROR", "API de consola (4174)", "No respondió correctamente: %s." % type(exc).__name__)
     else:
         add("WARN", "API de consola (4174)", "Apagada. Se inicia con bash uma-web.sh dev.")
 
+    if port_open(5173):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:5173/", timeout=2.5) as response:
+                html = response.read(200_000).decode("utf-8", "replace")
+                web_ok = response.status == 200 and 'id="root"' in html
+            add("OK" if web_ok else "ERROR", "Operations Studio (5173)",
+                "Vite/React responde en loopback." if web_ok else "Respuesta web inesperada.")
+        except (OSError, ValueError, urllib.error.HTTPError) as exc:
+            add("ERROR", "Operations Studio (5173)", "No respondió correctamente: %s." % type(exc).__name__)
+    else:
+        add("WARN", "Operations Studio (5173)", "Vista apagada. Se inicia con bash uma-web.sh dev.")
+
     web_assets = all((root / "web" / "console" / name).is_file()
                      for name in ("index.html", "app.js", "styles.css"))
-    add("OK" if web_assets else "ERROR", "Recursos de consola",
+    add("OK" if web_assets else "ERROR", "Recursos fallback",
         "HTML, JavaScript y estilos disponibles." if web_assets else "Faltan recursos en web/console.")
 
+    react_assets = all((root / "apps" / "web" / name).is_file()
+                       for name in ("package.json", "package-lock.json", "index.html", "vite.config.ts"))
+    react_sources = all((root / "apps" / "web" / "src" / name).is_file()
+                        for name in ("App.tsx", "TerminalView.tsx", "styles.css", "main.tsx"))
+    add("OK" if react_assets and react_sources else "ERROR", "Recursos Operations Studio",
+        "Fuentes React, TypeScript y lockfile disponibles." if react_assets and react_sources
+        else "Faltan fuentes o manifiestos en apps/web.")
 
     return results
 
