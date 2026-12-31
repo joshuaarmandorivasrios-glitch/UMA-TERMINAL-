@@ -104,4 +104,4 @@ El servidor de consola embebido recibe un token aleatorio de 256 bits generado e
 
 ### Estado CI de la preview integrada
 
-Run 53040527840: Build Operations Studio, Build debug APK, verificación del APK y subida del artefacto completados con éxito. El smoke test del emulador continúa en ejecución y no se marca como aprobado hasta que GitHub Actions publique su conclusión final. Artefacto: uma-mobile-debug-apk-preview.
+Run 53040527840: Build Operations Studio, Build debug APK, verificación del APK y subida del artefacto completados con éxito. El smoke test falló porque el script solo esperaba cinco segundos y no capturó registros de inicio; esto no permite concluir que el runtime Android fallara. Run 53041994829 repite la prueba con espera de hasta 90 segundos, verificación de la API/UI y captura de logcat completo si el arranque falla. No se marca Android como validado hasta su conclusión.
