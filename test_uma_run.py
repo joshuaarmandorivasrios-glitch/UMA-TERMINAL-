@@ -78,11 +78,12 @@ class ProjectRunnerTests(unittest.TestCase):
     def test_node_task_uses_detected_package_manager(self):
         self.write("package.json", json.dumps({"scripts": {"dev": "vite"}}))
         self.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
-        fake = Mock(return_value=Mock(returncode=0))
-        with patch("uma_run.shutil.which", return_value="/usr/bin/pnpm"), patch("uma_run.subprocess.Popen", fake):
+        fake = Mock()
+        fake.wait.return_value = 0
+        with patch("uma_run.shutil.which", return_value="/usr/bin/pnpm"), patch("uma_run.subprocess.Popen", return_value=fake) as popen:
             result = main(["--state", str(self.state), "run", self.project["id"], "node:dev"])
         self.assertEqual(result, 0)
-        args, kwargs = fake.call_args
+        args, kwargs = popen.call_args
         self.assertEqual(args[0], ["/usr/bin/pnpm", "run", "dev"])
         self.assertIs(kwargs["shell"], False)
 
