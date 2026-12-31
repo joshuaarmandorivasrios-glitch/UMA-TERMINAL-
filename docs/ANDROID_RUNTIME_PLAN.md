@@ -50,7 +50,7 @@ Una instalación limpia de la APK debe iniciar UMA y ejecutar sus funciones sopo
 
 Se añadió android/ con una aplicación Kotlin nativa independiente de Termux. La primera vista previa ejecuta /system/bin/sh dentro del sandbox privado de la aplicación, con entrada/salida, reinicio y detención. El workflow UMA Android Debug APK compila el artefacto debug con JDK 17 y Android SDK 35.
 
-Esta entrega es una base ejecutable, no el runtime UMA completo. Android app sandbox no expone un PTY POSIX estándar; esta preview usa pipes y por tanto no soporta TUI/ANSI interactivo completo, resize PTY, varias sesiones persistentes, ni todos los controles de señales. Tampoco incorpora todavía Python Agent Runtime, Agent Bridge, gestor de toolchains, Storage Access Framework, notificaciones/ciclo de vida prolongado ni Operations Studio empaquetado.
+Esta entrega es una base ejecutable, no el runtime UMA completo. El backend Android sí ofrece PTY, pero la vista actual usa un TextView y no integra un emulador xterm; por ello no renderiza ANSI/TUI completo ni garantiza compatibilidad con aplicaciones de pantalla completa. La preview mantiene una sola sesión visible y no conserva procesos al cerrar la Activity. Tampoco incorpora todavía Python Agent Runtime, Agent Bridge, gestor de toolchains, Storage Access Framework, notificaciones/ciclo de vida prolongado ni Operations Studio empaquetado.
 
 ### Pendientes obligatorios antes de declarar el bloque Android terminado
 

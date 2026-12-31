@@ -339,3 +339,12 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadió una app Android nativa Kotlin/Gradle independiente de Termux, con shell /system/bin/sh en sandbox privado. La preview no tiene PTY ni TUI/ANSI completo, no integra todavía Python Agent Runtime/Agent Bridge ni Operations Studio completo.
 - El workflow Android tuvo un primer fallo de compilación Kotlin; se corrigieron tres errores detectados. La siguiente ejecución debe confirmar el APK antes de distribuirlo.
 - La validación manual en el Samsung Android y la integración completa del runtime nativo siguen pendientes. Esta preview no se considera la APK final ni cierre del bloque Android.
+
+
+## UMA Android — backend PTY nativo (31-12-2026)
+
+- Se añadió backend POSIX PTY nativo mediante JNI/C/NDK: abre /dev/ptmx, crea sesión y proceso de shell /system/bin/sh, transmite bytes de forma no bloqueante, aplica tamaño de ventana y detiene el grupo de procesos.
+- Kotlin utiliza el backend nativo; la aplicación sigue siendo una preview de una sola sesión visible con TextView, sin renderer xterm.js ni soporte completo para TUI/ANSI.
+- Android Debug APK run 53030872684: success; compilación, verificación de APK y subida de artifact aprobadas para el commit d522210b675d3944ae1f89202f08da5bf7267327.
+- Se añadió NDK 27.0.12077973 y CMake 3.22.1 al workflow; la ejecución del HEAD que contiene esos ajustes debe terminar antes de dar por validada esa revisión.
+- Prueba de PTY en dispositivo físico Samsung todavía pendiente.

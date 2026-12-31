@@ -52,7 +52,7 @@
 
 ## Vista previa local y empaquetado
 - La consola web se puede desarrollar y revisar en Termux/Brave sin Vercel mediante `bash uma-web.sh install`, `build` y `dev`. El servidor de desarrollo escucha solo en loopback; las rutas `/api` se reenvían a la API local en el puerto 4174.
-- El proyecto Android nativo ya existe y CI construye una APK debug de vista previa. Falta validar instalación/actualización en el Samsung, ciclo de vida y ejecución en segundo plano, SAF para carpetas elegidas, integración del Agent Runtime y backend PTY Android. La APK preview no representa la versión final ni sustituye la consola web completa.
+- El proyecto Android nativo ya existe y CI construye una APK debug de vista previa. Falta validar instalación/actualización y PTY en el Samsung, ciclo de vida y ejecución en segundo plano, SAF para carpetas elegidas, integración del Agent Runtime y emulador xterm/Operations Studio. La APK preview no representa la versión final ni sustituye la consola web completa.
 - El complemento privado de ChatGPT versión 0.1.1 contiene instrucciones/skills, no herramientas operativas conectadas. La conexión autorizada requiere implementar y probar su servicio de integración; no debe anunciarse como terminada hasta completar pruebas de extremo a extremo.
 - GitHub Actions ha presentado ejecuciones `startup_failure` sin jobs creados. Eso apunta a un fallo previo al inicio de los jobs; no demuestra que los tests fallen ni permite afirmar que hayan pasado. La ejecución local de la batería completa es necesaria mientras se investiga la infraestructura.
 

@@ -5,8 +5,8 @@ Este módulo introduce una aplicación Android nativa independiente de Termux. S
 ## Alcance implementado
 
 - Aplicación Kotlin nativa, sandbox privado y workspace dentro de los archivos de UMA.
-- Shell local mediante `/system/bin/sh`, con entrada/salida, reinicio y detención.
-- No solicita root, acceso total a archivos, red ni permisos peligrosos.
+- Backend PTY POSIX nativo mediante JNI/C/NDK: `/dev/ptmx`, `fork`, `setsid`, `/system/bin/sh`, lectura/escritura no bloqueante, resize ioctl y cierre del grupo de procesos.
+- No solicita root, acceso total a archivos, red ni permisos peligrosos. Requiere Android NDK 27.0.12077973 y CMake 3.22.1 para compilar.
 - Compilación reproducible en CI con Android SDK y JDK 17.
 
 ## Límites explícitos de esta vista previa

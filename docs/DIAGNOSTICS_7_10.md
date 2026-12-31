@@ -52,7 +52,7 @@ Las rutas críticas de modificación, borrado, backup, restauración y auditorí
 - El adaptador MCP stdio local existe, pero no equivale a una conexión operativa de ChatGPT ni ha sido validado con un cliente real.
 - El complemento personal y privado UMA Companion ya existe (v0.1.0; ID plugins_6b35cbb243948191a1dac70932c60331), con cuatro Skills. El release actual es Skills-only: no expone herramientas operativas ni está conectado al dispositivo. Se actualizará ese mismo complemento después de estabilizar el núcleo y validar Android.
 - El relay HTTPS no está desplegado. No se ha abierto acceso remoto.
-- Existe proyecto Android Gradle/Kotlin y una preview nativa con /system/bin/sh dentro del sandbox, independiente de Termux. La preview no integra todavía Python Agent Runtime, Agent Bridge, PTY, toolchain manager, SAF ni Operations Studio completo; falta compilar, instalar y probar la APK en Samsung.
+- Existe proyecto Android Gradle/Kotlin y una preview nativa con PTY POSIX JNI/C/NDK que inicia /system/bin/sh dentro del sandbox, independiente de Termux. La preview no integra todavía Python Agent Runtime, Agent Bridge, emulador xterm/ANSI completo, toolchain manager, SAF ni Operations Studio; falta instalar y probar PTY/procesos en Samsung.
 - Windows ConPTY y el paquete desktop tampoco están implementados.
 
 ### Resultado del diagnóstico 2
