@@ -403,23 +403,78 @@ class AgentRuntime:
             if fd is not None:
                 os.close(fd)
 
-    def _store_backup(self, name, data):
-        self.backups.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.backups, 0o700)
-        backup = self.backups / (str(time.time_ns()) + "-" + Path(name).name)
-        fd = os.open(str(backup), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    def _secure_state_dir_fd(self, relative, create=False):
+        """Abre un directorio dentro del estado mediante dirfd y sin symlinks."""
+        if not isinstance(relative, str) or not relative or "\0" in relative or "\\" in relative:
+            raise AgentError("Ruta de estado no válida")
+        supplied = Path(relative)
+        if supplied.is_absolute() or ".." in supplied.parts:
+            raise AgentError("Ruta de estado fuera del directorio")
+        if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
+                or os.open not in getattr(os, "supports_dir_fd", set())
+                or (create and os.mkdir not in getattr(os, "supports_dir_fd", set()))):
+            raise AgentError("Este sistema no ofrece operaciones seguras en el estado")
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        current = None
         try:
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(data)
-                stream.flush()
-                os.fsync(stream.fileno())
-        except Exception:
-            try:
-                backup.unlink()
-            except OSError:
-                pass
+            current = os.open(str(self.state), flags)
+            for part in supplied.parts:
+                if part in ("", "."):
+                    continue
+                try:
+                    nxt = os.open(part, flags, dir_fd=current)
+                except FileNotFoundError:
+                    if not create:
+                        raise
+                    try:
+                        os.mkdir(part, 0o700, dir_fd=current)
+                    except FileExistsError:
+                        pass
+                    nxt = os.open(part, flags, dir_fd=current)
+                os.close(current)
+                current = nxt
+            result, current = current, None
+            return result
+        except AgentError:
             raise
-        return backup
+        except OSError:
+            raise AgentError("No se pudo abrir el directorio de estado de forma segura") from None
+        finally:
+            if current is not None:
+                os.close(current)
+
+    def _store_backup(self, name, data):
+        backup_fd = self._secure_state_dir_fd("agent-backups", create=True)
+        backup_name = str(time.time_ns()) + "-" + secrets.token_hex(8) + "-" + Path(name).name
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        fd = None
+        created = False
+        try:
+            os.fchmod(backup_fd, 0o700)
+            fd = os.open(backup_name, flags, 0o600, dir_fd=backup_fd)
+            created = True
+            view = memoryview(data)
+            while view:
+                written = os.write(fd, view)
+                if written <= 0:
+                    raise AgentError("No se pudo completar el respaldo del archivo")
+                view = view[written:]
+            os.fsync(fd)
+            os.fsync(backup_fd)
+            return self.backups / backup_name
+        except AgentError:
+            raise
+        except OSError:
+            raise AgentError("No se pudo guardar el respaldo de forma segura") from None
+        finally:
+            if fd is not None:
+                os.close(fd)
+            if created:
+                try:
+                    os.unlink(backup_name, dir_fd=backup_fd)
+                except OSError:
+                    pass
+            os.close(backup_fd)
 
     def _validate_step(self, step):
         if not isinstance(step, dict):
