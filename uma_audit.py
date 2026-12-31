@@ -59,7 +59,10 @@ class HashChainAuditLog:
             raise AuditError("Nombre de archivo de auditoría no válido")
         self.max_bytes = max(1024, int(max_bytes))
         self.lock = threading.RLock()
-        parent_fd = _open_directory(self.path.parent, create=True)
+        try:
+            parent_fd = _open_directory(self.path.parent, create=True)
+        except OSError:
+            raise AuditError("La carpeta de auditoría contiene una ruta insegura o no disponible") from None
         try:
             os.fchmod(parent_fd, 0o700)
             os.fsync(parent_fd)
