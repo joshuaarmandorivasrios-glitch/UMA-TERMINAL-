@@ -71,13 +71,22 @@ def _valid_name(name):
     return name
 
 
-def build_command(manager, action, package=None):
+def build_command(manager, action, package=None, *, confirmed=False):
     if action not in {"install", "remove", "search", "update", "upgrade", "list"}:
         raise PackageError("Operación no admitida")
     if action in {"install", "remove", "search"}:
         package = _valid_name(package)
     template = getattr(manager, action)
     args = [part.replace("{name}", package) for part in template]
+    if confirmed and action in {"install", "remove", "update", "upgrade"}:
+        confirmation = {
+            "winget": ("--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"),
+            "pkg": ("-y",), "apt": ("-y",), "dnf": ("-y",), "yum": ("-y",),
+            "pacman": ("--noconfirm",), "zypper": ("--non-interactive",),
+        }.get(manager.id, ())
+        for flag in confirmation:
+            if flag not in args:
+                args.append(flag)
     return [manager.executable, *args]
 
 
@@ -109,7 +118,7 @@ def main(argv=None):
     manager = next((m for m in managers if m.id == args.manager), None) if args.manager else managers[0]
     if manager is None:
         raise PackageError("El gestor solicitado no está instalado; usa 'detect' para ver opciones")
-    command = build_command(manager, args.action, args.package)
+    command = build_command(manager, args.action, args.package, confirmed=args.yes)
     mutating = args.action in {"install", "remove", "update", "upgrade"}
     if mutating and not args.yes:
         print("Operación que modifica paquetes del sistema. Comando:", " ".join(command))

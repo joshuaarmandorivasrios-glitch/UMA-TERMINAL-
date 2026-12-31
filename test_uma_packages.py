@@ -54,5 +54,24 @@ class PackageManagerTests(unittest.TestCase):
         run.assert_called_once_with(["pkg", "search", "python"])
 
 
+    def test_confirmation_flags_are_added_only_after_explicit_authorization(self):
+        manager = packages.Manager("pkg", "/usr/bin/pkg", "termux",
+                                   ("install", "{name}"), ("uninstall", "{name}"),
+                                   ("search", "{name}"), ("update",), ("upgrade",), ("list-installed",))
+        self.assertEqual(packages.build_command(manager, "install", "git"),
+                         ["/usr/bin/pkg", "install", "git"])
+        self.assertEqual(packages.build_command(manager, "install", "git", confirmed=True),
+                         ["/usr/bin/pkg", "install", "git", "-y"])
+        apt = packages.Manager("apt", "/usr/bin/apt", "debian", ("install", "{name}"),
+                               ("remove", "{name}"), ("search", "{name}"), ("update",),
+                               ("upgrade",), ("list", "--installed"))
+        self.assertEqual(packages.build_command(apt, "upgrade", confirmed=True),
+                         ["/usr/bin/apt", "upgrade", "-y"])
+        pacman = packages.Manager("pacman", "/usr/bin/pacman", "arch", ("-S", "{name}"),
+                                  ("-R", "{name}"), ("-Ss", "{name}"), ("-Sy",),
+                                  ("-Syu",), ("-Q",))
+        self.assertEqual(packages.build_command(pacman, "install", "git", confirmed=True),
+                         ["/usr/bin/pacman", "-S", "git", "--noconfirm"])
+
 if __name__ == "__main__":
     unittest.main()
