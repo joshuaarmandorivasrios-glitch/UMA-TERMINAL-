@@ -85,6 +85,18 @@ class AgentRuntimeTests(unittest.TestCase):
             AgentRuntime(self.root, self.root, self.token)
         self.assertEqual(self.root.stat().st_mode & 0o777, mode_before)
 
+    def test_runtime_rejects_symlinked_state_parent(self):
+        real_parent = self.root.parent / "real-state-parent"
+        real_parent.mkdir()
+        linked_parent = self.root.parent / "linked-state-parent"
+        try:
+            linked_parent.symlink_to(real_parent, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AgentError):
+            AgentRuntime(self.root, linked_parent / "state", self.token)
+        self.assertFalse((real_parent / "state").exists())
+
     def test_runtime_rejects_state_ancestor_of_project(self):
         with self.assertRaises(ValueError):
             AgentRuntime(self.root, self.root.parent, self.token)
