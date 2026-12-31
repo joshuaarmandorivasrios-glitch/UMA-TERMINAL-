@@ -1,7 +1,8 @@
-"""Safe, checksum-verified restoration for UMA state archives.
+"""Descriptor-relative, checksum-verified restoration for UMA state archives.
 
-Archives are staged beside the target state directory and swapped atomically.
-Only regular files and directories are accepted; links and special files are rejected.
+Archive members are extracted into a private staging directory. The destination
+swap and cleanup are performed relative to an already-open parent directory so
+path replacement and symlink races cannot redirect writes outside the target.
 """
 from __future__ import annotations
 
@@ -9,33 +10,67 @@ import argparse
 import hashlib
 import hmac
 import os
-import shutil
+import secrets
 import stat
 import tarfile
-import tempfile
 from pathlib import Path, PurePosixPath
 
 MAX_ARCHIVE_BYTES = 200 * 1024 * 1024
 MAX_EXPANDED_BYTES = 256 * 1024 * 1024
 MAX_MEMBERS = 10000
+_DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
 
 
 class BackupError(RuntimeError):
     pass
 
 
-def _verify_checksum(archive_fd: int, checksum_path: Path) -> None:
-    if not hasattr(os, "O_NOFOLLOW"):
-        raise BackupError("El sistema no permite verificar respaldos sin seguir enlaces")
+def _require_safe_dirfd():
+    required = (os.open, os.mkdir, os.rename, os.unlink, os.rmdir, os.stat)
+    if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
+            or any(fn not in getattr(os, "supports_dir_fd", set()) for fn in required)):
+        raise BackupError("El sistema no permite restaurar con operaciones relativas seguras")
+
+
+def _open_directory(path):
+    """Open every absolute path component without following symlinks."""
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    fd = os.open(os.path.sep, _DIR_FLAGS)
+    try:
+        for part in absolute.parts[1:]:
+            if part in ("", ".", ".."):
+                raise BackupError("Ruta de directorio no válida")
+            next_fd = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def _open_regular_at(parent_fd, name, max_bytes, message):
     flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        checksum_fd = os.open(str(checksum_path), flags)
+        fd = os.open(name, flags, dir_fd=parent_fd)
     except OSError:
-        raise BackupError("El checksum no se puede abrir de forma segura") from None
+        raise BackupError(message) from None
     try:
-        info = os.fstat(checksum_fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
-            raise BackupError("El checksum debe ser un archivo regular pequeño")
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
+            raise BackupError(message)
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def _verify_checksum(archive_fd, parent_fd, archive_name):
+    checksum_fd = _open_regular_at(
+        parent_fd, archive_name + ".sha256", 4096,
+        "El checksum debe ser un archivo regular pequeño y seguro",
+    )
+    try:
         raw = os.read(checksum_fd, 4097)
         if len(raw) > 4096:
             raise BackupError("El checksum supera el límite")
@@ -59,7 +94,7 @@ def _verify_checksum(archive_fd: int, checksum_path: Path) -> None:
         raise BackupError("El checksum del respaldo no coincide")
 
 
-def _safe_members(bundle: tarfile.TarFile):
+def _safe_members(bundle):
     members = bundle.getmembers()
     if len(members) > MAX_MEMBERS:
         raise BackupError("El respaldo contiene demasiadas entradas")
@@ -74,11 +109,14 @@ def _safe_members(bundle: tarfile.TarFile):
             if member.isdir():
                 continue
             raise BackupError("Entrada raíz del respaldo no válida")
-        if "\\" in name or ":" in name:
+        if "\\" in name or ":" in name or name.startswith("/"):
             raise BackupError("Nombre de archivo no portable")
-        relative = PurePosixPath(name)
-        if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
+        if member.isdir() and name.endswith("/"):
+            name = name[:-1]
+        parts = name.split("/")
+        if any(part in ("", ".", "..") for part in parts):
             raise BackupError("El respaldo contiene una ruta fuera del directorio")
+        relative = PurePosixPath(*parts)
         normalized = relative.as_posix()
         if normalized in seen:
             raise BackupError("El respaldo contiene rutas duplicadas")
@@ -91,93 +129,168 @@ def _safe_members(bundle: tarfile.TarFile):
             total += member.size
             if total > MAX_EXPANDED_BYTES:
                 raise BackupError("El respaldo supera el límite de extracción")
-        cleaned.append((member, relative))
+        cleaned.append((member, parts))
     return cleaned
 
 
+def _open_subdirectory(root_fd, parts, create):
+    fd = os.dup(root_fd)
+    try:
+        for part in parts:
+            try:
+                next_fd = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                os.mkdir(part, 0o700, dir_fd=fd)
+                next_fd = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def _remove_tree_at(parent_fd, name):
+    """Remove a tree without following links or traversing path strings."""
+    try:
+        info = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISDIR(info.st_mode):
+        os.unlink(name, dir_fd=parent_fd)
+        return
+    child_fd = os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
+    try:
+        for child in os.listdir(child_fd):
+            _remove_tree_at(child_fd, child)
+    finally:
+        os.close(child_fd)
+    os.rmdir(name, dir_fd=parent_fd)
+
+
+def _extract_to_stage(bundle, entries, stage_fd):
+    for member, parts in entries:
+        if member.isdir():
+            directory_fd = _open_subdirectory(stage_fd, parts, True)
+            try:
+                os.fchmod(directory_fd, 0o700)
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+            continue
+        parent_fd = _open_subdirectory(stage_fd, parts[:-1], True)
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+            output_fd = os.open(parts[-1], flags, 0o600, dir_fd=parent_fd)
+            try:
+                source = bundle.extractfile(member)
+                if source is None:
+                    raise BackupError("No se pudo leer un archivo del respaldo")
+                remaining = member.size
+                with source:
+                    while remaining:
+                        chunk = source.read(min(1024 * 1024, remaining))
+                        if not chunk:
+                            raise BackupError("El respaldo terminó antes de completar un archivo")
+                        view = memoryview(chunk)
+                        while view:
+                            written = os.write(output_fd, view)
+                            if written <= 0:
+                                raise BackupError("No se pudo completar un archivo restaurado")
+                            view = view[written:]
+                        remaining -= len(chunk)
+                    if source.read(1):
+                        raise BackupError("El archivo del respaldo supera su tamaño declarado")
+                mode = member.mode & 0o700
+                os.fchmod(output_fd, mode if mode else 0o600)
+                os.fsync(output_fd)
+            finally:
+                os.close(output_fd)
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
+
+
 def restore_archive(archive_path, state_path):
-    archive_input = Path(archive_path).expanduser()
-    if archive_input.is_symlink():
-        raise BackupError("El respaldo no puede ser un enlace simbólico")
-    archive = archive_input.resolve(strict=True)
-    if not hasattr(os, "O_NOFOLLOW"):
-        raise BackupError("El sistema no permite abrir respaldos sin seguir enlaces")
+    _require_safe_dirfd()
+    archive_input = Path(os.path.abspath(os.path.expanduser(os.fspath(archive_path))))
+    state_input = Path(os.path.abspath(os.path.expanduser(os.fspath(state_path))))
+    if archive_input.name in ("", ".", "..") or state_input.name in ("", ".", ".."):
+        raise BackupError("Ruta de respaldo o destino no válida")
+    archive_parent_fd = _open_directory(archive_input.parent)
+    archive_fd = None
+    state_parent_fd = None
+    stage_name = None
+    old_name = None
+    swapped = False
     try:
-        archive_fd = os.open(str(archive), os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
-    except OSError:
-        raise BackupError("El respaldo no se puede abrir de forma segura") from None
-    try:
-        archive_info = os.fstat(archive_fd)
-        if not stat.S_ISREG(archive_info.st_mode):
-            raise BackupError("El respaldo debe ser un archivo regular")
-        if archive_info.st_size > MAX_ARCHIVE_BYTES:
-            raise BackupError("El archivo de respaldo supera el límite permitido")
-        _verify_checksum(archive_fd, Path(str(archive) + ".sha256"))
+        archive_fd = _open_regular_at(
+            archive_parent_fd, archive_input.name, MAX_ARCHIVE_BYTES,
+            "El respaldo debe ser un archivo regular seguro dentro del límite permitido",
+        )
+        _verify_checksum(archive_fd, archive_parent_fd, archive_input.name)
+        state_parent_fd = _open_directory(state_input.parent)
+        try:
+            existing = os.stat(state_input.name, dir_fd=state_parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            existing = None
+        if existing is not None and not stat.S_ISDIR(existing.st_mode):
+            raise BackupError("El destino de estado debe ser un directorio real, no un enlace ni archivo")
 
-        state_input = Path(state_path).expanduser()
-        if state_input.name in ("", ".", ".."):
-            raise BackupError("No se permite restaurar sobre la raíz del sistema")
-        if state_input.is_symlink():
-            raise BackupError("El destino de estado no puede ser un enlace simbólico")
-        parent = state_input.parent.resolve()
-        parent.mkdir(parents=True, exist_ok=True)
-        state = parent / state_input.name
-        if state == parent or state.is_symlink() or (state.exists() and not state.is_dir()):
-            raise BackupError("El destino de estado no es un directorio seguro")
-
-        staging = Path(tempfile.mkdtemp(prefix="." + state.name + ".restore-", dir=str(parent)))
-        old = parent / ("." + state.name + ".previous-" + str(os.getpid()))
+        stage_name = ".%s.restore-%s" % (state_input.name, secrets.token_hex(12))
+        old_name = ".%s.previous-%s" % (state_input.name, secrets.token_hex(12))
+        os.mkdir(stage_name, 0o700, dir_fd=state_parent_fd)
+        stage_fd = os.open(stage_name, _DIR_FLAGS, dir_fd=state_parent_fd)
         try:
             with os.fdopen(os.dup(archive_fd), "rb") as archive_stream:
                 with tarfile.open(fileobj=archive_stream, mode="r:gz") as bundle:
                     entries = _safe_members(bundle)
-                    for member, relative in entries:
-                        target = staging.joinpath(*relative.parts)
-                        if member.isdir():
-                            target.mkdir(parents=True, exist_ok=True, mode=0o700)
-                            continue
-                        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                        source = bundle.extractfile(member)
-                        if source is None:
-                            raise BackupError("No se pudo leer un archivo del respaldo")
-                        remaining = member.size
-                        with source, target.open("xb") as output:
-                            while remaining:
-                                chunk = source.read(min(1024 * 1024, remaining))
-                                if not chunk:
-                                    raise BackupError("El respaldo terminó antes de completar un archivo")
-                                output.write(chunk)
-                                remaining -= len(chunk)
-                            if source.read(1):
-                                raise BackupError("El archivo del respaldo supera su tamaño declarado")
-                        mode = member.mode & 0o700
-                        os.chmod(target, mode if mode else 0o600)
-            for directory, _, _ in os.walk(staging, topdown=False):
-                os.chmod(directory, 0o700)
-            if old.exists() or old.is_symlink():
-                raise BackupError("Ya existe una restauración anterior pendiente")
-            had_state = state.exists()
-            if had_state:
-                os.replace(state, old)
+                    _extract_to_stage(bundle, entries, stage_fd)
+            os.fchmod(stage_fd, 0o700)
+            os.fsync(stage_fd)
+        finally:
+            os.close(stage_fd)
+
+        if existing is not None:
+            os.rename(state_input.name, old_name, src_dir_fd=state_parent_fd, dst_dir_fd=state_parent_fd)
+        try:
+            os.rename(stage_name, state_input.name, src_dir_fd=state_parent_fd, dst_dir_fd=state_parent_fd)
+            stage_name = None
+            swapped = True
+            os.fsync(state_parent_fd)
+        except OSError:
+            if existing is not None:
+                os.rename(old_name, state_input.name, src_dir_fd=state_parent_fd, dst_dir_fd=state_parent_fd)
+                old_name = None
+            raise
+
+        if old_name is not None:
             try:
-                os.replace(staging, state)
+                _remove_tree_at(state_parent_fd, old_name)
+                old_name = None
+                os.fsync(state_parent_fd)
             except OSError:
-                if had_state and old.exists():
-                    os.replace(old, state)
-                raise
-            if old.exists():
+                # The new state is already committed. Keep the uniquely named
+                # previous state for manual recovery instead of risking deletion.
+                pass
+        return {"restored": True, "state": str(state_input)}
+    except BackupError:
+        raise
+    except (OSError, tarfile.TarError) as exc:
+        raise BackupError("No se pudo restaurar el respaldo: " + str(exc)[:240]) from None
+    finally:
+        if state_parent_fd is not None:
+            if stage_name is not None:
                 try:
-                    shutil.rmtree(old)
+                    _remove_tree_at(state_parent_fd, stage_name)
                 except OSError:
                     pass
-            return {"restored": True, "state": str(state)}
-        except (OSError, tarfile.TarError) as exc:
-            raise BackupError("No se pudo restaurar el respaldo: " + str(exc)) from None
-        finally:
-            if staging.exists():
-                shutil.rmtree(staging, ignore_errors=True)
-    finally:
-        os.close(archive_fd)
+            os.close(state_parent_fd)
+        if archive_fd is not None:
+            os.close(archive_fd)
+        os.close(archive_parent_fd)
 
 
 def main():
