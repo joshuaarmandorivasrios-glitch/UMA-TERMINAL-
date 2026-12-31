@@ -236,6 +236,18 @@ class TerminalManagerTests(unittest.TestCase):
             TerminalManager(Path(self.tmp.name), state_dir=self.state)
         self.assertEqual(target.read_bytes(), original)
 
+    def test_terminal_state_parent_symlink_is_rejected(self):
+        real_parent = self.base / "real-terminal-state"
+        real_parent.mkdir()
+        linked_parent = self.base / "linked-terminal-state"
+        try:
+            linked_parent.symlink_to(real_parent, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(TerminalError):
+            TerminalManager(self.root, state_dir=linked_parent / "terminal")
+        self.assertFalse((real_parent / "terminal").exists())
+
     def test_terminal_state_directory_symlink_is_rejected(self):
         target = Path(self.tmp.name) / "outside-state"
         target.mkdir()
