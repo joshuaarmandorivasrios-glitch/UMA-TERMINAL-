@@ -11,7 +11,7 @@ import {
 
 declare global {
   interface Window {
-    UMA?: { requestApproval?: (jobId: string) => void };
+    UMA?: { requestApproval?: (jobId: string) => void; getLocalToken?: () => string };
   }
 }
 
@@ -75,6 +75,7 @@ export default function App() {
   useEffect(() => {
     const rawFetch = window.fetch.bind(window);
     const reportCooldown = new Map<string, number>();
+    const localToken = window.UMA?.getLocalToken?.() || "";
     const report = (source: string, kind: string, message: string, stack = "", route = window.location.pathname) => {
       const key = [source, kind, route, message].join("|");
       const now = Date.now();
@@ -100,7 +101,13 @@ export default function App() {
       const isReport = rawUrl.includes("/api/diagnostics/report");
       const route = rawUrl.startsWith("http") ? new URL(rawUrl).pathname : rawUrl.split("?")[0];
       try {
-        const response = await rawFetch(input, init);
+        let requestInit = init;
+        if (isAppApi && localToken) {
+          const headers = new Headers(init?.headers || (typeof input !== "string" && !(input instanceof URL) ? input.headers : undefined));
+          headers.set("X-UMA-Local-Token", localToken);
+          requestInit = { ...init, headers };
+        }
+        const response = await rawFetch(input, requestInit);
         if (isAppApi && !isReport && !response.ok) {
           const failure = await response.clone().json().catch(() => ({})) as {diagnostic_id?:string;error?:string};
           // Los HTTP 5xx ya se registran en el backend y devuelven su ID.

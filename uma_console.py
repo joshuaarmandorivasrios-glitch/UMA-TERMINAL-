@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import ipaddress
+import hmac
 import json
 import mimetypes
 import os
@@ -238,7 +239,7 @@ def safe_workspace_file(value):
     return {"path": path, "content": content, "size": len(content.encode("utf-8")), "sha256": digest}
 
 
-def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | None = None, projects: ProjectRegistry | None = None, diagnostics: DiagnosticStore | None = None, agents: AgentRegistry | None = None):
+def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | None = None, projects: ProjectRegistry | None = None, diagnostics: DiagnosticStore | None = None, agents: AgentRegistry | None = None, local_token: str | None = None):
     root = dist.resolve()
     terminal = terminal or TerminalManager(Path(__file__).resolve().parent)
     diagnostics = diagnostics or DiagnosticStore(Path.home() / ".uma")
@@ -313,6 +314,11 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     origin, hostname, host_port, self.server.server_port):
                 self._json(403, {"error": "origen local no permitido"})
                 return False
+            if local_token is not None and urllib.parse.urlsplit(self.path).path.startswith("/api/"):
+                supplied = self.headers.get("X-UMA-Local-Token", "")
+                if not hmac.compare_digest(supplied, local_token):
+                    self._json(403, {"error": "token local de la aplicación no válido"})
+                    return False
             return True
 
         def translate_path(self, path):

@@ -47,3 +47,6 @@ La validación integrada de Android inicia una sesión real con el TerminalManag
 
  
 En Android, los trabajos que requieren aprobación se presentan mediante un diálogo nativo con el paso exacto (operación, ruta y argumentos). La huella de aprobación permanece dentro del runtime Python y nunca se expone al JavaScript; la confirmación nativa aprueba un solo paso y el runtime vuelve a validar su huella antes de ejecutarlo. La navegación WebView se restringe al origen loopback de la consola y al HTML local de recuperación.
+
+ 
+La API loopback incluida en la APK exige un token efímero aleatorio por ejecución, además de validar host y origen local. El token se entrega al JavaScript solo mediante el puente nativo del WebView local; no se guarda en archivos, URL, logs ni se comparte con el Agent Bridge. Las conexiones API desde otra aplicación local sin el token son rechazadas.

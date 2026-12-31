@@ -59,7 +59,7 @@ def self_test(state_dir: str) -> str:
     }, ensure_ascii=False, separators=(",", ":"))
 
 
-def start_services(project_root: str, state_dir: str, dist_dir: str) -> str:
+def start_services(project_root: str, state_dir: str, dist_dir: str, local_token: str) -> str:
     global _services
     with _services_lock:
         if _services:
@@ -70,6 +70,8 @@ def start_services(project_root: str, state_dir: str, dist_dir: str) -> str:
         dist = Path(dist_dir).expanduser().resolve()
         if root == state or root in state.parents or state in root.parents:
             raise ValueError("El estado privado debe estar separado del workspace")
+        if not isinstance(local_token, str) or len(local_token) < 32:
+            raise ValueError("Token local de aplicación no válido")
         if not root.is_dir() or not (dist / "index.html").is_file():
             raise ValueError("No existe el workspace o el build de Operations Studio")
         state.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -133,7 +135,7 @@ def start_services(project_root: str, state_dir: str, dist_dir: str) -> str:
         )
         console = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            console_handler(dist, bridge_client, terminal, projects, diagnostics, agents),
+            console_handler(dist, bridge_client, terminal, projects, diagnostics, agents, local_token),
         )
         console.daemon_threads = True
         console_thread = threading.Thread(target=console.serve_forever, name="uma-android-console", daemon=True)

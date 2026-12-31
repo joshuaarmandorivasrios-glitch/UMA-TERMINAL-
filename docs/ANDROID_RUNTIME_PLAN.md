@@ -92,3 +92,8 @@ La inicialización Android ejecuta una prueba funcional del TerminalManager Pyth
 ## Aprobaciones Android y WebView
 
 Operations Studio muestra un control de aprobación solo cuando existe una operación pendiente. El control invoca el puente nativo Android, que obtiene los detalles directamente del runtime y presenta un diálogo de revisión; el fingerprint no se entrega a JavaScript. Al confirmar, el runtime ejecuta su método de aprobación con la huella exacta del paso y la política de un solo uso. WebView bloquea navegación fuera del origen 127.0.0.1:puerto asignado y del HTML local de recuperación.
+
+ 
+### Protección de la API local Android
+
+El servidor de consola embebido recibe un token aleatorio de 256 bits generado en memoria por MainActivity. Todas las rutas /api/ requieren la cabecera X-UMA-Local-Token, además de host loopback y validación de origen. El token se obtiene desde el puente JavaScript nativo de la WebView local y no se persiste ni se registra. Las ejecuciones Termux/desktop conservan su modo loopback/same-origin sin exigir este token adicional.

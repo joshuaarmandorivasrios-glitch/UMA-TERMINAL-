@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.json.JSONObject
 import com.chaquo.python.Python
+import java.security.SecureRandom
+import android.util.Base64
 
 /**
  * Independent Android terminal preview. Native PTY is provided by the NDK;
@@ -55,6 +57,8 @@ class MainActivity : Activity() {
 
     @Volatile private var pythonServicesStarted = false
     @Volatile private var consolePort = -1
+    private val localApiToken: String = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        .let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) }
 
     private fun startPythonRuntime() {
         thread(name = "uma-python-bootstrap", isDaemon = true) {
@@ -73,7 +77,7 @@ class MainActivity : Activity() {
 
                 val result = JSONObject(py.getModule("uma_android_runtime")
                     .callAttr("start_services", workspace.absolutePath,
-                        File(filesDir, "uma-state").absolutePath, distDir.absolutePath).toString())
+                        File(filesDir, "uma-state").absolutePath, distDir.absolutePath, localApiToken).toString())
                 if (!result.optBoolean("ok")) throw IOException(result.optString("error", "No se pudo iniciar el núcleo UMA"))
                 val port = result.getInt("console_port")
                 consolePort = port
@@ -398,6 +402,9 @@ class MainActivity : Activity() {
     }
 
     inner class TerminalBridge {
+        @JavascriptInterface
+        fun getLocalToken(): String = localApiToken
+
         @JavascriptInterface
         fun requestApproval(jobId: String) {
             if (!pythonServicesStarted) return
