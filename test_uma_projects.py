@@ -156,6 +156,15 @@ class ProjectRegistryTests(unittest.TestCase):
         with self.assertRaises(ProjectError):
             ProjectRegistry(self.state)
         self.assertEqual(registry_file.read_bytes(), original)
+    def test_valid_json_with_invalid_registry_shape_fails_closed(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        registry_file = self.state / "projects.json"
+        original = b'{"projects": "not-a-list"}'
+        registry_file.write_bytes(original)
+        with self.assertRaises(ProjectError):
+            ProjectRegistry(self.state)
+        self.assertEqual(registry_file.read_bytes(), original)
+
 
     def test_state_directory_symlink_is_rejected(self):
         target = self.base / "external-state"
