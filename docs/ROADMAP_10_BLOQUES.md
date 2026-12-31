@@ -1,6 +1,6 @@
 # UMA — Hoja de ruta de 10 bloques grandes
 
-Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
+Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanece intacta.
 
 ## Principios
 - El núcleo y la ejecución viven en el dispositivo/equipo del usuario; Vercel solo aloja la interfaz cuando se use.
@@ -117,3 +117,15 @@ Rama de trabajo: feat/uma-real-workspace-v1. La rama main permanece intacta.
 - Seguridad: cancelación web solo loopback + same-origin; reanudación y aprobación siguen en Termux con token humano. No se abre ningún puerto ni se añade ejecución remota directa.
 
 **Validación CI:** GitHub Actions pasó en el commit `072460d10503fea4f402ed6971a58aba680b936d`: matriz Python 3.9/3.11/3.14 (run 231) y build TypeScript/Vite (run 219), ambos exitosos. **Pendiente:** sincronización y prueba manual en Android/Termux/Brave; no declarar aceptación final hasta esa validación.
+
+
+## Estado verificado al 31-12-2026
+
+- La consola web local y la terminal PTY están implementadas; la build web y la matriz completa CI están aprobadas.
+- Agent Bridge Tests run 52978804558: success en Python 3.9, 3.11 y 3.14.
+- Web Console Build run 52978379143: success.
+- El runtime local no depende de Vercel ni de GitHub; GitHub es repositorio y CI opcional.
+- La validación manual del dispositivo Android/Termux/Brave continúa pendiente.
+- El complemento privado UMA Companion sigue siendo Skills-only; faltan herramientas reales y conexión autorizada.
+- No hay proyecto Android nativo, archivos Gradle ni APK en la rama. El empaquetado queda pendiente.
+- No se ha hecho merge a main ni despliegue.
