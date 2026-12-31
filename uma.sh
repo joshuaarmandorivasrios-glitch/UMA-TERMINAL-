@@ -222,7 +222,7 @@ PROYECTOS Y DESARROLLO
   tasks ID                      Muestra tareas disponibles para ese proyecto.
   run ID TAREA [-- ARG...]      Ejecuta una tarea detectada (Python, Node, Go,
                                 Rust, Maven, Gradle, CMake, Swift, Composer, Make).
-  exec ID [--timeout SEG] -- PROGRAMA [ARG...]  Ejecuta argv explícitos, sin shell.
+  exec [--timeout SEG] ID -- PROGRAMA [ARG...]  Ejecuta argv explícitos, sin shell.
   git COMANDO ID [VALORES...]   Consulta o administra Git con confirmaciones.
   packages detect|search|...    Gestiona paquetes del host; cambios requieren --yes.
   linux list|search|...         Entornos Linux rootless opcionales en Android.
