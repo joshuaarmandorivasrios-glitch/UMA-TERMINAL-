@@ -157,7 +157,7 @@ export default function App() {
           fetch("/api/events?limit=30", { cache: "no-store" })
         ]);
         if (!active) return;
-        setConsoleApiReachable(statusResult.status === "fulfilled");
+        setConsoleApiReachable(statusResult.status === "fulfilled" && statusResult.value.ok);
         if (statusResult.status !== "fulfilled" || !statusResult.value.ok) {
           let detail = statusResult.status === "rejected" ? String(statusResult.reason) :
             "HTTP " + statusResult.value.status;
@@ -374,7 +374,7 @@ export default function App() {
           </div>
 
           {notice && <div className="notice" role="status">{notice}</div>}
-          {noticeVisible && <div className="notice-banner"><div className="notice-symbol"><Radio size={16}/></div><div><strong>{bridgeStatus.connected ? "Conexión local activa · solo lectura" : "Consola local sin nodo conectado"}</strong><span>{bridgeStatus.connected ? (bridgeError || "Estado, trabajos y eventos consultados desde Agent Bridge. Las aprobaciones siguen siendo exclusivas del operador en Termux.") : bridgeError}</span></div><button className="icon-btn" onClick={() => setNoticeVisible(false)} aria-label="Cerrar aviso"><X size={16}/></button></div>}
+          {noticeVisible && <div className="notice-banner"><div className="notice-symbol"><Radio size={16}/></div><div><strong>{bridgeStatus.connected ? "Conexión local activa · solo lectura" : "Consola local sin nodo conectado"}</strong><span>{bridgeStatus.connected ? (bridgeError || "Estado, trabajos y eventos consultados desde Agent Bridge. Las aprobaciones sensibles siguen reservadas al operador local.") : bridgeError}</span></div><button className="icon-btn" onClick={() => setNoticeVisible(false)} aria-label="Cerrar aviso"><X size={16}/></button></div>}
 
           {section === "overview" && <>
             <div className="stats-grid">
