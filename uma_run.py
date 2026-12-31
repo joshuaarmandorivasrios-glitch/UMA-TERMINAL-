@@ -293,10 +293,11 @@ def _terminate_process_tree(process, grace_seconds=2):
         try: process.terminate()
         except OSError: pass
     deadline = time.monotonic() + grace_seconds
+    wait_timed_out = False
     try:
         process.wait(timeout=grace_seconds)
     except subprocess.TimeoutExpired:
-        pass
+        wait_timed_out = True
     remaining = max(0.0, deadline - time.monotonic())
     if remaining:
         time.sleep(remaining)
@@ -309,8 +310,9 @@ def _terminate_process_tree(process, grace_seconds=2):
     else:
         try: process.kill()
         except OSError: pass
-    try: process.wait(timeout=2)
-    except subprocess.TimeoutExpired: pass
+    if wait_timed_out:
+        try: process.wait(timeout=2)
+        except subprocess.TimeoutExpired: pass
 
 def _run_task_process(argv, cwd, timeout):
     options = {"cwd": str(cwd), "shell": False}
