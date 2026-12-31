@@ -248,7 +248,10 @@ def restore_archive(archive_path, state_path):
     state_input = Path(os.path.abspath(os.path.expanduser(os.fspath(state_path))))
     if archive_input.name in ("", ".", "..") or state_input.name in ("", ".", ".."):
         raise BackupError("Ruta de respaldo o destino no válida")
-    archive_parent_fd = _open_directory(archive_input.parent)
+    try:
+        archive_parent_fd = _open_directory(archive_input.parent)
+    except OSError:
+        raise BackupError("La carpeta del respaldo contiene una ruta insegura o no disponible") from None
     archive_fd = None
     state_parent_fd = None
     stage_name = None
