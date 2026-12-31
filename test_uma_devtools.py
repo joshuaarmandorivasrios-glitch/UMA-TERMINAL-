@@ -34,6 +34,13 @@ class DevToolsTests(unittest.TestCase):
         self.assertTrue(result["installed"])
         self.assertEqual(result["version"], "git version 2.50.0")
 
+    def test_pip_module_missing_is_not_reported_as_installed(self):
+        result = dev.inspect_tool(
+            "pip", which=lambda name: "/usr/bin/python3",
+            runner=lambda *a, **k: Result(stderr="No module named pip", returncode=1),
+        )
+        self.assertFalse(result["installed"])
+
     def test_profile_ready_requires_all_required_tools(self):
         def which(name):
             return "/bin/" + name if name in ("python3", "git") else None
