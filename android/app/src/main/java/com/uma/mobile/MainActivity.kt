@@ -81,7 +81,7 @@ class MainActivity : Activity() {
                 val csp = "<meta http-equiv=\\"Content-Security-Policy\\" content=\\"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'\\">"
                 if (!indexHtml.contains("Content-Security-Policy")) {
                     if (!indexHtml.contains("<head>")) throw IOException("El HTML de Operations Studio no contiene head")
-                    indexFile.writeText(indexHtml.replaceFirst("<head>", "<head>\\n$csp"), Charsets.UTF_8)
+                    indexFile.writeText(indexHtml.replaceFirst("<head>", "<head>\n$csp"), Charsets.UTF_8)
                 }
 
                 val result = JSONObject(py.getModule("uma_android_runtime")
@@ -228,15 +228,13 @@ class MainActivity : Activity() {
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     if (url.startsWith("http://127.0.0.1:")) {
-                        view.evaluateJavascript("(document.getElementById('root') !== null)") { result ->
-                            if (result == "true") {
-                                Log.i("UMA_APP", "OPERATIONS_STUDIO_READY")
-                                status.text = "OPERATIONS STUDIO · ACTIVO"
-                            } else {
-                                Log.e("UMA_APP", "OPERATIONS_STUDIO_ROOT_MISSING")
-                                status.text = "ERROR DE INTERFAZ"
-                            }
-                        }
+                        view.evaluateJavascript(
+                            "(async()=>{const root=document.getElementById('root');" +
+                                "const ui=!!(root&&root.children.length>0);" +
+                                "try{const r=await fetch('/api/status',{headers:{'X-UMA-Local-Token':window.UMA.getLocalToken()}});" +
+                                "window.UMA.reportStudioReady(ui,r.ok);}catch(e){window.UMA.reportStudioReady(ui,false);}})()",
+                            null
+                        )
                     } else {
                         view.evaluateJavascript("(typeof window.umaWrite === 'function')") { result ->
                             if (result == "true") {
@@ -431,6 +429,17 @@ class MainActivity : Activity() {
     inner class TerminalBridge {
         @JavascriptInterface
         fun getLocalToken(): String = localApiToken
+
+        @JavascriptInterface
+        fun reportStudioReady(uiReady: Boolean, apiReady: Boolean) {
+            if (uiReady && apiReady && pythonServicesStarted) {
+                Log.i("UMA_APP", "OPERATIONS_STUDIO_READY")
+                mainHandler.post { status.text = "OPERATIONS STUDIO · ACTIVO" }
+            } else {
+                Log.e("UMA_APP", "OPERATIONS_STUDIO_NOT_READY ui=$uiReady api=$apiReady")
+                mainHandler.post { status.text = "ERROR DE INTERFAZ O API" }
+            }
+        }
 
         @JavascriptInterface
         fun requestApproval(jobId: String) {
