@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from uma_doctor import inspect_token, diagnose
+from uma_audit import HashChainAuditLog
 
 
 class UmaDoctorTests(unittest.TestCase):
@@ -50,6 +51,28 @@ class UmaDoctorTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(detail, "no existe")
         self.assertIsNone(token)
+
+    def test_diagnose_checks_project_runner_and_audit_integrity(self):
+        state = self.root / "state"
+        state.mkdir(mode=0o700)
+        audit = HashChainAuditLog(state / "agent-audit.jsonl")
+        audit.append({"type": "doctor-test"})
+        rows = diagnose(state, self.root)
+        self.assertTrue(any(row[1] == "Código uma_run.py" for row in rows))
+        audit_row = next(row for row in rows if row[1] == "Auditoría local")
+        self.assertEqual(audit_row[0], "OK")
+        self.assertIn("1 registro", audit_row[2])
+
+    def test_diagnose_reports_corrupt_audit_without_overwriting_it(self):
+        state = self.root / "state"
+        state.mkdir(mode=0o700)
+        audit_path = state / "agent-audit.jsonl"
+        audit_path.write_text("corrupt\n", encoding="utf-8")
+        audit_path.chmod(0o600)
+        rows = diagnose(state, self.root)
+        audit_row = next(row for row in rows if row[1] == "Auditoría local")
+        self.assertEqual(audit_row[0], "ERROR")
+        self.assertEqual(audit_path.read_text(encoding="utf-8"), "corrupt\n")
 
     def test_diagnose_returns_structured_local_results(self):
         rows = diagnose(self.root / "state", self.root)
