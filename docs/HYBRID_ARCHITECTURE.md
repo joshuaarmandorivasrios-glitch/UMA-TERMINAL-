@@ -14,6 +14,13 @@ Termux es el entorno temporal de desarrollo y validación en Android. No será e
 4. **Desktop — pendiente:** misma experiencia y contratos, con adaptadores de Linux/Windows. Windows ConPTY no se declara implementado.
 5. **ChatGPT Companion — pendiente:** integración opcional con herramientas reales. UMA no dependerá de ChatGPT y seguirá funcionando si no se conecta.
 
+## Herramientas de proyectos
+
+- El Project Runner descubre tareas de los manifiestos de proyectos registrados: Node.js, Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make.
+- La detección no ejecuta scripts ni instala dependencias. La ejecución requiere una tarea elegida por el operador y se realiza con argv, límites de tiempo y sin shell=True.
+- Los gestores de paquetes y entornos Linux son adaptadores al host disponible; no se consideran un sistema operativo o kernel propio.
+- La terminal PTY permite usar comandos interactivos del dispositivo. La capa de tareas añade acciones comunes y consistentes para iniciar, probar y construir proyectos sin memorizar cada gestor.
+
 ## Ejecución local actual
 
 - `uma-web.sh dev` inicia la API local y la vista Vite para pruebas en Brave/Chrome.
