@@ -89,6 +89,21 @@ class McpAdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 BridgeConnection(state)
 
+    def test_bridge_connection_rejects_symlinked_state_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "agent.token").write_text("a" * 36, encoding="utf-8")
+            os.chmod(outside / "agent.token", 0o600)
+            linked = root / "linked"
+            try:
+                linked.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable")
+            with self.assertRaises(ValueError):
+                BridgeConnection(linked)
+
     def test_bridge_connection_rejects_non_loopback_or_prefixed_urls(self):
         with tempfile.TemporaryDirectory() as tmp:
             token = Path(tmp) / "agent.token"
