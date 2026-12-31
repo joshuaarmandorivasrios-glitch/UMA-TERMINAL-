@@ -335,6 +335,22 @@ class ConsoleTests(unittest.TestCase):
         self.assertIn("no se sobrescribió", json.loads(raw)["error"])
         self.assertEqual(diagnostics_path.read_text(encoding="utf-8"), "{broken")
 
+    def test_vite_development_origin_can_read_api_through_local_proxy(self):
+        status, raw = self.request("/api/status", headers={"Origin": "http://127.0.0.1:5173"})
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        self.assertTrue(json.loads(raw)["connected"])
+
+    def test_vite_development_origin_can_submit_local_diagnostic_report(self):
+        headers = {"Origin": "http://127.0.0.1:5173", "Content-Type": "application/json"}
+        status, raw = self.request("/api/diagnostics/report", method="POST", headers=headers,
+                                   body={"source":"browser","kind":"ProxyTest","message":"Vite proxy"})
+        self.assertEqual(status, 201, raw.decode("utf-8"))
+
+    def test_vite_development_origin_is_not_allowed_for_another_host_port(self):
+        status, _ = self.request("/api/status", headers={
+            "Host": "127.0.0.1:9999", "Origin": "http://127.0.0.1:5173"})
+        self.assertEqual(status, 403)
+
     def test_diagnostics_api_rejects_cross_origin_report(self):
         status, _ = self.request("/api/diagnostics/report", method="POST",
                                  headers={"Origin":"https://attacker.example","Content-Type":"application/json"},
