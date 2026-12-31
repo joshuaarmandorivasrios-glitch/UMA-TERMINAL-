@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import secrets
+import stat
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
