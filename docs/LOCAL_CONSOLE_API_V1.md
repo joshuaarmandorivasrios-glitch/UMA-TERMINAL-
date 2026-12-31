@@ -32,9 +32,17 @@ El puente crea o reutiliza credenciales privadas en \`~/.uma/agent.token\` y \`~
 | \`/api/status\` | GET | Estado mínimo del Agent Bridge |
 | \`/api/jobs?limit=12\` | GET | Resumen de trabajos, sin pasos, resultados ni stdout |
 | \`/api/events?after=0&limit=30\` | GET | Eventos minimizados, sin texto libre ni resultados |
-| \`/api/*\` | POST/PUT/DELETE | Rechazado |
+| \`/api/terminal/sessions\` | POST | Crear una sesión PTY local |
+| \`/api/terminal/input\` | POST | Enviar entrada a una sesión local |
+| \`/api/terminal/resize\` | POST | Ajustar filas/columnas PTY |
+| \`/api/terminal/read\` | GET | Leer salida acotada por cursor |
+| \`/api/terminal/stop\` | POST | Detener una sesión |
+| \`/api/terminal/rename\` | POST | Renombrar una sesión |
+| \`/api/terminal/close\` | POST | Detener y conservar el registro histórico |
+| \`/api/terminal/delete\` | POST | Detener y borrar definitivamente el registro histórico |
+| \`/api/*\` | Otros POST/PUT/DELETE | Rechazado; no hay aprobación ni ejecución remota del Agent Runtime |
 
-El navegador puede listar y leer archivos de texto pequeños del proyecto autorizado. No puede aprobar trabajos, escribir archivos, borrar ni ejecutar procesos. Las aprobaciones continúan en \`agentctl.py\` desde Termux, con la credencial humana separada.
+El explorador del navegador puede listar y leer archivos de texto pequeños del proyecto autorizado. La terminal PTY es una función local del operador que ejecuta dentro del dispositivo con los permisos del proceso UMA; no es una herramienta remota de aprobación del Agent Runtime. El borrado de una sesión detiene sus procesos y elimina su entrada del historial, pero no borra archivos del proyecto. Las aprobaciones continúan en \`agentctl.py\` desde Termux, con la credencial humana separada.
 
 ## Límites y seguridad
 
