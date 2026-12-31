@@ -8,6 +8,7 @@ import importlib
 import json
 import os
 import sys
+import subprocess
 
 CORE_MODULES = (
     "uma_audit",
@@ -44,8 +45,20 @@ def self_test(state_dir: str) -> dict:
             loaded.append(name)
         except Exception as exc:
             failures[name] = (type(exc).__name__ + ": " + str(exc))[:500]
+    process_ok = False
+    process_error = None
+    try:
+        probe = subprocess.run(["/system/bin/sh", "-c", "printf UMA_ANDROID_SUBPROCESS_OK"],
+                               capture_output=True, text=True, timeout=5, check=False)
+        process_ok = probe.returncode == 0 and probe.stdout.strip() == "UMA_ANDROID_SUBPROCESS_OK"
+        if not process_ok:
+            process_error = ("exit=" + str(probe.returncode) + " stderr=" + probe.stderr[:300])
+    except Exception as exc:
+        process_error = (type(exc).__name__ + ": " + str(exc))[:500]
     return {
         "ok": not failures,
+        "subprocess_ok": process_ok,
+        "subprocess_error": process_error,
         "python": sys.version.split()[0],
         "platform": sys.platform,
         "loaded": loaded,

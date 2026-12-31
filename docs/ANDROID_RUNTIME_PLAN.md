@@ -69,3 +69,12 @@ No anunciar la preview como UMA terminada ni como sustituto de Termux.
 - El APK preview se publica como artifact antes de la prueba del emulador, para separar la disponibilidad del binario de la infraestructura de emulación.
 - Maven Central respondió HTTP 429 durante el build de Ubuntu 24.04. Se añadió un mirror de Maven Central para reducir la dependencia del endpoint que limitó solicitudes; la ejecución siguiente debe confirmarlo.
 - La prueba de emulador exige XTERM_READY, PTY_STARTED y PTY_IO_OK. Una compilación correcta por sí sola no acredita la PTY ejecutándose.
+
+ 
+## Runtime Python embebido — decisión técnica y validación
+
+Se incorporó Chaquopy 17.2.0 como integración Gradle del intérprete Python 3.14 dentro de la APK, con ABI arm64-v8a para dispositivos Android actuales y x86_64 para emulador. La documentación oficial confirma compatibilidad de Chaquopy 17.2 con AGP 7.3–9.5, Python 3.14 y esas ABI; la licencia oficial declara que el SDK es libre y de código abierto desde 12.0.1. Esto permite reutilizar los módulos Python existentes sin instalar Termux. No convierte automáticamente todos los módulos en compatibles con Android: la app debe comprobar imports y capacidades del sistema.
+
+La primera prueba de runtime importa los módulos principales (runtime, bridge, consola, proyectos, Git, seguridad, backups, scheduler, toolchain y diagnósticos) y ejecuta una llamada fija de prueba a /system/bin/sh. La disponibilidad de subprocess en Android está sujeta a restricciones de plataforma; se debe probar cada función que dependa de procesos, señales o IPC y sustituir las rutas incompatibles por adaptadores Android nativos. No se habilitan aún Agent Bridge ni servicios de red hasta terminar la integración y el control de ciclo de vida.
+
+Referencias técnicas: https://chaquo.com/chaquopy/doc/current/android.html ; https://chaquo.com/chaquopy/license/ ; https://docs.python.org/3.14/using/android.html.

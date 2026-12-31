@@ -370,3 +370,8 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Android: el build y la PTY/xterm ya compilaron en una ejecución anterior; el smoke test no arrancó porque el emulador no apareció en ADB en Ubuntu 26.04. El siguiente runner se fijó a Ubuntu 24.04 y API 34. Su ejecución 53034159958 se detuvo antes de producir APK por HTTP 429 de Maven Central. Se añadió un espejo de Maven Central y el run 53034685104 debe confirmar compilación, artefacto y smoke test.
 - La APK Android actual sigue siendo una vista previa de terminal de una sola sesión, no el runtime UMA completo. Falta integrar Agent Runtime, proyectos, toolchains, SAF, servicios/lifecycle y Operations Studio; falta la prueba física en Samsung.
 - Ninguna de estas pruebas de CI sustituye la instalación y validación manual en el dispositivo del usuario.
+
+ 
+## Integración Android — intérprete Python embebido (en validación)
+
+Se añadió Chaquopy 17.2.0 y Python 3.14 a la APK, incluyendo los módulos Python del repositorio excluyendo pruebas. El bootstrap Android verifica importación de módulos del núcleo y una ejecución de prueba de subprocess. Esta incorporación todavía no acredita que el Agent Bridge, el scheduler, las toolchains ni la consola completa funcionen en Android; cada subsistema necesita adaptadores y pruebas específicas. La prueba del emulador debe registrar PYTHON_CORE_IMPORTS_OK y PYTHON_SUBPROCESS_OK además de XTERM_READY, PTY_STARTED y PTY_IO_OK.

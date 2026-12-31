@@ -32,3 +32,10 @@ gradle -p android assembleDebug
 ```
 
 El APK de depuración se genera en `android/app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions compila y ejecuta el smoke test en un emulador Android.
+
+ 
+## Runtime Python embebido Android
+
+La APK incorpora Chaquopy 17.2.0 para ejecutar el núcleo Python dentro del proceso de la aplicación, con Python 3.14 y ABI arm64-v8a/x86_64. Chaquopy se distribuye como software libre y abierto; la página oficial de licencia indica que se eliminaron las restricciones de licencia desde 12.0.1. Se mantienen las atribuciones/licencias de CPython y de cada dependencia empaquetada. Fuentes: https://chaquo.com/chaquopy/license/ y https://chaquo.com/chaquopy/doc/current/android.html.
+
+La prueba Android comprueba importación de módulos del núcleo y una llamada controlada a /system/bin/sh mediante subprocess. La disponibilidad de subprocess en Android no debe confundirse con soporte oficial completo de todas las APIs POSIX: las operaciones de procesos, señales, IPC y runtimes externos se validarán por separado antes de habilitar funciones completas.

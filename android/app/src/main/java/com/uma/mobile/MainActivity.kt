@@ -58,7 +58,8 @@ class MainActivity : Activity() {
                     .callAttr("self_test", filesDir.absolutePath)
                 val summary = result.toString()
                 Log.i("UMA_PYTHON", "PYTHON_RUNTIME_READY $summary")
-                if (summary.contains("\"ok\": true") || summary.contains("'ok': True")) {
+                val report = JSONObject(summary)
+                if (report.optBoolean("ok")) {
                     Log.i("UMA_PYTHON", "PYTHON_CORE_IMPORTS_OK")
                     mainHandler.post {
                         if (::status.isInitialized && status.text.toString().startsWith("PREPARANDO")) {
@@ -67,6 +68,11 @@ class MainActivity : Activity() {
                     }
                 } else {
                     Log.e("UMA_PYTHON", "PYTHON_CORE_IMPORTS_FAILED $summary")
+                }
+                if (report.optBoolean("subprocess_ok")) {
+                    Log.i("UMA_PYTHON", "PYTHON_SUBPROCESS_OK")
+                } else {
+                    Log.e("UMA_PYTHON", "PYTHON_SUBPROCESS_UNAVAILABLE $summary")
                 }
             } catch (error: Exception) {
                 Log.e("UMA_PYTHON", "PYTHON_RUNTIME_FAILED", error)
