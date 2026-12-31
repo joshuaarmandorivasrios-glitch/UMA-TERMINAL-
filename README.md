@@ -15,9 +15,9 @@ El flujo `admin.py` + `server.py` que aparece debajo pertenece al panel anterior
 
 ## Plataforma local-first
 
-UMA funciona con un núcleo local independiente. La consola web actual está en \`apps/web\` (Vite + React) y se ejecuta en el propio dispositivo mediante \`bash uma-web.sh dev\`; no depende de Vercel ni de GitHub para funcionar. La terminal PTY es local al operador, mientras que Agent Bridge es un servicio separado para agentes y trabajos. El diseño y los límites están en \`docs/HYBRID_ARCHITECTURE.md\`.
+UMA funciona con un núcleo local independiente. La consola web actual está en `apps/web` (Vite + React) y se ejecuta en el propio dispositivo mediante `bash uma-web.sh dev`; no depende de Vercel ni de GitHub para funcionar. La terminal PTY es local al operador, mientras que Agent Bridge es un servicio separado para agentes y trabajos. El diseño y los límites están en `docs/HYBRID_ARCHITECTURE.md`.
 
-La integración operativa de ChatGPT sigue pendiente: el complemento privado disponible es Skills-only y todavía no expone herramientas conectadas al dispositivo. Consulta \`docs/CHATGPT_COMPANION.md\`.
+La integración operativa de ChatGPT sigue pendiente: el complemento privado disponible es Skills-only y todavía no expone herramientas conectadas al dispositivo. Consulta `docs/CHATGPT_COMPANION.md`.
 
 ## Relay v1 (experimental)
 
@@ -47,11 +47,11 @@ Consulta `docs/AGENT_BRIDGE_V4.md` para rutas, operaciones y limitaciones.
 
 ### Explorador real de proyectos
 
-La rama actual \`feat/uma-complete-dev-terminal-v1\` incluye el registro local de proyectos y el explorador de lectura. Se filtran rutas protegidas, symlinks, binarios y archivos superiores a 256 KiB. El workspace web sigue siendo de solo lectura: no guarda, crea ni borra archivos.
+La rama actual `feat/uma-complete-dev-terminal-v1` incluye el registro local de proyectos y el explorador de lectura. Se filtran rutas protegidas, symlinks, binarios y archivos superiores a 256 KiB. El workspace web sigue siendo de solo lectura: no guarda, crea ni borra archivos.
 
 ### Consola web local y terminal PTY
 
-Desde la raíz del repositorio ejecuta \`bash uma-web.sh install\`, \`bash uma-web.sh build\` y \`bash uma-web.sh dev\`. Abre \`http://127.0.0.1:5173\` en Brave; la API local responde en \`127.0.0.1:4174\`. La consola separa la salud de la interfaz, la API y Agent Bridge. La terminal PTY local es interactiva y pertenece al operador; no es un sandbox ni una herramienta del Agent Bridge. Para trabajos/agentes inicia el puente por separado con \`bash uma.sh agent-start RUTA 8766\`. Guía: \`docs/LOCAL_CONSOLE_API_V1.md\`.
+Desde la raíz del repositorio ejecuta `bash uma-web.sh install`, `bash uma-web.sh build` y `bash uma-web.sh dev`. Abre `http://127.0.0.1:5173` en Brave; la API local responde en `127.0.0.1:4174`. La consola separa la salud de la interfaz, la API y Agent Bridge. La terminal PTY local es interactiva y pertenece al operador; no es un sandbox ni una herramienta del Agent Bridge. Para trabajos/agentes inicia el puente por separado con `bash uma.sh agent-start RUTA 8766`. Guía: `docs/LOCAL_CONSOLE_API_V1.md`.
 
 ## MCP y clientes externos
 
