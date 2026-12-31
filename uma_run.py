@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from uma_projects import ProjectRegistry, ProjectError
@@ -291,11 +292,14 @@ def _terminate_process_tree(process, grace_seconds=2):
     else:
         try: process.terminate()
         except OSError: pass
+    deadline = time.monotonic() + grace_seconds
     try:
         process.wait(timeout=grace_seconds)
-        return
     except subprocess.TimeoutExpired:
         pass
+    remaining = max(0.0, deadline - time.monotonic())
+    if remaining:
+        time.sleep(remaining)
     if os.name == "posix":
         try: os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError: pass

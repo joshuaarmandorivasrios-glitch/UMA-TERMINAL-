@@ -168,7 +168,8 @@ class ProjectRunnerTests(unittest.TestCase):
         with patch("uma_run.subprocess.Popen", return_value=fake), patch("uma_run.os.killpg") as killpg:
             with self.assertRaises(subprocess.TimeoutExpired):
                 _run_task_process(["fake"], self.root, 1)
-        self.assertEqual([call.args[1] for call in killpg.call_args_list], [signal.SIGTERM])
+        self.assertEqual([call.args[1] for call in killpg.call_args_list],
+                         [signal.SIGTERM, signal.SIGKILL])
 
 if __name__ == "__main__":
     unittest.main()
