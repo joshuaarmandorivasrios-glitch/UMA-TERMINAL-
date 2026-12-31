@@ -201,6 +201,47 @@ case "$c" in
   packages) python uma_packages.py "$@" ;;
   linux) python uma_linux_env.py "$@" ;;
   devtools) python uma_devtools.py "$@" ;;
+  tasks|inspect|run|exec) python uma_run.py --state "$S" "$c" "$@" ;;
+  help|--help|-h)
+    cat <<'HELP'
+UMA — entorno local de desarrollo y operaciones
+
+SERVICIOS
+  start PROYECTO [ARG...]       Inicia el servidor UMA heredado.
+  stop | restart                Detiene o reinicia el servidor.
+  agent-start PROYECTO [PUERTO] Inicia Agent Bridge solo en loopback.
+  agent-stop | agent-restart    Controla Agent Bridge.
+  console | console-start       Abre la consola web local.
+  console-stop | status         Detiene consola o muestra servicios.
+
+PROYECTOS Y DESARROLLO
+  projects list                 Lista proyectos registrados.
+  projects add NOMBRE RUTA      Registra un proyecto local.
+  projects activate ID          Selecciona proyecto activo.
+  inspect ID                    Detecta lenguajes y herramientas del proyecto.
+  tasks ID                      Muestra tareas disponibles para ese proyecto.
+  run ID TAREA [-- ARG...]      Ejecuta una tarea detectada (Python, Node, Go,
+                                Rust, Maven, Gradle, CMake, Swift, Composer, Make).
+  exec ID -- PROGRAMA [ARG...]  Ejecuta argv explícitos, sin shell.
+  git COMANDO ID [VALORES...]   Consulta o administra Git con confirmaciones.
+  packages detect|search|...    Gestiona paquetes del host; cambios requieren --yes.
+  linux list|search|...         Entornos Linux rootless opcionales en Android.
+  devtools list|doctor|...      Diagnostica perfiles de herramientas.
+
+AGENTES Y SEGURIDAD
+  agents ...                    Catálogo local de agentes.
+  agentctl list|queue|audit     Trabajos, cola e integridad de auditoría.
+  agentctl approve ID           Aprueba una operación exacta como operador.
+  agentctl schedule ...         Automatizaciones locales con aprobación.
+  doctor                        Diagnóstico local del núcleo.
+  backup | restore ARCHIVO      Respaldo y restauración verificados.
+  mcp                           Adaptador local de herramientas.
+
+Las tareas de proyecto se ejecutan con permisos del usuario local; no son un
+sandbox. UMA no instala paquetes ni ejecuta tareas detectadas sin que elijas
+explícitamente la operación.
+HELP
+    ;;
   backup)
     if running || agent_running || console_running; then
       echo "Por seguridad, detén primero el servidor, Agent Bridge y la consola antes de respaldar."
