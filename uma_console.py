@@ -360,9 +360,12 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                 query = urllib.parse.parse_qs(parsed.query)
                 try:
                     limit = max(1, min(int(query.get("limit", ["30"])[0]), 100))
-                    return self._json(200, diagnostics.list_reports(limit))
                 except ValueError:
                     return self._json(400, {"error": "Límite de diagnósticos no válido"})
+                try:
+                    return self._json(200, diagnostics.list_reports(limit))
+                except RuntimeError:
+                    return self._json(503, {"error": "El registro local de diagnósticos requiere revisión; no se sobrescribió"})
             if parsed.path == "/api/agents":
                 try:
                     connected = bridge.get("/health").get("status") == "ready"
@@ -487,7 +490,10 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                         projects.refresh()
                         return self._json(200, projects.activate(data.get("project_id")))
                     if parsed.path == "/api/diagnostics/report":
-                        item = diagnostics.report(data)
+                        try:
+                            item = diagnostics.report(data)
+                        except RuntimeError:
+                            return self._json(503, {"error": "El registro local de diagnósticos requiere revisión; no se sobrescribió"})
                         return self._json(201, {"id": item["id"], "time": item["time"], "source": item["source"],
                                                 "kind": item["kind"], "message": item["message"], "route": item["route"]})
                     if cancel_match:
