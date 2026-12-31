@@ -263,6 +263,21 @@ bash uma.sh linux run debian -- python3 --version
 Dentro del entorno se usa el gestor de paquetes de esa distribución (por ejemplo `apt` en Debian). PRoot no es una máquina virtual ni concede root real de Android; no ofrece kernel independiente, systemd universal ni compatibilidad garantizada con todos los programas. Revisa `docs/LINUX_ENVIRONMENTS.md` antes de instalarlo.
 
 
+## Ejecutor de proyectos multi-lenguaje
+
+UMA detecta tareas de proyectos registrados y permite ejecutarlas desde un solo comando:
+
+```bash
+bash uma.sh inspect ID
+bash uma.sh tasks ID
+bash uma.sh run ID node:dev
+bash uma.sh run ID python:run
+bash uma.sh run ID cargo:test --timeout 900
+bash uma.sh exec ID -- python -m unittest discover -v
+```
+
+Soporta detección de Node.js (npm/pnpm/Yarn/Bun), Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make. La detección no ejecuta scripts ni instala dependencias. Las tareas se ejecutan solo cuando el operador las elige, mediante argv y sin shell=True. Consulta `docs/PROJECT_RUNNER.md`.
+
 ## Diagnóstico y perfiles de desarrollo
 
 UMA puede revisar las herramientas disponibles y preparar planes por tipo de proyecto:
