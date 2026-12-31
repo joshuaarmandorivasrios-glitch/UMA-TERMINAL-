@@ -547,6 +547,7 @@ function JobsPanel() {
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState("");
   const [busy,setBusy] = useState("");
+  const [confirmJob,setConfirmJob] = useState<LiveJob|null>(null);
   const load = async () => {
     try {
       const [jobsResponse,queueResponse,eventsResponse] = await Promise.all([
@@ -565,12 +566,15 @@ function JobsPanel() {
     } finally { setLoading(false); }
   };
   useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),5000);return()=>window.clearInterval(timer);},[]);
-  const cancel = async (job:LiveJob) => {
-    if(!window.confirm("¿Cancelar el trabajo «"+job.title+"»?")) return;
+  const cancel = (job:LiveJob) => setConfirmJob(job);
+  const confirmCancel = async () => {
+    if(!confirmJob || busy) return;
+    const job=confirmJob;
     setBusy(job.id);
     try {
       const response=await fetch("/api/jobs/"+encodeURIComponent(job.id)+"/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
       if(!response.ok) throw new Error("El motor no pudo cancelar el trabajo.");
+      setConfirmJob(null);
       await load();
     } catch(reason) {setError(reason instanceof Error?reason.message:"No se pudo cancelar el trabajo.");}
     finally {setBusy("");}
@@ -602,6 +606,14 @@ function JobsPanel() {
         {logs.length>0&&<div className="job-log-list">{logs.map((event,index)=><div key={event.type+"-"+event.time+"-"+index}><time>{event.time?new Date(event.time*1000).toLocaleTimeString("es-HN"):"—"}</time><span>{event.type}</span><small>{event.detail.op||""}{typeof event.detail.index==="number"?" · paso "+(event.detail.index+1):""}</small></div>)}</div>}
       </article>;
     }):<div className="empty-state">No hay trabajos recientes en el motor local.</div>}
+    {confirmJob&&<div className="uma-dialog-backdrop" onMouseDown={(event)=>{if(event.target===event.currentTarget&&!busy)setConfirmJob(null);}}>
+      <section className="uma-dialog" role="dialog" aria-modal="true" aria-labelledby="job-cancel-title">
+        <div className="uma-dialog-mark"><ShieldCheck size={18}/></div>
+        <h2 id="job-cancel-title">Cancelar trabajo</h2>
+        <p>¿Quieres solicitar la cancelación de <strong>{confirmJob.title}</strong>? El motor detendrá el trabajo de forma cooperativa cuando sea posible.</p>
+        <div className="uma-dialog-actions"><button className="uma-dialog-secondary" onClick={()=>setConfirmJob(null)} disabled={!!busy}>Volver</button><button className="uma-dialog-danger" onClick={()=>void confirmCancel()} disabled={!!busy}>{busy?"Cancelando…":"Sí, cancelar"}</button></div>
+      </section>
+    </div>}
     <div className="notice"><ShieldCheck size={16}/><span>La consola puede solicitar cancelación desde este dispositivo. Reanudar un trabajo requiere confirmación y token humano en Termux; cualquier paso de escritura, borrado o ejecución vuelve a exigir aprobación exacta.</span></div>
     <div className="notice"><TerminalSquare size={16}/><span>CLI: <code>bash uma.sh agentctl list</code> · <code>queue</code> · <code>show ID</code> · <code>events</code> · <code>cancel ID</code> · <code>resume ID</code> · <code>approve ID</code>.</span></div>
   </section>;
