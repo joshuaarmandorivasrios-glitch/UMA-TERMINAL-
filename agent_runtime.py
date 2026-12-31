@@ -361,25 +361,24 @@ class AgentRuntime:
         parts = [part for part in Path(relative).parts if part not in ("", ".")]
         if not parts:
             raise AgentError("La ruta no es un archivo")
+        if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
+                or os.open not in getattr(os, "supports_dir_fd", set())):
+            raise AgentError("Este sistema no permite leer rutas de forma segura")
         base_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
-        nofollow = getattr(os, "O_NOFOLLOW", 0)
-        directory = getattr(os, "O_DIRECTORY", 0)
+        nofollow = os.O_NOFOLLOW
+        directory = os.O_DIRECTORY
         nonblock = getattr(os, "O_NONBLOCK", 0)
         fd = None
         try:
-            if nofollow and directory and os.open in getattr(os, "supports_dir_fd", set()):
-                dir_fd = os.open(str(self.root), base_flags | directory | nofollow)
-                try:
-                    for part in parts[:-1]:
-                        next_fd = os.open(part, base_flags | directory | nofollow, dir_fd=dir_fd)
-                        os.close(dir_fd)
-                        dir_fd = next_fd
-                    fd = os.open(parts[-1], base_flags | nofollow | nonblock, dir_fd=dir_fd)
-                finally:
+            dir_fd = os.open(str(self.root), base_flags | directory | nofollow)
+            try:
+                for part in parts[:-1]:
+                    next_fd = os.open(part, base_flags | directory | nofollow, dir_fd=dir_fd)
                     os.close(dir_fd)
-            else:
-                target = self.path(relative)
-                fd = os.open(str(target), base_flags | nofollow | nonblock)
+                    dir_fd = next_fd
+                fd = os.open(parts[-1], base_flags | nofollow | nonblock, dir_fd=dir_fd)
+            finally:
+                os.close(dir_fd)
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode):
                 raise AgentError("La ruta no es un archivo regular")
@@ -842,9 +841,13 @@ class AgentRuntime:
 
     def _secure_dir_fd(self, relative, create=False):
         """Abre el directorio bajo root mediante descriptores y sin seguir symlinks."""
-        parts = [part for part in Path(relative).parts if part not in ("", ".")]
-        if any(part == ".." for part in parts):
+        if (not isinstance(relative, str) or not relative or len(relative) > 1024
+                or "\\0" in relative or "\\" in relative):
+            raise AgentError("Ruta no válida")
+        supplied = Path(relative)
+        if supplied.is_absolute() or ".." in supplied.parts:
             raise AgentError("Ruta fuera del proyecto")
+        parts = [part for part in supplied.parts if part not in ("", ".")]
         required = (os.open, os.mkdir) if create else (os.open,)
         if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
                 or any(fn not in getattr(os, "supports_dir_fd", set()) for fn in required)):
