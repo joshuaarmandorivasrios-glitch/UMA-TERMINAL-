@@ -402,7 +402,9 @@ class ConsoleTests(unittest.TestCase):
 
         status, raw = self.request("/api/terminal/sessions")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(raw)["sessions"][0]["title"], "Pruebas")
+        payload = json.loads(raw)
+        self.assertEqual(payload["sessions"][0]["title"], "Pruebas")
+        self.assertEqual(payload["active_limit"], 6)
 
         status, raw = self.request("/api/terminal/rename", "POST", origin,
                                    {"id": session["id"], "title": "Proyecto UMA"})
