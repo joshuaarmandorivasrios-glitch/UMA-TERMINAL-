@@ -10,7 +10,7 @@ from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from agent_bridge import make_handler, validate_bind_host, validate_credential_paths
+from agent_bridge import make_handler, validate_bind_host, validate_credential_paths, read_private_token, write_private_token
 from agent_runtime import AgentRuntime
 from uma_scheduler import LocalScheduler
 
@@ -61,6 +61,24 @@ class BridgeTests(unittest.TestCase):
         for host in ("0.0.0.0", "192.168.1.20", "::1", "localhost"):
             with self.assertRaises(ValueError):
                 validate_bind_host(host)
+
+    def test_private_token_helpers_reject_symlinks_and_preserve_permissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            token_path = root / "agent.token"
+            write_private_token(token_path, "a" * 40)
+            self.assertEqual(read_private_token(token_path), "a" * 40)
+            self.assertEqual(token_path.stat().st_mode & 0o777, 0o600)
+            outside = root / "outside.token"
+            outside.write_text("b" * 40, encoding="utf-8")
+            outside.chmod(0o600)
+            link = root / "linked.token"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable")
+            with self.assertRaises(ValueError):
+                read_private_token(link)
 
     def test_credential_paths_must_be_separate_and_outside_project(self):
         with self.assertRaises(ValueError):
