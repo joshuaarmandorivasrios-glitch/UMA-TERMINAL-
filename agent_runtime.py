@@ -944,9 +944,16 @@ class AgentRuntime:
                 or (create and os.mkdir not in getattr(os, "supports_dir_fd", set()))):
             raise AgentError("Este sistema no ofrece apertura segura de directorios")
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-        current = os.open(os.path.sep, flags)
+        # Android/Termux may deny opening '/' even though its private
+        # application directory is accessible. Anchor only at the canonical
+        # Termux files directory; descend using dir_fd + O_NOFOLLOW.
+        parts = absolute.parts
+        if len(parts) < 5 or parts[1:5] != ("data", "data", "com.termux", "files"):
+            raise AgentError("La ruta debe permanecer dentro del directorio privado de Termux")
+        anchor = "/data/data/com.termux/files"
+        current = os.open(anchor, flags)
         try:
-            for part in absolute.parts[1:]:
+            for part in parts[5:]:
                 if part in ("", ".", ".."):
                     raise AgentError("Ruta de directorio no válida")
                 try:
