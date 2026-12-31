@@ -52,7 +52,7 @@ Las rutas críticas de modificación, borrado, backup, restauración y auditorí
 - El adaptador MCP stdio local existe, pero no equivale a una conexión operativa de ChatGPT ni ha sido validado con un cliente real.
 - El complemento personal y privado UMA Companion ya existe (v0.1.0; ID plugins_6b35cbb243948191a1dac70932c60331), con cuatro Skills. El release actual es Skills-only: no expone herramientas operativas ni está conectado al dispositivo. Se actualizará ese mismo complemento después de estabilizar el núcleo y validar Android.
 - El relay HTTPS no está desplegado. No se ha abierto acceso remoto.
-- Existe proyecto Android Gradle/Kotlin y una preview nativa con PTY POSIX JNI/C/NDK que inicia /system/bin/sh dentro del sandbox, independiente de Termux. La preview no integra todavía Python Agent Runtime, Agent Bridge, emulador xterm/ANSI completo, toolchain manager, SAF ni Operations Studio; falta instalar y probar PTY/procesos en Samsung.
+- Existe proyecto Android Gradle/Kotlin con PTY POSIX JNI/C/NDK, xterm.js offline y smoke test de arranque e I/O en emulador. Ejecuta /system/bin/sh dentro del sandbox, independiente de Termux. No integra todavía Python Agent Runtime, Agent Bridge, toolchain manager, SAF, multi-sesión persistente ni Operations Studio; falta validación en Samsung físico.
 - Windows ConPTY y el paquete desktop tampoco están implementados.
 
 ### Resultado del diagnóstico 2
@@ -63,7 +63,7 @@ UMA ya supera una terminal básica en amplitud de arquitectura: integra proyecto
 
 - Agent Bridge Tests run 53029893432: success completo en Python 3.9, 3.11 y 3.14. Incluye las nuevas pruebas de terminal ampliada y entrada PTY larga, inventario local de herramientas, API de consola y suite existente de runtime, seguridad, backups, MCP, scheduler y Project Runner.
 - Operations Studio build run 53029524234: success en TypeScript y Vite; corresponde a un commit anterior a la actualización del límite dinámico de terminal y debe repetirse sobre el HEAD actual.
-- Android Debug APK: run 53030049228 falló por errores Kotlin de propiedades de TextView/EditText y cierre del proceso. Esos errores se corrigieron en el código; el run 53030281306 está compilando la corrección y debe revisarse antes de declarar APK aprobada.
+- Android Debug APK: run 53030872684 compiló correctamente la primera PTY nativa y publicó un artifact. Se está validando la versión siguiente con xterm.js offline, prueba de I/O en emulador, cierre seguro de procesos y NDK/CMake; revisar el run más reciente antes de declarar aprobada la versión final de preview.
 - La validación CI no demuestra que el entorno Android tenga todas las herramientas disponibles; falta prueba en el dispositivo real.
 
 ## Puertas de cierre antes del diseño y APK

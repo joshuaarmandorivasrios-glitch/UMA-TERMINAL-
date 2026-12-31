@@ -348,3 +348,12 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Android Debug APK run 53030872684: success; compilación, verificación de APK y subida de artifact aprobadas para el commit d522210b675d3944ae1f89202f08da5bf7267327.
 - Se añadió NDK 27.0.12077973 y CMake 3.22.1 al workflow; la ejecución del HEAD que contiene esos ajustes debe terminar antes de dar por validada esa revisión.
 - Prueba de PTY en dispositivo físico Samsung todavía pendiente.
+
+
+## UMA Android — terminal xterm sobre PTY nativa (31-12-2026)
+
+- Android app con Kotlin, JNI/C/NDK y PTY POSIX mediante /dev/ptmx, fork/setsid/execve, lectura/escritura no bloqueante, ioctl resize y cierre del grupo de procesos.
+- xterm.js y addon-fit se copian desde las dependencias npm fijadas y se empaquetan como assets offline dentro de la APK; la terminal usa un puente JavaScript acotado para input/output/resize y CSP sin red.
+- El inicio de la Activity verifica que xterm.js esté disponible antes de iniciar la shell; una prueba local fija ejecuta echo UMA_ANDROID_PTY_IO_OK y registra el resultado para el smoke test.
+- Se añadió ejecución en emulador Android API 35 para comprobar XTERM_READY, PTY_STARTED y PTY_IO_OK antes de subir el APK.
+- Sigue pendiente validar en el Samsung físico, completar multi-sesión/ciclo de vida, integrar el Agent Runtime y Toolchain Manager y empaquetar Operations Studio.

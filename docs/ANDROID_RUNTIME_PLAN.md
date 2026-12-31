@@ -48,17 +48,17 @@ Una instalación limpia de la APK debe iniciar UMA y ejecutar sus funciones sopo
 
 ## Estado de implementación — 31-12-2026
 
-Se añadió android/ con una aplicación Kotlin nativa independiente de Termux. La primera vista previa ejecuta /system/bin/sh dentro del sandbox privado de la aplicación, con entrada/salida, reinicio y detención. El workflow UMA Android Debug APK compila el artefacto debug con JDK 17 y Android SDK 35.
+Se añadió android/ con una aplicación Kotlin nativa independiente de Termux. La preview Android ahora incorpora backend PTY POSIX nativo JNI/C/NDK y xterm.js empaquetado offline en WebView. Ejecuta /system/bin/sh dentro del sandbox privado, transmite entrada/salida, redimensiona el PTY y cierra el grupo de procesos. El workflow instala JDK 17, Node 22, Android SDK 35, NDK 27.0.12077973 y CMake 3.22.1.
 
-Esta entrega es una base ejecutable, no el runtime UMA completo. El backend Android sí ofrece PTY, pero la vista actual usa un TextView y no integra un emulador xterm; por ello no renderiza ANSI/TUI completo ni garantiza compatibilidad con aplicaciones de pantalla completa. La preview mantiene una sola sesión visible y no conserva procesos al cerrar la Activity. Tampoco incorpora todavía Python Agent Runtime, Agent Bridge, gestor de toolchains, Storage Access Framework, notificaciones/ciclo de vida prolongado ni Operations Studio empaquetado.
+Esta entrega es una base ejecutable, no el runtime UMA completo. La vista ahora utiliza xterm.js local, conectado al PTY nativo mediante un puente JavaScript sin red. La preview mantiene una sola sesión visible y cierra procesos al cerrar la Activity. No conserva sesiones en segundo plano ni integra el Agent Runtime. Tampoco incorpora todavía Python Agent Runtime, Agent Bridge, gestor de toolchains, Storage Access Framework, notificaciones/ciclo de vida prolongado ni Operations Studio empaquetado.
 
 ### Pendientes obligatorios antes de declarar el bloque Android terminado
 
-1. Diseñar y validar un backend PTY Android real o un adaptador nativo equivalente con contrato explícito y límites documentados.
+1. Validar el backend PTY y el renderer xterm.js en el Samsung físico, incluidos TUI, resize, señales y cierre de procesos.
 2. Integrar el núcleo local y el motor de trabajos con runtime compatible con Android/Bionic, sin asumir que los módulos POSIX actuales funcionan dentro de una APK.
 3. Implementar acceso a carpetas autorizadas por el usuario mediante Storage Access Framework, sin permisos amplios innecesarios.
 4. Añadir lifecycle seguro, recuperación y política de procesos en segundo plano.
-5. Integrar Operations Studio y herramientas instalables verificables en el sandbox de la aplicación.
+5. Integrar Operations Studio, Toolchain Manager, proyectos, agentes, scheduler, backups y auditoría en el runtime de la aplicación.
 6. Construir, instalar y probar la APK en el Samsung Android del usuario; validar offline, reinicio, sesiones, archivos, seguridad y recuperación.
 
 No anunciar la preview como UMA terminada ni como sustituto de Termux.
