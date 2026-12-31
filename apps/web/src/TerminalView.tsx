@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import "@xterm/xterm/css/xterm.css";
 import {
-  Maximize2, Minimize2, Play, Square, TerminalSquare, Wifi, WifiOff,
-  Plus, X, Pencil, RefreshCw, CircleDot
+  Maximize2, Minimize2, Square, TerminalSquare, Wifi, WifiOff,
+  Plus, X, Pencil, RefreshCw, CircleDot, ArrowUp, ArrowDown, ArrowLeft, ArrowRight
 } from "lucide-react";
 
 type Session = { id: string; title: string; status: string; created: number; updated: number; project_id?: string | null; project_name?: string | null };
@@ -18,27 +21,29 @@ async function api(path: string, method = "GET", body?: unknown) {
   return data;
 }
 
-const initialOutput = "UMA Terminal — consola local del operador\nLos comandos se ejecutan en este dispositivo, dentro del proyecto UMA.\n\n";
+const initialOutput = "UMA Terminal — consola local del operador\r\nLos comandos se ejecutan en este dispositivo, dentro del proyecto autorizado.\r\n\r\n";
+const MAX_SESSION_BUFFER = 180000;
 
 export default function TerminalView({ onExit, projectId }: { onExit: () => void; projectId?: string }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [activeId, setActiveId] = useState("");
-  const [outputs, setOutputs] = useState<Record<string, string>>({});
-  const [inputs, setInputs] = useState<Record<string, string>>({});
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const outputRef = useRef<HTMLPreElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [ctrlMode, setCtrlMode] = useState(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
+  const activeIdRef = useRef("");
   const cursorRef = useRef<Record<string, number>>({});
-  const historyRef = useRef<Record<string, string[]>>({});
-  const historyIndexRef = useRef<Record<string, number>>({});
+  const buffersRef = useRef<Record<string, string>>({});
   const bootPromiseRef = useRef<Promise<Session[]> | null>(null);
 
   const active = useMemo(() => sessions.find((item) => item.id === activeId) || null, [sessions, activeId]);
   const runningCount = sessions.filter((item) => item.status === "running").length;
+  activeIdRef.current = activeId;
 
   const refresh = useCallback(async () => {
     const data = await api("/api/terminal/sessions") as SessionList;
@@ -46,14 +51,28 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
     return data.sessions || [];
   }, []);
 
+  const send = useCallback(async (value: string, sessionId?: string) => {
+    const id = sessionId || activeIdRef.current;
+    if (!id || !value) return;
+    try {
+      await api("/api/terminal/input", "POST", { id, data: value });
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo enviar la entrada.");
+    }
+  }, []);
+
   const createSession = useCallback(async () => {
     setBusy(true);
     try {
-      const next = await api("/api/terminal/sessions", "POST", { rows: 28, cols: 100, project_id: projectId }) as Session;
+      const terminal = termRef.current;
+      const cols = terminal?.cols || 100;
+      const rows = terminal?.rows || 28;
+      const next = await api("/api/terminal/sessions", "POST", { rows, cols, project_id: projectId }) as Session;
+      buffersRef.current[next.id] = initialOutput;
+      cursorRef.current[next.id] = 0;
       setSessions((current) => [next, ...current.filter((item) => item.id !== next.id)].slice(0, 20));
       setActiveId(next.id);
-      setOutputs((current) => ({ ...current, [next.id]: initialOutput }));
-      cursorRef.current[next.id] = 0;
       setConnected(true);
       setError("");
     } catch (reason) {
@@ -64,13 +83,83 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
   }, [projectId]);
 
   useEffect(() => {
+    const host = hostRef.current;
+    if (!host || termRef.current) return;
+    const terminal = new Terminal({
+      cursorBlink: true,
+      convertEol: false,
+      scrollback: 5000,
+      fontSize: 12,
+      fontFamily: "'DM Mono', 'Cascadia Code', monospace",
+      lineHeight: 1.25,
+      allowTransparency: false,
+      theme: {
+        background: "#071116",
+        foreground: "#d8e9e4",
+        cursor: "#79e0cb",
+        cursorAccent: "#071116",
+        selectionBackground: "#285d5a",
+        black: "#102027",
+        red: "#ef8585",
+        green: "#8bd8ad",
+        yellow: "#e7c17c",
+        blue: "#8eabed",
+        magenta: "#c5a1df",
+        cyan: "#78d9d1",
+        white: "#d8e9e4",
+        brightBlack: "#71868a",
+        brightRed: "#ff9b9b",
+        brightGreen: "#a5edbf",
+        brightYellow: "#f4d69b",
+        brightBlue: "#a9c0ff",
+        brightMagenta: "#d7b6f0",
+        brightCyan: "#9bf0e7",
+        brightWhite: "#ffffff"
+      }
+    });
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
+    terminal.open(host);
+    termRef.current = terminal;
+    fitRef.current = fit;
+    const dataSubscription = terminal.onData((data) => { void send(data); });
+    const resizeSubscription = terminal.onResize(({ rows, cols }) => {
+      const id = activeIdRef.current;
+      if (id) void api("/api/terminal/resize", "POST", { id, rows, cols }).catch((reason) => {
+        setError(reason instanceof Error ? reason.message : "No se pudo ajustar el tamaño de la terminal.");
+      });
+    });
+    const resize = () => {
+      try { fit.fit(); } catch { /* El contenedor puede estar oculto durante una transición. */ }
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(host);
+    window.addEventListener("orientationchange", resize);
+    window.addEventListener("resize", resize);
+    requestAnimationFrame(resize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("orientationchange", resize);
+      window.removeEventListener("resize", resize);
+      dataSubscription.dispose();
+      resizeSubscription.dispose();
+      terminal.dispose();
+      termRef.current = null;
+      fitRef.current = null;
+    };
+  }, [send]);
+
+  useEffect(() => {
     let alive = true;
     if (!bootPromiseRef.current) {
       bootPromiseRef.current = (async () => {
         const data = await api("/api/terminal/sessions") as SessionList;
         const rows = data.sessions || [];
         if (rows.some((item) => item.status === "running")) return rows;
-        const next = await api("/api/terminal/sessions", "POST", { rows: 28, cols: 100, project_id: projectId }) as Session;
+        const terminal = termRef.current;
+        const next = await api("/api/terminal/sessions", "POST", {
+          rows: terminal?.rows || 28, cols: terminal?.cols || 100, project_id: projectId
+        }) as Session;
         return [next, ...rows.filter((item) => item.id !== next.id)].slice(0, 20);
       })();
     }
@@ -85,19 +174,29 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
         setActiveId("");
         setConnected(false);
       }
-      setOutputs((current) => {
-        const next = { ...current };
-        rows.forEach((item) => {
-          if (item.status === "running" && next[item.id] === undefined) next[item.id] = initialOutput;
-        });
-        return next;
+      rows.forEach((item) => {
+        if (item.status === "running" && buffersRef.current[item.id] === undefined) {
+          buffersRef.current[item.id] = "";
+          cursorRef.current[item.id] = 0;
+        }
       });
       setError("");
     }).catch((reason) => {
       if (alive) setError(reason instanceof Error ? reason.message : "No se pudo iniciar la terminal.");
     });
     return () => { alive = false; };
-  }, []);
+  }, [projectId]);
+
+  useEffect(() => {
+    const terminal = termRef.current;
+    if (!terminal) return;
+    terminal.reset();
+    const previous = buffersRef.current[activeId] || "";
+    if (previous) terminal.write(previous);
+    requestAnimationFrame(() => {
+      try { fitRef.current?.fit(); } catch { /* Contenedor temporalmente oculto. */ }
+    });
+  }, [activeId]);
 
   useEffect(() => {
     if (!active || active.status !== "running") {
@@ -106,19 +205,25 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
     }
     setConnected(true);
     let alive = true;
+    let pending = false;
     const poll = async () => {
+      if (pending) return;
+      pending = true;
       try {
         const cursor = cursorRef.current[active.id] || 0;
         const data = await api("/api/terminal/read?id=" + encodeURIComponent(active.id) + "&after=" + cursor);
         if (!alive) return;
         if (data.truncated) {
-          setOutputs((current) => ({ ...current, [active.id]: (current[active.id] || initialOutput) + "\n[UMA] La salida anterior se limitó para proteger la memoria.\n" }));
+          const notice = "\r\n[UMA] La salida anterior se limitó para proteger la memoria.\r\n";
+          buffersRef.current[active.id] = notice;
+          termRef.current?.write(notice);
         }
         if (data.data) {
           const binary = atob(data.data);
           const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
           const decoded = new TextDecoder().decode(bytes);
-          setOutputs((current) => ({ ...current, [active.id]: ((current[active.id] || initialOutput) + decoded).slice(-180000) }));
+          buffersRef.current[active.id] = ((buffersRef.current[active.id] || "") + decoded).slice(-MAX_SESSION_BUFFER);
+          termRef.current?.write(decoded);
         }
         cursorRef.current[active.id] = data.offset;
         if (data.status !== "running") {
@@ -128,43 +233,14 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
         setError("");
       } catch (reason) {
         if (alive) setError(reason instanceof Error ? reason.message : "Se perdió la conexión con la sesión.");
+      } finally {
+        pending = false;
       }
     };
     void poll();
-    const timer = window.setInterval(() => void poll(), 250);
+    const timer = window.setInterval(() => void poll(), 180);
     return () => { alive = false; window.clearInterval(timer); };
   }, [active?.id, active?.status]);
-
-  useEffect(() => {
-    if (outputRef.current) outputRef.current.scrollTop = outputRef.current.scrollHeight;
-  }, [outputs, activeId]);
-
-  useEffect(() => {
-    if (active?.status === "running") inputRef.current?.focus();
-  }, [active?.id, active?.status]);
-
-  const send = async (value: string) => {
-    if (!active || active.status !== "running" || !value) return;
-    try {
-      await api("/api/terminal/input", "POST", { id: active.id, data: value });
-      setError("");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo enviar la entrada.");
-    }
-  };
-
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!active) return;
-    const command = inputs[active.id] || "";
-    setInputs((current) => ({ ...current, [active.id]: "" }));
-    if (command.trim()) {
-      const previous = historyRef.current[active.id] || [];
-      historyRef.current[active.id] = [command, ...previous.filter((item) => item !== command)].slice(0, 80);
-      historyIndexRef.current[active.id] = -1;
-    }
-    await send(command + "\r");
-  };
 
   const stop = async () => {
     if (!active) return;
@@ -223,28 +299,14 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
     finally { setRefreshing(false); }
   };
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!active) return;
-    const list = historyRef.current[active.id] || [];
-    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      event.preventDefault();
-      const current = historyIndexRef.current[active.id] ?? -1;
-      const next = event.key === "ArrowUp" ? Math.min(current + 1, list.length - 1) : Math.max(current - 1, -1);
-      historyIndexRef.current[active.id] = next;
-      setInputs((state) => ({ ...state, [active.id]: next < 0 ? "" : list[next] }));
-    } else if (event.key === "Tab") {
-      event.preventDefault();
-      void send("\t");
-    } else if (event.key === "c" && event.ctrlKey) {
-      event.preventDefault();
-      void send("\u0003");
-    } else if (event.key === "d" && event.ctrlKey) {
-      event.preventDefault();
-      void send("\u0004");
-    } else if (event.key === "l" && event.ctrlKey) {
-      event.preventDefault();
-      void send("\u000c");
+  const sendKey = (value: string) => {
+    if (ctrlMode && value.length === 1 && /^[a-z]$/i.test(value)) {
+      void send(String.fromCharCode(value.toUpperCase().charCodeAt(0) - 64));
+    } else {
+      void send(value);
     }
+    setCtrlMode(false);
+    termRef.current?.focus();
   };
 
   return <section className={"terminal-full " + (expanded ? "terminal-expanded" : "")}>
@@ -253,6 +315,8 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
       <div className="terminal-controls">
         <span className={connected ? "terminal-live" : "terminal-offline"}>{connected ? <Wifi size={14}/> : <WifiOff size={14}/>} {connected ? runningCount + " SESIÓN(ES) ACTIVA(S)" : "SIN SESIÓN ACTIVA"}</span>
         <button className="terminal-icon-btn" onClick={() => setExpanded(!expanded)} title={expanded ? "Salir de pantalla completa" : "Ampliar terminal"}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
+        {active && <button className="terminal-icon-btn" onClick={() => void rename()} disabled={busy} title="Renombrar sesión"><Pencil size={15}/></button>}
+        <button className="terminal-icon-btn" onClick={() => void refreshSessions()} disabled={refreshing} title="Actualizar sesiones"><RefreshCw size={15}/></button>
         <button className="terminal-start" onClick={() => void createSession()} disabled={busy || runningCount >= 3}><Plus size={14}/> Nueva terminal</button>
         {active?.status === "running" && <button className="terminal-stop" onClick={() => void stop()} disabled={busy}><Square size={13}/> Detener</button>}
         <button className="terminal-exit" onClick={onExit}>Volver al panel</button>
@@ -266,23 +330,32 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
             <CircleDot size={11} className={item.status === "running" ? "tab-running" : "tab-stopped"}/>
             <span>{item.title}</span>
           </button>
-          <button className="terminal-tab-close" onClick={() => void close(item)} title="Cerrar sesión" disabled={busy}><X size={12}/></button>
+          <button className="terminal-tab-close" onClick={() => void close(item)} title="Cerrar sesión"><X size={12}/></button>
         </div>)}
       </div>
       <button className="terminal-refresh" onClick={() => void refreshSessions()} disabled={refreshing} title="Actualizar sesiones"><RefreshCw size={14}/></button>
     </nav>
 
-    <div className="terminal-context"><span>DIRECTORIO</span><code>{active?.project_name || "raíz del proyecto UMA"}</code><span>PROCESOS</span><code>{runningCount} / 3 activos</code><span>ACCESO</span><code>operador local · no disponible para agentes</code></div>
-    {error && <div className="terminal-error">{error}</div>}
-    <div className="terminal-screen" onClick={() => inputRef.current?.focus()}>
-      <div className="terminal-screen-bar"><span><i/><i/><i/></span><b>{active ? active.title : "sin sesión seleccionada"} · pseudo-terminal POSIX</b><small>{active?.status === "running" ? "EN EJECUCIÓN" : active?.status === "interrupted" ? "INTERRUMPIDA" : active?.status === "closed" ? "CERRADA" : "DETENIDA"}</small></div>
-      <pre className="terminal-output-live" ref={outputRef}>{outputs[activeId] || (active?.status === "interrupted" ? "Esta sesión fue interrumpida al apagarse la consola. Su metadato se recuperó; crea una terminal nueva para continuar.\n" : initialOutput)}</pre>
-      <form className="terminal-input-line" onSubmit={submit}>
-        <label htmlFor="uma-terminal-input"><b>›</b></label>
-        <input ref={inputRef} id="uma-terminal-input" value={activeId ? inputs[activeId] || "" : ""} onChange={(event) => activeId && setInputs((current) => ({ ...current, [activeId]: event.target.value }))} onKeyDown={handleKeyDown} disabled={!connected || active?.status !== "running"} autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder={connected ? "Escribe un comando…" : "Selecciona una sesión activa o crea una nueva"} />
-        <button type="submit" disabled={!connected || active?.status !== "running" || !(inputs[activeId] || "").trim()}>Enviar</button>
-      </form>
+    <div className="terminal-xterm-shell">
+      <div className="terminal-xterm-toolbar">
+        <span>{active ? (active.project_name || "Proyecto autorizado") : "Sin sesión seleccionada"}</span>
+        <span>{active?.status === "running" ? "PTY · ANSI · INTERACTIVA" : "SESIÓN DETENIDA"}</span>
+      </div>
+      <div className="terminal-xterm-host" ref={hostRef} onClick={() => termRef.current?.focus()} />
+      <div className="terminal-mobile-keys" aria-label="Teclas rápidas de terminal">
+        <button className={ctrlMode ? "key-active" : ""} onClick={() => setCtrlMode((value) => !value)}>Ctrl</button>
+        <button onClick={() => sendKey("\u001b")}>Esc</button>
+        <button onClick={() => sendKey("\t")}>Tab</button>
+        <button onClick={() => sendKey("\u001b[A")}><ArrowUp size={14}/></button>
+        <button onClick={() => sendKey("\u001b[B")}><ArrowDown size={14}/></button>
+        <button onClick={() => sendKey("\u001b[D")}><ArrowLeft size={14}/></button>
+        <button onClick={() => sendKey("\u001b[C")}><ArrowRight size={14}/></button>
+        <button onClick={() => sendKey("\u0003")}>^C</button>
+        <button onClick={() => sendKey("\u0004")}>^D</button>
+        <button onClick={() => sendKey("\u000c")}>^L</button>
+      </div>
     </div>
-    <footer className="terminal-full-foot"><span>Hasta 3 PTY · pestañas independientes · historial ↑/↓ por sesión · Ctrl+C interrumpe</span><span>{connected ? "SESIÓN LOCAL CONECTADA" : "METADATOS DE SESIÓN GUARDADOS"}</span></footer>
+    {error && <div className="terminal-error" role="status">{error}</div>}
+    <footer className="terminal-full-foot"><span>PTY LOCAL · SIN EXPOSICIÓN PÚBLICA</span><span>La terminal usa los permisos de tu usuario Android/Linux; revisa los comandos antes de ejecutarlos.</span></footer>
   </section>;
 }
