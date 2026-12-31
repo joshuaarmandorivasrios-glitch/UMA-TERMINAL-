@@ -166,6 +166,18 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("real project", json.loads(raw)["content"])
 
+    def test_terminal_delete_endpoint_removes_session_history(self):
+        session = self.terminal.create(title="API borrar")
+        status, raw = self.request(
+            "/api/terminal/delete", method="POST",
+            headers={"Origin": self.url}, body={"id": session["id"]}
+        )
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        self.assertEqual(json.loads(raw), {"id": session["id"], "deleted": True})
+        status, raw = self.request("/api/terminal/sessions")
+        self.assertEqual(status, 200)
+        self.assertFalse(any(item["id"] == session["id"] for item in json.loads(raw)["sessions"]))
+
     def test_browser_cannot_mutate_or_approve(self):
         for method in ("POST", "PUT", "DELETE"):
             with self.subTest(method=method):
