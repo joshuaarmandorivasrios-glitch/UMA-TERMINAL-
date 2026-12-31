@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from uma_projects import ProjectRegistry, ProjectError
 
@@ -88,6 +89,21 @@ class ProjectRegistryTests(unittest.TestCase):
         result = self.registry.remove(second["id"])
         self.assertEqual(result["active_id"], first["id"])
         self.assertEqual(len(self.registry.list_projects()["projects"]), 1)
+
+    def test_large_file_is_rejected_before_reading_contents(self):
+        project = self.registry.add("Proyecto Alfa", str(self.root))
+        large = self.root / "large.txt"
+        self.assertGreater(large.stat().st_size, 256 * 1024)
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("unbounded read attempted")):
+            with self.assertRaises(ProjectError):
+                self.registry.workspace_read(project["id"], "large.txt")
+
+    def test_workspace_read_rejects_non_regular_file(self):
+        project = self.registry.add("Proyecto Alfa", str(self.root))
+        folder = self.root / "folder"
+        folder.mkdir()
+        with self.assertRaises(ProjectError):
+            self.registry.workspace_read(project["id"], "folder")
 
     def test_public_listing_does_not_expose_absolute_paths(self):
         self.registry.add("Proyecto Alfa", str(self.root))
