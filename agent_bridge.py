@@ -302,9 +302,16 @@ def main():
     if not 1 <= args.port <= 65535:
         parser.error("Puerto Agent Bridge no válido")
 
+    state_dir = Path(args.state).expanduser()
+    if state_dir.is_symlink():
+        parser.error("La carpeta de estado no puede ser un enlace simbólico")
+    state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not state_dir.is_dir() or state_dir.is_symlink():
+        parser.error("La carpeta de estado no es segura")
+    os.chmod(state_dir, 0o700)
     configured_agent_token = os.environ.get("UMA_AGENT_TOKEN", "").strip()
-    token_file = Path(args.token_file).expanduser() if args.token_file else Path(args.state) / "agent.token"
-    approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else Path(args.state) / "agent-approval.token"
+    token_file = Path(args.token_file).expanduser() if args.token_file else state_dir / "agent.token"
+    approval_file = Path(args.approval_token_file).expanduser() if args.approval_token_file else state_dir / "agent-approval.token"
     try:
         project_root, token_file, approval_file = validate_credential_paths(args.project, token_file, approval_file)
         token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
