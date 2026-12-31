@@ -32,3 +32,10 @@ Pruebas: las esperas fijas se sustituyen por sondeo con límite; la prueba de UR
 - Añadidos perfiles `nova`, `python`, `web`, `native` y `full` para comprobar herramientas requeridas y opcionales.
 - Añadido diagnóstico de versiones y generación de planes de instalación por familia de gestor, sin instalación automática ni elevación de privilegios.
 - Añadidas pruebas, integración en `uma.sh test` y CI, y documentación de uso y límites.
+
+
+## Terminal interactiva xterm — bloque de experiencia
+- Sustituida la vista de texto por xterm.js con renderizado ANSI, cursor, scrollback y ajuste de tamaño PTY.
+- Añadida barra táctil móvil para Ctrl, Esc, Tab, flechas y señales comunes.
+- Añadido build web en la rama de terminal completa y dependencias fijadas en package-lock.
+- La compatibilidad de aplicaciones TUI complejas aún requiere pruebas en Android real; el transporte de salida continúa basado en polling.
