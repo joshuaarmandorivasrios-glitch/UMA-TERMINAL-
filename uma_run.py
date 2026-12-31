@@ -37,10 +37,16 @@ def _open_root(root):
     absolute = os.path.abspath(os.fspath(root))
     try:
         canonical = os.path.realpath(absolute)
-        if canonical != absolute:
+        # Android exposes an intentional /data/data -> /data/user/0 alias.
+        # Permit only that exact platform alias; reject all project-controlled
+        # symlinked roots and parents.
+        android_alias = absolute.startswith("/data/data/") and canonical == (
+            "/data/user/0/" + absolute[len("/data/data/"):]
+        )
+        if canonical != absolute and not android_alias:
             raise RunError("No se permiten enlaces simbólicos en la ruta raíz del proyecto")
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-        fd = os.open(absolute, flags)
+        fd = os.open(canonical, flags)
         import stat
         info = os.fstat(fd)
         if not stat.S_ISDIR(info.st_mode):
