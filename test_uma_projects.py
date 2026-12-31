@@ -119,6 +119,13 @@ class ProjectRegistryTests(unittest.TestCase):
         with self.assertRaises(ProjectError):
             self.registry.workspace_read(project["id"], "src/\0main.py")
 
+    def test_workspace_listing_is_capped_at_300_entries(self):
+        project = self.registry.add("Proyecto Alfa", str(self.root))
+        for index in range(305):
+            (self.root / ("file-%03d.txt" % index)).write_text("x", encoding="utf-8")
+        listing = self.registry.workspace_list(project["id"], ".")
+        self.assertEqual(len(listing["entries"]), 300)
+
     def test_public_listing_does_not_expose_absolute_paths(self):
         self.registry.add("Proyecto Alfa", str(self.root))
         payload = json.dumps(self.registry.list_projects())
