@@ -32,8 +32,8 @@ python -m unittest discover -s . -p 'test_uma_relay.py' -v
 - La aprobación humana de escrituras y ejecución sigue ocurriendo localmente; el relay no puede aprobar operaciones.
 - El almacenamiento SQLite es una base inicial de desarrollo, no la solución final multiinstancia para Vercel. La base local se crea con permisos privados.
 
-## Vercel
-Vercel seguirá alojando la consola web. No desplegamos este proceso Python como una función serverless porque necesita estado persistente y entrega de trabajos. La conexión con Vercel se implementará mediante una API de control con almacenamiento duradero, después de seleccionar y validar un backend gratuito adecuado.
+## Despliegue y estado actual
+El relay no está desplegado y no forma parte del runtime local requerido. La consola web se ejecuta en el propio dispositivo mediante \`uma-web.sh dev\`; Vercel no es necesario ni se utilizará como infraestructura de ejecución. El relay seguirá enlazado a loopback durante el desarrollo. No se abrirá un puerto público ni se creará un túnel hasta completar auditoría, autenticación, TLS, límites, revocación y pruebas de aislamiento, con autorización explícita.
 
 ## Nodo local
 El cliente `relay_node.py` consulta el relay desde el dispositivo y entrega cada trabajo al Agent Bridge local. No abre puertos entrantes. Requiere que el Agent Bridge esté activo en loopback.
