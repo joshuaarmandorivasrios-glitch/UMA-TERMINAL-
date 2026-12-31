@@ -44,7 +44,7 @@ class AgentRegistryTests(unittest.TestCase):
         self.registry.configure("nova", str(candidate))
         self.assertEqual(self.registry.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.registry.state.stat().st_mode & 0o777, 0o700)
-        self.assertFalse(self.registry.path.with_suffix(".tmp").exists())
+        self.assertEqual(list(self.registry.state.glob(".agents-*.tmp")), [])
 
     def test_remove_only_affects_configurable_profile(self):
         with self.assertRaises(ValueError):
