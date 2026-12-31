@@ -544,7 +544,7 @@ def main():
     parser = argparse.ArgumentParser(description="UMA local read-only web console")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=4174)
-    parser.add_argument("--dist", default=str(Path(__file__).parent / "apps" / "web" / "dist"))
+    parser.add_argument("--dist", default=str(Path(__file__).parent / "web" / "console"))
     parser.add_argument("--state", default=os.environ.get("UMA_STATE", str(Path.home() / ".uma")))
     parser.add_argument("--agent-url", default=os.environ.get("UMA_AGENT_URL", "http://127.0.0.1:8766"))
     args = parser.parse_args()
@@ -554,7 +554,7 @@ def main():
         parser.error("Puerto no válido")
     dist = Path(args.dist).expanduser()
     if not (dist / "index.html").is_file():
-        parser.error("No existe apps/web/dist/index.html; ejecuta npm run build en apps/web")
+        parser.error("No existe web/console/index.html; sincroniza los recursos de la consola UMA")
     try:
         bridge = BridgeClient(args.agent_url, Path(args.state).expanduser() / "agent.token")
     except ValueError as exc:
