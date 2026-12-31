@@ -107,21 +107,24 @@ class TerminalManager:
         return clean[-MAX_HISTORY:]
 
     def _save_metadata(self):
+        if self.state_dir.is_symlink():
+            raise TerminalError("La carpeta de estado de terminal dejó de ser segura")
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not self.state_dir.is_dir() or self.state_dir.is_symlink():
+            raise TerminalError("La carpeta de estado de terminal dejó de ser segura")
         os.chmod(self.state_dir, 0o700)
         payload = json.dumps({"version": 1, "sessions": self.history[-MAX_HISTORY:]},
                              ensure_ascii=False, separators=(",", ":"))
         temp = self.state_dir / (".sessions-%d-%s.tmp" % (os.getpid(), uuid.uuid4().hex))
-        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(str(temp), str(self.metadata_file))
-            os.chmod(self.metadata_file, 0o600)
             try:
-                directory_fd = os.open(str(self.state_dir), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                directory_fd = os.open(str(self.state_dir), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
                 try:
                     os.fsync(directory_fd)
                 finally:
