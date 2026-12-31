@@ -220,7 +220,7 @@ class ConsoleTests(unittest.TestCase):
         except (OSError, NotImplementedError):
             self.skipTest("symlinks unavailable")
         for path in ("/.hidden", "/assets/.secret", "/linked.txt"):
-            request = urllib.request.Request(self.url + path, headers={"Host": "127.0.0.1:%d" % self.port})
+            request = urllib.request.Request(self.url + path, headers={"Host": "127.0.0.1:%d" % self.server.server_address[1]})
             with self.assertRaises(urllib.error.HTTPError) as error:
                 urllib.request.urlopen(request, timeout=3)
             self.assertEqual(error.exception.code, 404)
