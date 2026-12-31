@@ -180,13 +180,19 @@ class BridgeConnection:
                                                   "Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(request, timeout=15) as response:
-                return json.loads(response.read().decode("utf-8"))
+                raw = response.read(1_000_001)
+            if len(raw) > 1_000_000:
+                raise RuntimeError("Respuesta del Agent Bridge demasiado grande")
+            value = json.loads(raw.decode("utf-8"))
+            if not isinstance(value, dict):
+                raise RuntimeError("Respuesta del Agent Bridge no válida")
+            return value
         except urllib.error.HTTPError as exc:
             try:
-                detail = json.loads(exc.read().decode("utf-8"))
+                detail = json.loads(exc.read(65536).decode("utf-8"))
             except (ValueError, UnicodeError):
                 detail = {"error": "respuesta HTTP no válida"}
-            raise RuntimeError("Agent Bridge HTTP %d: %s" % (exc.code, detail.get("error", "error"))) from None
+            raise RuntimeError("Agent Bridge HTTP %d: %s" % (exc.code, str(detail.get("error", "error"))[:240])) from None
         except (urllib.error.URLError, TimeoutError) as exc:
             raise RuntimeError("Agent Bridge local no disponible: " + str(exc)) from None
 
