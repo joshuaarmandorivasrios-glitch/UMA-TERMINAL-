@@ -291,3 +291,12 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadieron pruebas de recuperación ante JSON malformado y permisos/limpieza del archivo temporal. El archivo de pruebas de agentes contiene 6 pruebas.
 - Validación pendiente: GitHub Actions run 346 no inició ningún job (`startup_failure`); las pruebas no se han ejecutado localmente en Termux. No declarar aprobadas.
 - Commits: `01da7e614d07723d84de464e827296d13766fa23`, `02e3451ad5524b12d29294324f404127350f43ad`, `2467bf0f58988499612ffa340ae6a8c03a41a3c6`, `378d9374b095af345b92cb647860d8089f3dc9ff`.
+
+
+### Agent Runtime: límites efectivos de lectura, búsqueda y respaldos — 2026-12-30
+- Lecturas de workspace y pasos `read` usan apertura de archivos regulares con descriptores, rechazo de symlinks en POSIX y lectura limitada en bytes, no sólo una comprobación previa de tamaño.
+- La búsqueda queda limitada a 5.000 entradas examinadas, 100 resultados y 16 MiB de contenido total; cada archivo tiene un máximo individual de 256.000 bytes.
+- Sobrescrituras y borrados sólo respaldan archivos regulares de hasta 16 MiB. Los respaldos se crean con nombre exclusivo, permisos 0600 y escritura sincronizada; no se carga un archivo arbitrariamente grande en memoria.
+- Se añadieron dos pruebas de regresión: lectura grande sin `Path.read_bytes` y rechazo de sobrescritura/borrado de archivos existentes mayores al límite.
+- `test_agent_runtime.py` contiene 32 pruebas. No se han ejecutado todavía; GitHub Actions run 346 no inició jobs y Vercel continúa con límite de builds. No marcar como aprobadas.
+- Commits: `4fca1ae8b4b7ee69c5db7a78e965ed2daea84304`, `2946c4d46dc50ff8dae6bcf87ee955c2f2f8f0d5`, `4d9c9bc6a954b1da5538c1f12150ee135a52b8da`.
