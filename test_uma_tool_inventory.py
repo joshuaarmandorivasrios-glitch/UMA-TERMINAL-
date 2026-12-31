@@ -21,6 +21,8 @@ class ToolInventoryTests(unittest.TestCase):
         self.assertTrue(tools["git"]["installed"])
         self.assertFalse(tools["node"]["installed"])
         self.assertNotIn("path", tools["git"])
+        self.assertEqual(tools["git"]["executable"], "git")
+        self.assertFalse(str(tools["git"]["executable"]).startswith("/"))
         self.assertEqual(result["managers"], [{"id": "apt", "family": "debian"}])
         self.assertFalse(result["mutations_enabled"])
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from pathlib import Path
 
 from uma_devtools import TOOLS
 from uma_packages import detect_managers
@@ -20,7 +21,7 @@ def collect_tool_inventory(which=shutil.which, manager_detector=detect_managers)
         tools.append({
             "id": tool_id,
             "installed": executable is not None,
-            "executable": executable,
+            "executable": Path(executable).name if executable else None,
         })
     managers = [
         {"id": item.id, "family": item.family}
