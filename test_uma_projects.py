@@ -131,6 +131,43 @@ class ProjectRegistryTests(unittest.TestCase):
         payload = json.dumps(self.registry.list_projects())
         self.assertNotIn(str(self.base), payload)
 
+    def test_registry_symlink_is_rejected_without_reading_target(self):
+        target = self.base / "external-registry.json"
+        target.write_text(json.dumps({"projects": []}), encoding="utf-8")
+        registry_file = self.state / "projects.json"
+        registry_file.symlink_to(target)
+        with self.assertRaises(ProjectError):
+            ProjectRegistry(self.state)
+        self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"projects": []})
+
+    def test_oversized_registry_fails_closed(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        registry_file = self.state / "projects.json"
+        registry_file.write_bytes(b" " * (1024 * 1024 + 1))
+        with self.assertRaises(ProjectError):
+            ProjectRegistry(self.state)
+        self.assertGreater(registry_file.stat().st_size, 1024 * 1024)
+
+    def test_corrupted_registry_is_preserved_and_not_silently_reset(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        registry_file = self.state / "projects.json"
+        original = b"{corrupted-json"
+        registry_file.write_bytes(original)
+        with self.assertRaises(ProjectError):
+            ProjectRegistry(self.state)
+        self.assertEqual(registry_file.read_bytes(), original)
+
+    def test_state_directory_symlink_is_rejected(self):
+        target = self.base / "external-state"
+        target.mkdir()
+        link = self.base / "state-link"
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("El entorno no permite enlaces simbólicos")
+        with self.assertRaises(ProjectError):
+            ProjectRegistry(link)
+
 
 if __name__ == "__main__":
     unittest.main()
