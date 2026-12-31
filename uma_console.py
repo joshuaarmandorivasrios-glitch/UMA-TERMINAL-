@@ -40,7 +40,7 @@ def is_loopback_host(host: str) -> bool:
 
 
 
-def is_allowed_local_origin(origin: str, hostname: str, host_port: int | None,
+def is_allowed_local_origin(origin: str, hostname: str, host_port,
                             server_port: int) -> bool:
     """Accept same-origin requests and the one fixed local Vite development origin."""
     try:
