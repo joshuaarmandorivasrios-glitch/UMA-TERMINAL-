@@ -328,3 +328,14 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadieron cinco pruebas de regresión para corrupción, tamaño, enlaces de archivo/carpeta y permisos.
 - Conteo de pruebas definidas en test_uma_scheduler.py: 19. No implica ejecución aprobada.
 - Validación sigue pendiente: GitHub Actions ha fallado al iniciar (sin jobs); Vercel mantiene límite de builds.
+
+
+## UMA — bloque de ampliación y preview Android (31-12-2026)
+
+- Se añadió inventario local de herramientas/gestores y endpoint GET /api/tools, con pruebas de privacidad y solo lectura.
+- Terminal POSIX PTY: seis sesiones simultáneas por defecto, máximo configurable de ocho; escrituras no bloqueantes manejan interrupciones, EAGAIN y escrituras parciales con timeout acotado.
+- Operations Studio consume el límite de sesiones del backend y habilita/deshabilita el control de nueva terminal en función de ese valor.
+- Agent Bridge Tests run 53029893432: success en Python 3.9, 3.11 y 3.14, incluyendo prueba de entrada PTY de 12 KB, límites de sesiones, inventario y suite existente.
+- Se añadió una app Android nativa Kotlin/Gradle independiente de Termux, con shell /system/bin/sh en sandbox privado. La preview no tiene PTY ni TUI/ANSI completo, no integra todavía Python Agent Runtime/Agent Bridge ni Operations Studio completo.
+- El workflow Android tuvo un primer fallo de compilación Kotlin; se corrigieron tres errores detectados. La siguiente ejecución debe confirmar el APK antes de distribuirlo.
+- La validación manual en el Samsung Android y la integración completa del runtime nativo siguen pendientes. Esta preview no se considera la APK final ni cierre del bloque Android.
