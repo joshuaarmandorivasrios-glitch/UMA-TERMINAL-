@@ -37,6 +37,20 @@ jobs:
           gradle-version: "8.9"
       - name: Build debug APK
         run: gradle -p android assembleDebug --no-daemon
+      - name: Smoke-test native PTY on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -n com.uma.mobile.debug/com.uma.mobile.MainActivity
+            sleep 5
+            adb logcat -d -s UMA_PTY:I UMA_PTY:E > /tmp/uma-pty-smoke.log
+            cat /tmp/uma-pty-smoke.log
+            grep -q "PTY_STARTED" /tmp/uma-pty-smoke.log
+            grep -q "PTY_IO_OK" /tmp/uma-pty-smoke.log
       - name: Verify APK exists
         run: test -s android/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload debug APK

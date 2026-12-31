@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -140,6 +141,7 @@ class MainActivity : Activity() {
             ptyFd = handles[0].toInt()
             shellPid = handles[1].toInt()
             shellActive = true
+            Log.i("UMA_PTY", "PTY_STARTED")
             status.text = "PTY ACTIVA · /system/bin/sh · Android"
             appendOutput("[PTY Android iniciada · sesión local del operador]\r\n")
             readerThread = thread(name = "uma-android-pty-reader", isDaemon = true) {
@@ -149,6 +151,7 @@ class MainActivity : Activity() {
                         val count = NativePty.nativeRead(ptyFd, buffer)
                         if (count > 0) {
                             val chunk = String(buffer, 0, count, StandardCharsets.UTF_8)
+                            if (chunk.contains("\r\nUMA_ANDROID_PTY_IO_OK\r\n")) Log.i("UMA_PTY", "PTY_IO_OK")
                             mainHandler.post { appendOutput(chunk) }
                         } else if (count < 0) {
                             break
@@ -158,7 +161,16 @@ class MainActivity : Activity() {
                     }
                 } catch (error: InterruptedException) {
                     Thread.currentThread().interrupt()
-                } catch (error: Exception) {
+                    val probe = "echo UMA_ANDROID_PTY_IO_OK\r".toByteArray(StandardCharsets.UTF_8)
+            var probeOffset = 0
+            val probeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (probeOffset < probe.size && System.nanoTime() < probeDeadline) {
+                val written = NativePty.nativeWrite(ptyFd, probe.copyOfRange(probeOffset, probe.size))
+                if (written < 0) throw IOException("La PTY no aceptó la prueba de entrada/salida")
+                if (written == 0) Thread.sleep(10) else probeOffset += written
+            }
+            if (probeOffset != probe.size) throw IOException("Tiempo límite en prueba PTY")
+        } catch (error: Exception) {
                     mainHandler.post { appendOutput("\r\n[PTY detenida: ${error.javaClass.simpleName}]\r\n") }
                 } finally {
                     shellActive = false
@@ -166,6 +178,7 @@ class MainActivity : Activity() {
                 }
             }
         } catch (error: Exception) {
+            Log.e("UMA_PTY", "PTY_START_FAILED", error)
             shellActive = false
             status.text = "No se pudo iniciar la PTY"
             appendOutput("[Error: ${error.message ?: error.javaClass.simpleName}]\n")
