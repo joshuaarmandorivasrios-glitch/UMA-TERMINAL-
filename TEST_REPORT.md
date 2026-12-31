@@ -243,3 +243,13 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Pruebas nuevas cubren reanudación, cancelación, límite de salida, endpoints de cola y control humano, diagnóstico backend y refresco de proyectos.
 
 **Estado:** GitHub Actions aprobó el commit `072460d10503fea4f402ed6971a58aba680b936d`: Python 3.9/3.11/3.14 (run 231, ID `52689534333`) y build web (run 219, ID `52689534290`) exitosos. Pendiente sincronización y validación manual en Android/Termux/Brave.
+
+
+## Gestión de sesiones PTY — borrado permanente añadido (2026-12-30)
+
+- Se añadió `TerminalManager.delete(session_id)`: detiene la sesión si sigue activa y elimina su metadato persistido, sin tocar archivos del proyecto.
+- Se añadió `POST /api/terminal/delete`, protegido por la misma validación de origen local que el resto de las operaciones PTY.
+- La interfaz ofrece una acción explícita de borrado separada de cerrar; requiere confirmación y elimina la sesión de la lista visible.
+- Se añadieron pruebas unitarias del borrado persistente y de la ruta HTTP local.
+- Commits de implementación: `c8246eacac05bccdf95f03c5442f45aaf4f31350`, `e07394beb4e203d349051ce91713b95d4b5050a4`, `e0a9ff9d7e33216263b098402b89e6578d706a4d`, `a86360560685f22ab53ff0f1253cdc1612db97c7`, `76052d4770dc1dce77aad507f218e59ef2b6252d`.
+- **Validación pendiente:** no se obtuvo una ejecución CI satisfactoria para el último commit. El estado Vercel reportó `failure` con destino de build-rate-limit; el workflow de build web previo terminó en `startup_failure`. No se considera aprobado hasta una nueva ejecución válida y pruebas en Termux/Brave.
