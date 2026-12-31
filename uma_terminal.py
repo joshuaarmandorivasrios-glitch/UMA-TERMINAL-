@@ -22,6 +22,8 @@ import time
 import uuid
 from pathlib import Path
 
+from agent_runtime import AgentRuntime, AgentError
+
 MAX_SESSIONS = 3
 MAX_BUFFER = 256 * 1024
 MAX_READ = 32 * 1024
@@ -45,50 +47,55 @@ class TerminalManager:
         self.sessions = {}
         self.lock = threading.RLock()
         self.closed = False
-        self.state_dir = Path(state_dir).expanduser() if state_dir else Path.home() / ".uma" / "terminal"
-        if self.state_dir.is_symlink():
-            raise TerminalError("La carpeta de estado de terminal no puede ser un enlace simbólico")
+        raw_state = Path(state_dir).expanduser() if state_dir else Path.home() / ".uma" / "terminal"
+        self.state_dir = Path(os.path.abspath(os.fspath(raw_state)))
         self.metadata_file = self.state_dir / "sessions.json"
         self.history = self._load_metadata()
 
     def _load_metadata(self):
-        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if not self.state_dir.is_dir() or self.state_dir.is_symlink():
-            raise TerminalError("La carpeta de estado de terminal no es segura")
-        os.chmod(self.state_dir, 0o700)
-        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
-        flags |= getattr(os, "O_NOFOLLOW", 0)
         try:
-            fd = os.open(str(self.metadata_file), flags)
-        except FileNotFoundError:
-            rows = []
-        except OSError:
-            raise TerminalError("El historial de terminal no se puede abrir de forma segura") from None
-        else:
+            directory_fd = AgentRuntime._open_absolute_directory(self.state_dir, create=True)
+        except (AgentError, OSError):
+            raise TerminalError("La carpeta de estado de terminal no es segura") from None
+        try:
+            info = os.fstat(directory_fd)
+            if not stat.S_ISDIR(info.st_mode):
+                raise TerminalError("La carpeta de estado de terminal no es un directorio")
+            os.fchmod(directory_fd, 0o700)
+            flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
             try:
-                info = os.fstat(fd)
-                if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_METADATA_BYTES:
-                    raise TerminalError("El historial de terminal no es regular o supera el límite")
-                os.fchmod(fd, 0o600)
-                chunks = []
-                total = 0
-                while total <= MAX_METADATA_BYTES:
-                    chunk = os.read(fd, min(65536, MAX_METADATA_BYTES + 1 - total))
-                    if not chunk:
-                        break
-                    chunks.append(chunk)
-                    total += len(chunk)
-                if total > MAX_METADATA_BYTES:
-                    raise TerminalError("El historial de terminal supera el límite")
+                fd = os.open("sessions.json", flags, dir_fd=directory_fd)
+            except FileNotFoundError:
+                rows = []
+            except OSError:
+                raise TerminalError("El historial de terminal no se puede abrir de forma segura") from None
+            else:
                 try:
-                    raw = json.loads(b"".join(chunks).decode("utf-8"))
-                except (ValueError, UnicodeError, RecursionError):
-                    raise TerminalError("El historial de terminal está dañado; se conserva sin sobrescribir") from None
-                if not isinstance(raw, dict) or not isinstance(raw.get("sessions", []), list):
-                    raise TerminalError("El historial de terminal tiene una estructura inválida; se conserva sin sobrescribir")
-                rows = raw.get("sessions", [])
-            finally:
-                os.close(fd)
+                    info = os.fstat(fd)
+                    if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_METADATA_BYTES:
+                        raise TerminalError("El historial de terminal no es regular o supera el límite")
+                    os.fchmod(fd, 0o600)
+                    chunks = []
+                    total = 0
+                    while total <= MAX_METADATA_BYTES:
+                        chunk = os.read(fd, min(65536, MAX_METADATA_BYTES + 1 - total))
+                        if not chunk:
+                            break
+                        chunks.append(chunk)
+                        total += len(chunk)
+                    if total > MAX_METADATA_BYTES:
+                        raise TerminalError("El historial de terminal supera el límite")
+                    try:
+                        raw = json.loads(b"".join(chunks).decode("utf-8"))
+                    except (ValueError, UnicodeError, RecursionError):
+                        raise TerminalError("El historial de terminal está dañado; se conserva sin sobrescribir") from None
+                    if not isinstance(raw, dict) or not isinstance(raw.get("sessions", []), list):
+                        raise TerminalError("El historial de terminal tiene una estructura inválida; se conserva sin sobrescribir")
+                    rows = raw.get("sessions", [])
+                finally:
+                    os.close(fd)
+        finally:
+            os.close(directory_fd)
         clean = []
         for item in rows:
             if not isinstance(item, dict):
@@ -107,35 +114,44 @@ class TerminalManager:
         return clean[-MAX_HISTORY:]
 
     def _save_metadata(self):
-        if self.state_dir.is_symlink():
-            raise TerminalError("La carpeta de estado de terminal dejó de ser segura")
-        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if not self.state_dir.is_dir() or self.state_dir.is_symlink():
-            raise TerminalError("La carpeta de estado de terminal dejó de ser segura")
-        os.chmod(self.state_dir, 0o700)
         payload = json.dumps({"version": 1, "sessions": self.history[-MAX_HISTORY:]},
-                             ensure_ascii=False, separators=(",", ":"))
-        temp = self.state_dir / (".sessions-%d-%s.tmp" % (os.getpid(), uuid.uuid4().hex))
-        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+                             ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                stream.write(payload)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(str(temp), str(self.metadata_file))
+            directory_fd = AgentRuntime._open_absolute_directory(self.state_dir, create=True)
+        except (AgentError, OSError):
+            raise TerminalError("La carpeta de estado de terminal dejó de ser segura") from None
+        temp_name = ".sessions-%d-%s.tmp" % (os.getpid(), uuid.uuid4().hex)
+        fd = None
+        try:
+            info = os.fstat(directory_fd)
+            if not stat.S_ISDIR(info.st_mode):
+                raise TerminalError("La carpeta de estado de terminal dejó de ser segura")
+            os.fchmod(directory_fd, 0o700)
+            fd = os.open(temp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                         0o600, dir_fd=directory_fd)
+            view = memoryview(payload)
+            while view:
+                written = os.write(fd, view)
+                if written <= 0:
+                    raise TerminalError("No se pudo guardar el historial de terminal")
+                view = view[written:]
+            os.fsync(fd)
+            os.close(fd)
+            fd = None
+            os.replace(temp_name, "sessions.json", src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+            os.fsync(directory_fd)
+        except TerminalError:
+            raise
+        except OSError:
+            raise TerminalError("No se pudo guardar el historial de terminal de forma segura") from None
+        finally:
+            if fd is not None:
+                os.close(fd)
             try:
-                directory_fd = os.open(str(self.state_dir), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
-                try:
-                    os.fsync(directory_fd)
-                finally:
-                    os.close(directory_fd)
+                os.unlink(temp_name, dir_fd=directory_fd)
             except OSError:
                 pass
-        finally:
-            try:
-                temp.unlink()
-            except FileNotFoundError:
-                pass
+            os.close(directory_fd)
 
     @staticmethod
     def _clean_title(value, fallback="Terminal"):
