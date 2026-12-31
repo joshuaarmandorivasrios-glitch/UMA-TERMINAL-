@@ -370,7 +370,7 @@ class AgentRuntime:
         nonblock = getattr(os, "O_NONBLOCK", 0)
         fd = None
         try:
-            dir_fd = os.open(str(self.root), base_flags | directory | nofollow)
+            dir_fd = self._open_absolute_directory(self.root)
             try:
                 for part in parts[:-1]:
                     next_fd = os.open(part, base_flags | directory | nofollow, dir_fd=dir_fd)
@@ -417,7 +417,7 @@ class AgentRuntime:
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
         current = None
         try:
-            current = os.open(str(self.state), flags)
+            current = self._open_absolute_directory(self.state)
             for part in supplied.parts:
                 if part in ("", "."):
                     continue
@@ -931,6 +931,32 @@ class AgentRuntime:
         return {"path": str(target.relative_to(self.root)), "content": content,
                 "size": len(data), "sha256": sha256(data)}
 
+    @staticmethod
+    def _open_absolute_directory(path):
+        """Open each absolute directory component without following symlinks."""
+        absolute = Path(os.path.abspath(os.fspath(path)))
+        if (not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")
+                or os.open not in getattr(os, "supports_dir_fd", set())):
+            raise AgentError("Este sistema no ofrece apertura segura de directorios")
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        current = os.open(os.path.sep, flags)
+        try:
+            for part in absolute.parts[1:]:
+                if part in ("", ".", ".."):
+                    raise AgentError("Ruta de directorio no válida")
+                nxt = os.open(part, flags, dir_fd=current)
+                os.close(current)
+                current = nxt
+            result, current = current, None
+            return result
+        except AgentError:
+            raise
+        except OSError:
+            raise AgentError("No se pudo abrir el directorio de forma segura") from None
+        finally:
+            if current is not None:
+                os.close(current)
+
     def _secure_dir_fd(self, relative, create=False):
         """Abre el directorio bajo root mediante descriptores y sin seguir symlinks."""
         if (not isinstance(relative, str) or not relative or len(relative) > 1024
@@ -947,7 +973,7 @@ class AgentRuntime:
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
         current = None
         try:
-            current = os.open(str(self.root), flags)
+            current = self._open_absolute_directory(self.root)
             for part in parts:
                 try:
                     nxt = os.open(part, flags, dir_fd=current)
