@@ -67,3 +67,8 @@ Ejecuta \`python test_uma_console.py\` y después \`bash uma.sh test\`. CI ejecu
 - La lectura se limita a archivos regulares UTF-8 de hasta 256 KiB. El tamaño se verifica antes de leer y la lectura queda acotada; en POSIX la apertura evita seguir enlaces simbólicos en cada componente. Los binarios, rutas externas, bytes NUL y rutas con separadores no válidos se rechazan.
 - La consola no conserva ni publica el token del agente al navegador. La lectura pasa por la API same-origin y el puente local autenticado.
 - Este modo sigue siendo de solo lectura. Guardado, terminal, PTY y operaciones Git desde el navegador no están habilitados.
+
+
+## Protección de registros locales
+
+El registro de proyectos y el historial de terminal se guardan fuera de los espacios de trabajo, con permisos privados. La carga rechaza enlaces simbólicos, destinos que no sean archivos regulares, archivos mayores de 1 MiB y estructuras JSON inválidas. Ante corrupción, UMA falla de forma cerrada y conserva el archivo original para recuperación manual; no lo sustituye silenciosamente por un registro vacío. Las escrituras usan archivos temporales exclusivos y reemplazo atómico.
