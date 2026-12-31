@@ -34,12 +34,29 @@ def _open_directory(path, create=False):
         fd = os.open(os.path.sep, _DIR_FLAGS)
         remaining = absolute.parts[1:]
     except PermissionError:
-        parts = absolute.parts
-        if (len(parts) < 5 or parts[1:4] != ("data", "data", "com.termux")
-                or parts[4] != "files"):
-            raise
-        fd = os.open("/data/data/com.termux/files", _DIR_FLAGS)
-        remaining = parts[5:]
+        # Android app sandboxes deny opening '/'. The embedding app may
+        # authorize its exact private files directory as the traversal anchor.
+        android_anchor = os.environ.get("UMA_ANDROID_PRIVATE_ROOT", "")
+        if android_anchor:
+            anchor = Path(os.path.abspath(android_anchor))
+            try:
+                relative = absolute.relative_to(anchor)
+            except ValueError:
+                raise AuditError("La ruta de auditoría no está dentro del almacenamiento privado autorizado") from None
+            if not anchor.is_absolute() or ".." in relative.parts:
+                raise AuditError("Ancla privada Android no válida")
+            try:
+                fd = os.open(str(anchor), _DIR_FLAGS)
+            except OSError:
+                raise AuditError("No se pudo abrir el almacenamiento privado Android") from None
+            remaining = relative.parts
+        else:
+            parts = absolute.parts
+            if (len(parts) < 5 or parts[1:4] != ("data", "data", "com.termux")
+                    or parts[4] != "files"):
+                raise
+            fd = os.open("/data/data/com.termux/files", _DIR_FLAGS)
+            remaining = parts[5:]
     try:
         for part in remaining:
             if part in ("", ".", ".."):
