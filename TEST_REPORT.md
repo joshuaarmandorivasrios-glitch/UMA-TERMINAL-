@@ -308,3 +308,13 @@ Commit validado: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
 - Se añadieron pruebas con más de 300/500 entradas para comprobar los límites de salida.
 - `test_uma_projects.py`: 10 pruebas. `test_agent_runtime.py`: 34 pruebas. Pendiente de ejecución en Termux/runner válido.
 - Commits: `75425cefd8a9d1ac2593e334d3ece6b42839dbb4`, `6a3fe9f09a3e40f846a7563e50fc10334eae7d5c`, `59b1eb2e24d6421baa2362d3f5ca0b86b3c13235`, `c3e87573ce7ecd61e55e7672f49f4b887ca160ec`.
+
+
+## Endurecimiento del estado local de proyectos y terminal — 2026-12-30
+
+- El registro de proyectos y el historial de terminal ahora se abren sin seguir enlaces simbólicos cuando la plataforma lo permite, verifican que el destino sea un archivo regular y limitan la lectura a 1 MiB.
+- Las estructuras JSON dañadas o con forma inválida fallan de forma cerrada y se conservan intactas; UMA ya no las interpreta como registros vacíos que podrían sobrescribirse al siguiente cambio.
+- Se rechazan directorios de estado que sean enlaces simbólicos. Las escrituras usan archivos temporales exclusivos, reemplazo atómico y sincronización del directorio cuando el sistema lo permite.
+- Se añadieron pruebas de regresión para archivos/directorios enlazados, historiales/índices sobredimensionados, JSON corrupto y estructuras válidas sintácticamente pero inválidas semánticamente.
+- Conteo actual de pruebas: `test_uma_projects.py` 15; `test_uma_terminal.py` 17; `test_agent_runtime.py` 34; `test_uma_console.py` 25; `test_uma_agents.py` 6. Son conteos de pruebas definidas, no resultados de ejecución.
+- **Validación pendiente:** estas pruebas nuevas aún no se han ejecutado. El último run conocido de GitHub Actions terminó en `startup_failure` sin jobs; el estado Vercel sigue reportando límite de builds. No declarar aprobado hasta obtener ejecución real y validar Android/Termux.
