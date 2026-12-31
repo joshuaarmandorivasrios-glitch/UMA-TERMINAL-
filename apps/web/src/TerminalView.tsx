@@ -23,7 +23,7 @@ async function api(path: string, method = "GET", body?: unknown) {
   return data;
 }
 
-const initialOutput = "UMA Terminal — consola local del operador\r\nLos comandos se ejecutan en este dispositivo, dentro del proyecto autorizado.\r\n\r\n";
+const initialOutput = "UMA Terminal — consola local del operador\r\nLa sesión inicia en la carpeta seleccionada. Los comandos conservan los permisos del usuario y pueden acceder a otros archivos del dispositivo.\r\n\r\n";
 const MAX_SESSION_BUFFER = 180000;
 
 export default function TerminalView({ onExit, projectId }: { onExit: () => void; projectId?: string }) {
