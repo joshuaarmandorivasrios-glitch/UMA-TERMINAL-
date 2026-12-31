@@ -80,6 +80,25 @@ class BridgeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_private_token(link)
 
+    def test_private_token_helpers_reject_symlinked_parent_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            outside = base / "outside"
+            outside.mkdir()
+            link = base / "linked-parent"
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable")
+            victim = outside / "token"
+            victim.write_text("unchanged", encoding="utf-8")
+            victim.chmod(0o600)
+            with self.assertRaises(ValueError):
+                read_private_token(link / "token")
+            with self.assertRaises(ValueError):
+                write_private_token(link / "token", "c" * 40)
+            self.assertEqual(victim.read_text(encoding="utf-8"), "unchanged")
+
     def test_credential_paths_must_be_separate_and_outside_project(self):
         with self.assertRaises(ValueError):
             validate_credential_paths(self.root, self.root / "agent.token", self.root / "approval.token")
