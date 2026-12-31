@@ -128,6 +128,9 @@ def inspect_tool(tool_id: str, which=shutil.which, runner=subprocess.run):
         result = runner(args, capture_output=True, text=True, timeout=3, check=False)
         output = (result.stdout or "") + "\n" + (result.stderr or "")
         version = next((line.strip() for line in output.splitlines() if line.strip()), None)
+        if tool_id == "pip" and result.returncode != 0:
+            return {"id": tool_id, "installed": False, "executable": executable,
+                    "path": path, "version": None}
         if result.returncode != 0 and version is None:
             version = "disponible (versión no consultable)"
     except (OSError, subprocess.SubprocessError):
