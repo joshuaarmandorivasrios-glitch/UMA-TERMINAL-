@@ -14,6 +14,7 @@ import re
 import secrets
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 import threading
@@ -23,6 +24,8 @@ from pathlib import Path
 from uma_audit import AuditError, HashChainAuditLog
 
 MAX_TEXT = 1_000_000
+MAX_WORKSPACE_READ_BYTES = 262144
+MAX_MUTABLE_FILE_BYTES = 16 * 1024 * 1024
 MAX_STEPS = 32
 MAX_OUTPUT = 64_000
 MAX_PROCESS_OUTPUT = 2_000_000
@@ -318,7 +321,7 @@ class AgentRuntime:
         return low in SECRET_PARTS or low.startswith(".env") or any(low.endswith(x) for x in SECRET_NAMES)
 
     def path(self, relative):
-        if not isinstance(relative, str) or not relative or len(relative) > 1024 or "\\0" in relative:
+        if not isinstance(relative, str) or not relative or len(relative) > 1024 or "\0" in relative or "\\" in relative:
             raise AgentError("Ruta no válida o demasiado larga")
         supplied = Path(relative)
         if supplied.is_absolute() or ".." in supplied.parts:
@@ -342,6 +345,73 @@ class AgentRuntime:
         if any(self._protected_name(part) for part in rel.parts):
             raise AgentError("Ruta protegida")
         return p
+
+    def _read_project_bytes(self, relative, max_bytes):
+        """Lee un archivo regular con límite previo y lectura efectiva acotada."""
+        self.path(relative)
+        parts = [part for part in Path(relative).parts if part not in ("", ".")]
+        if not parts:
+            raise AgentError("La ruta no es un archivo")
+        base_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        directory = getattr(os, "O_DIRECTORY", 0)
+        nonblock = getattr(os, "O_NONBLOCK", 0)
+        fd = None
+        try:
+            if nofollow and directory and os.open in getattr(os, "supports_dir_fd", set()):
+                dir_fd = os.open(str(self.root), base_flags | directory | nofollow)
+                try:
+                    for part in parts[:-1]:
+                        next_fd = os.open(part, base_flags | directory | nofollow, dir_fd=dir_fd)
+                        os.close(dir_fd)
+                        dir_fd = next_fd
+                    fd = os.open(parts[-1], base_flags | nofollow | nonblock, dir_fd=dir_fd)
+                finally:
+                    os.close(dir_fd)
+            else:
+                target = self.path(relative)
+                fd = os.open(str(target), base_flags | nofollow | nonblock)
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise AgentError("La ruta no es un archivo regular")
+            if info.st_size > max_bytes:
+                raise AgentError("El archivo supera el límite permitido")
+            chunks = []
+            total = 0
+            while total <= max_bytes:
+                chunk = os.read(fd, min(65536, max_bytes + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            if total > max_bytes:
+                raise AgentError("El archivo supera el límite permitido")
+            return b"".join(chunks)
+        except AgentError:
+            raise
+        except (OSError, ValueError):
+            raise AgentError("No se pudo abrir el archivo de forma segura") from None
+        finally:
+            if fd is not None:
+                os.close(fd)
+
+    def _store_backup(self, name, data):
+        self.backups.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.backups, 0o700)
+        backup = self.backups / (str(time.time_ns()) + "-" + Path(name).name)
+        fd = os.open(str(backup), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            try:
+                backup.unlink()
+            except OSError:
+                pass
+            raise
+        return backup
 
     def _validate_step(self, step):
         if not isinstance(step, dict):
@@ -745,15 +815,8 @@ class AgentRuntime:
 
     def workspace_read(self, relative):
         """Lee únicamente archivos de texto pequeños dentro del proyecto."""
-        lexical_target = self.root / relative
-        if lexical_target.is_symlink():
-            raise AgentError("No se permite leer enlaces simbólicos")
         target = self.path(relative)
-        if not target.is_file() or target.is_symlink():
-            raise AgentError("La ruta no es un archivo regular")
-        if target.stat().st_size > 262144:
-            raise AgentError("El archivo supera el límite de lectura de 256 KiB")
-        data = target.read_bytes()
+        data = self._read_project_bytes(relative, MAX_WORKSPACE_READ_BYTES)
         if b"\0" in data:
             raise AgentError("No se permite leer archivos binarios")
         try:
@@ -770,10 +833,7 @@ class AgentRuntime:
             return sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir()
                           if not self._protected_name(x.name) and not x.is_symlink())[:500]
         if op == "read":
-            p = self.path(step["path"])
-            if not p.is_file() or p.stat().st_size > MAX_TEXT:
-                raise AgentError("Archivo inexistente, no regular o demasiado grande")
-            data = p.read_bytes()
+            data = self._read_project_bytes(step["path"], MAX_TEXT)
             if b"\0" in data:
                 raise AgentError("Archivo binario")
             return {"text": data.decode("utf-8", "replace"), "sha256": sha256(data)}
@@ -789,9 +849,10 @@ class AgentRuntime:
                 if not p.is_file():
                     continue
                 try:
-                    safe = self.path(str(p.relative_to(self.root)))
-                    if safe.stat().st_size <= 256_000 and needle.lower() in safe.read_text(encoding="utf-8").lower():
-                        found.append(str(safe.relative_to(self.root)))
+                    relative = str(p.relative_to(self.root))
+                    data = self._read_project_bytes(relative, 256_000)
+                    if b"\0" not in data and needle.lower() in data.decode("utf-8").lower():
+                        found.append(relative)
                 except (OSError, UnicodeError, AgentError):
                     continue
             return found
@@ -800,11 +861,11 @@ class AgentRuntime:
             expected = step.get("expected_sha256", "")
             exists = p.exists()
             if exists:
-                current = sha256(p.read_bytes())
+                previous = self._read_project_bytes(step["path"], MAX_MUTABLE_FILE_BYTES)
+                current = sha256(previous)
                 if not expected or not hmac.compare_digest(current, expected):
                     raise AgentError("El archivo cambió; vuelve a leerlo antes de sobrescribir")
-                backup = self.backups / (str(time.time_ns()) + "-" + p.name)
-                shutil.copy2(p, backup)
+                self._store_backup(p.name, previous)
             elif expected:
                 raise AgentError("El archivo no existe; retira expected_sha256")
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -818,17 +879,16 @@ class AgentRuntime:
             finally:
                 if os.path.exists(tmp):
                     os.unlink(tmp)
-            return {"path": str(p.relative_to(self.root)), "sha256": sha256(p.read_bytes()), "backup": exists}
+            written = self._read_project_bytes(step["path"], MAX_TEXT)
+            return {"path": str(p.relative_to(self.root)), "sha256": sha256(written), "backup": exists}
         if op == "mkdir":
             p = self.path(step["path"])
             p.mkdir(parents=True, exist_ok=True)
             return "directorio creado"
         if op == "delete":
             p = self.path(step["path"])
-            if not p.is_file():
-                raise AgentError("Solo se permite borrar archivos regulares")
-            backup = self.backups / (str(time.time_ns()) + "-" + p.name)
-            shutil.copy2(p, backup)
+            previous = self._read_project_bytes(step["path"], MAX_MUTABLE_FILE_BYTES)
+            backup = self._store_backup(p.name, previous)
             p.unlink()
             return {"deleted": str(p.relative_to(self.root)), "backup": backup.name}
         if op == "exec":
