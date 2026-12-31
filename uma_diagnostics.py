@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import threading
 import time
 from datetime import datetime, timezone
@@ -14,6 +15,7 @@ from pathlib import Path
 MAX_REPORTS = 200
 MAX_MESSAGE = 4000
 MAX_STACK = 9000
+MAX_STORE_BYTES = 4 * 1024 * 1024
 _SECRET_PATTERNS = [
     (re.compile(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+"), r"\1[REDACTED]"),
     (re.compile(r"(?i)((?:x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|password|passwd|secret|client[_-]?secret|cookie|set-cookie)\s*[:=]\s*)[^\s,;]+"), r"\1[REDACTED]"),
@@ -36,32 +38,85 @@ def sanitize(value, limit):
 
 class DiagnosticStore:
     def __init__(self, state_dir):
-        self.state = Path(state_dir).expanduser().resolve()
-        self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
-        try:
-            os.chmod(self.state, 0o700)
-        except OSError:
-            pass
+        state_path = Path(state_dir).expanduser()
+        if state_path.is_symlink():
+            raise RuntimeError("La carpeta de estado de diagnósticos no puede ser un enlace simbólico")
+        state_path.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not state_path.is_dir() or state_path.is_symlink():
+            raise RuntimeError("La carpeta de estado de diagnósticos no es segura")
+        os.chmod(state_path, 0o700)
+        self.state = state_path.resolve()
         self.path = self.state / "diagnostics.json"
         self.lock = threading.RLock()
         self._last_report = {}
 
     def _load(self):
+        if not hasattr(os, "O_NOFOLLOW"):
+            raise RuntimeError("El sistema no permite leer diagnósticos sin seguir enlaces")
+        flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            return data if isinstance(data, list) else []
-        except (OSError, ValueError):
+            fd = os.open(str(self.path), flags)
+        except FileNotFoundError:
             return []
+        except OSError:
+            raise RuntimeError("El registro de diagnósticos no se puede abrir de forma segura") from None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_STORE_BYTES:
+                raise RuntimeError("El registro de diagnósticos no es regular o supera el límite")
+            os.fchmod(fd, 0o600)
+            chunks, total = [], 0
+            while total <= MAX_STORE_BYTES:
+                chunk = os.read(fd, min(65536, MAX_STORE_BYTES + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            if total > MAX_STORE_BYTES:
+                raise RuntimeError("El registro de diagnósticos supera el límite")
+            try:
+                rows = json.loads(b"".join(chunks).decode("utf-8"))
+            except (ValueError, UnicodeError, RecursionError):
+                raise RuntimeError("El registro de diagnósticos está dañado; no se sobrescribe") from None
+            if not isinstance(rows, list) or len(rows) > MAX_REPORTS or any(not isinstance(row, dict) for row in rows):
+                raise RuntimeError("El registro de diagnósticos tiene una estructura inválida")
+            return rows
+        finally:
+            os.close(fd)
 
     def _save(self, rows):
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(rows[-MAX_REPORTS:], ensure_ascii=False, indent=2), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.path)
+        if not isinstance(rows, list) or len(rows) > MAX_REPORTS:
+            raise RuntimeError("El registro de diagnósticos supera el límite de reportes")
+        raw = json.dumps(rows, ensure_ascii=False, indent=2).encode("utf-8")
+        if len(raw) > MAX_STORE_BYTES:
+            raise RuntimeError("El registro de diagnósticos supera el límite de almacenamiento")
+        if not hasattr(os, "O_NOFOLLOW") or self.state.is_symlink():
+            raise RuntimeError("La carpeta de diagnósticos no es segura")
+        temp = self.state / (".diagnostics-" + secrets.token_hex(12) + ".tmp")
+        fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
-            os.chmod(self.path, 0o600)
-        except OSError:
-            pass
+            view = memoryview(raw)
+            while view:
+                count = os.write(fd, view)
+                if count <= 0:
+                    raise RuntimeError("No se pudo guardar el diagnóstico completo")
+                view = view[count:]
+            os.fsync(fd)
+            os.close(fd)
+            fd = -1
+            os.replace(str(temp), str(self.path))
+            directory_fd = os.open(str(self.state), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        finally:
+            if fd >= 0:
+                os.close(fd)
+            try:
+                temp.unlink()
+            except OSError:
+                pass
 
     def report(self, payload):
         if not isinstance(payload, dict):
@@ -96,6 +151,7 @@ class DiagnosticStore:
                 "fingerprint": fingerprint, "count": 1, "status": "new",
             }
             rows.append(item)
+            rows = rows[-MAX_REPORTS:]
             self._save(rows)
             return item
 
@@ -109,4 +165,5 @@ class DiagnosticStore:
     def clear(self):
         with self.lock:
             self._save([])
+            self._last_report.clear()
         return {"cleared": True}
