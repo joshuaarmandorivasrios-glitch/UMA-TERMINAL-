@@ -65,7 +65,19 @@ export default function App() {
 
   useEffect(() => {
     const rawFetch = window.fetch.bind(window);
+    const reportCooldown = new Map<string, number>();
     const report = (source: string, kind: string, message: string, stack = "", route = window.location.pathname) => {
+      const key = [source, kind, route, message].join("|");
+      const now = Date.now();
+      const previous = reportCooldown.get(key) || 0;
+      if (now - previous < 60000) return;
+      reportCooldown.set(key, now);
+      if (reportCooldown.size > 120) {
+        for (const [entry, time] of reportCooldown) {
+          if (now - time >= 60000) reportCooldown.delete(entry);
+        }
+        if (reportCooldown.size > 120) reportCooldown.delete(reportCooldown.keys().next().value!);
+      }
       void rawFetch("/api/diagnostics/report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -82,9 +94,12 @@ export default function App() {
         const response = await rawFetch(input, init);
         if (isAppApi && !isReport && !response.ok) {
           const failure = await response.clone().json().catch(() => ({})) as {diagnostic_id?:string;error?:string};
-          const identifier = failure.diagnostic_id ? " · ID " + failure.diagnostic_id : "";
-          const detail = failure.error ? " · " + String(failure.error).slice(0,180) : "";
-          report("api", "HTTP_" + response.status, "Solicitud API fallida: " + method + " " + route + " · HTTP " + response.status + detail + identifier, "");
+          // Los HTTP 5xx ya se registran en el backend y devuelven su ID.
+          // Evita duplicar el mismo incidente desde el navegador.
+          if (!failure.diagnostic_id) {
+            const detail = failure.error ? " · " + String(failure.error).slice(0,180) : "";
+            report("api", "HTTP_" + response.status, "Solicitud API fallida: " + method + " " + route + " · HTTP " + response.status + detail, "");
+          }
         }
         return response;
       } catch (error) {
