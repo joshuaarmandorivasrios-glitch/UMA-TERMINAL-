@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -9,6 +10,7 @@ import {
 
 type Session = { id: string; title: string; status: string; created: number; updated: number; project_id?: string | null; project_name?: string | null };
 type SessionList = { sessions: Session[]; active_limit: number };
+type SessionDialog = { kind: "rename" | "close" | "delete"; session: Session };
 
 async function api(path: string, method = "GET", body?: unknown) {
   const response = await fetch(path, {
@@ -33,6 +35,8 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [ctrlMode, setCtrlMode] = useState(false);
+  const [dialog, setDialog] = useState<SessionDialog | null>(null);
+  const [dialogValue, setDialogValue] = useState("");
   const ctrlModeRef = useRef(false);
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -266,56 +270,43 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
     }
   };
 
-  const rename = async () => {
-    if (!active) return;
-    const title = window.prompt("Nombre para esta terminal:", active.title);
-    if (title === null) return;
-    setBusy(true);
-    try {
-      const result = await api("/api/terminal/rename", "POST", { id: active.id, title });
-      setSessions((current) => current.map((item) => item.id === active.id ? { ...item, title: result.title } : item));
-      setError("");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo cambiar el nombre.");
-    } finally {
-      setBusy(false);
-    }
+  const openDialog = (kind: SessionDialog["kind"], session: Session) => {
+    setDialog({ kind, session });
+    setDialogValue(kind === "rename" ? session.title : "");
   };
 
-  const close = async (session: Session) => {
-    if (!window.confirm("¿Cerrar " + session.title + "? Se detendrán sus procesos.")) return;
+  const submitDialog = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!dialog || busy) return;
+    const { kind, session } = dialog;
     setBusy(true);
     try {
-      await api("/api/terminal/close", "POST", { id: session.id });
-      setSessions((current) => current.map((item) => item.id === session.id ? { ...item, status: "closed" } : item));
-      if (activeId === session.id) {
-        const next = sessions.find((item) => item.id !== session.id && item.status === "running");
-        if (next) setActiveId(next.id);
-        else setConnected(false);
+      if (kind === "rename") {
+        const result = await api("/api/terminal/rename", "POST", { id: session.id, title: dialogValue });
+        setSessions((current) => current.map((item) => item.id === session.id ? { ...item, title: result.title } : item));
+      } else if (kind === "close") {
+        await api("/api/terminal/close", "POST", { id: session.id });
+        setSessions((current) => current.map((item) => item.id === session.id ? { ...item, status: "closed" } : item));
+        if (activeId === session.id) {
+          const next = sessions.find((item) => item.id !== session.id && item.status === "running");
+          if (next) setActiveId(next.id);
+          else setConnected(false);
+        }
+        await refresh();
+      } else {
+        await api("/api/terminal/delete", "POST", { id: session.id });
+        const remaining = sessions.filter((item) => item.id !== session.id);
+        setSessions(remaining);
+        if (activeId === session.id) {
+          const next = remaining.find((item) => item.status === "running") || remaining[0];
+          setActiveId(next?.id || "");
+          setConnected(next?.status === "running");
+        }
       }
-      await refresh();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo cerrar la sesión.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const remove = async (session: Session) => {
-    if (!window.confirm("¿Borrar definitivamente " + session.title + "? Se detendrá si sigue activa y se eliminará su historial local.")) return;
-    setBusy(true);
-    try {
-      await api("/api/terminal/delete", "POST", { id: session.id });
-      const remaining = sessions.filter((item) => item.id !== session.id);
-      setSessions(remaining);
-      if (activeId === session.id) {
-        const next = remaining.find((item) => item.status === "running") || remaining[0];
-        setActiveId(next?.id || "");
-        setConnected(next?.status === "running");
-      }
+      setDialog(null);
       setError("");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo borrar la sesión.");
+      setError(reason instanceof Error ? reason.message : "No se pudo completar la operación.");
     } finally {
       setBusy(false);
     }
@@ -352,7 +343,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
       <div className="terminal-controls">
         <span className={connected ? "terminal-live" : "terminal-offline"}>{connected ? <Wifi size={14}/> : <WifiOff size={14}/>} {connected ? runningCount + " SESIÓN(ES) ACTIVA(S)" : "SIN SESIÓN ACTIVA"}</span>
         <button className="terminal-icon-btn" onClick={() => setExpanded(!expanded)} title={expanded ? "Salir de pantalla completa" : "Ampliar terminal"}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
-        {active && <button className="terminal-icon-btn" onClick={() => void rename()} disabled={busy} title="Renombrar sesión"><Pencil size={15}/></button>}
+        {active && <button className="terminal-icon-btn" onClick={() => active && openDialog("rename", active)} disabled={busy} title="Renombrar sesión"><Pencil size={15}/></button>}
         <button className="terminal-icon-btn" onClick={() => void refreshSessions()} disabled={refreshing} title="Actualizar sesiones"><RefreshCw size={15}/></button>
         <button className="terminal-start" onClick={() => void createSession()} disabled={busy || runningCount >= 3}><Plus size={14}/> Nueva terminal</button>
         {active?.status === "running" && <button className="terminal-stop" onClick={() => void stop()} disabled={busy}><Square size={13}/> Detener</button>}
@@ -367,7 +358,8 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
             <CircleDot size={11} className={item.status === "running" ? "tab-running" : "tab-stopped"}/>
             <span>{item.title}</span>
           </button>
-          <button className="terminal-tab-close" onClick={() => void close(item)} title="Cerrar sesión"><X size={12}/></button>\n          <button className="terminal-tab-close" onClick={() => void remove(item)} title="Borrar sesión e historial" disabled={busy}><Trash2 size={12}/></button>
+          <button className="terminal-tab-close" onClick={() => openDialog("close", item)} title="Cerrar sesión" disabled={busy}><X size={12}/></button>
+          <button className="terminal-tab-delete" onClick={() => openDialog("delete", item)} title="Borrar sesión e historial" disabled={busy}><Trash2 size={12}/></button>
         </div>)}
       </div>
       <button className="terminal-refresh" onClick={() => void refreshSessions()} disabled={refreshing} title="Actualizar sesiones"><RefreshCw size={14}/></button>
@@ -393,6 +385,14 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
       </div>
     </div>
     {error && <div className="terminal-error" role="status">{error}</div>}
+    {dialog && <div className="uma-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setDialog(null); }}>
+      <form className="uma-dialog" role="dialog" aria-modal="true" aria-labelledby="terminal-dialog-title" onSubmit={submitDialog}>
+        <div className="uma-dialog-mark"><ShieldCheck size={18}/></div>
+        <h2 id="terminal-dialog-title">{dialog.kind === "rename" ? "Renombrar terminal" : dialog.kind === "close" ? "Cerrar sesión" : "Borrar historial"}</h2>
+        {dialog.kind === "rename" ? <><p>Elige un nombre corto para identificar esta sesión.</p><input autoFocus maxLength={48} value={dialogValue} onChange={(event) => setDialogValue(event.target.value)} placeholder="Nombre de la sesión" /></> : <p>{dialog.kind === "close" ? <>Se cerrará <strong>{dialog.session.title}</strong> y se detendrán sus procesos. El registro se conservará.</> : <>Se detendrá <strong>{dialog.session.title}</strong> si sigue activa y se eliminará su registro local. Los archivos del proyecto no se tocarán.</>}</p>}
+        <div className="uma-dialog-actions"><button type="button" className="uma-dialog-secondary" onClick={() => setDialog(null)} disabled={busy}>Cancelar</button><button type="submit" className={dialog.kind === "delete" ? "uma-dialog-danger" : "uma-dialog-primary"} disabled={busy || (dialog.kind === "rename" && !dialogValue.trim())}>{busy ? "Procesando…" : dialog.kind === "rename" ? "Guardar nombre" : dialog.kind === "close" ? "Cerrar sesión" : "Borrar definitivamente"}</button></div>
+      </form>
+    </div>}
     <footer className="terminal-full-foot"><span>PTY LOCAL · SIN EXPOSICIÓN PÚBLICA</span><span>La terminal usa los permisos de tu usuario Android/Linux; revisa los comandos antes de ejecutarlos.</span></footer>
   </section>;
 }
