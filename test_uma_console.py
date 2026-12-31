@@ -106,6 +106,21 @@ class ConsoleTests(unittest.TestCase):
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read()
 
+    def test_bridge_client_rejects_symlinked_agent_token(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / "outside.token"
+            outside.write_text("a" * 36, encoding="utf-8")
+            outside.chmod(0o600)
+            link = root / "agent.token"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable")
+            client = BridgeClient("http://127.0.0.1:8766", link)
+            with self.assertRaises(RuntimeError):
+                client._token()
+
     def test_only_loopback_bridge_url_is_accepted(self):
         self.assertEqual(validate_bridge_url("http://127.0.0.1:8766"), "http://127.0.0.1:8766")
         self.assertEqual(validate_bridge_url("http://localhost:8766"), "http://localhost:8766")
