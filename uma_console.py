@@ -478,6 +478,8 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                         return self._json(200, terminal.rename(data.get("id"), data.get("title")))
                     if parsed.path == "/api/terminal/close":
                         return self._json(200, terminal.close(data.get("id")))
+                    if parsed.path == "/api/terminal/delete":
+                        return self._json(200, terminal.delete(data.get("id")))
                     return self._json(404, {"error": "ruta terminal no encontrada"})
                 except (TerminalError, ProjectError, ValueError, TypeError, UnicodeError):
                     return self._json(400, {"error": "Operación de terminal no válida"})
