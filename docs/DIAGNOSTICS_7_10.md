@@ -52,18 +52,18 @@ Las rutas críticas de modificación, borrado, backup, restauración y auditorí
 - El adaptador MCP stdio local existe, pero no equivale a una conexión operativa de ChatGPT ni ha sido validado con un cliente real.
 - El complemento personal y privado UMA Companion ya existe (v0.1.0; ID plugins_6b35cbb243948191a1dac70932c60331), con cuatro Skills. El release actual es Skills-only: no expone herramientas operativas ni está conectado al dispositivo. Se actualizará ese mismo complemento después de estabilizar el núcleo y validar Android.
 - El relay HTTPS no está desplegado. No se ha abierto acceso remoto.
-- No existe todavía proyecto Gradle, AndroidManifest ni APK en esta rama. La app Android nativa y su runtime independiente siguen pendientes.
+- Existe proyecto Android Gradle/Kotlin y una preview nativa con /system/bin/sh dentro del sandbox, independiente de Termux. La preview no integra todavía Python Agent Runtime, Agent Bridge, PTY, toolchain manager, SAF ni Operations Studio completo; falta compilar, instalar y probar la APK en Samsung.
 - Windows ConPTY y el paquete desktop tampoco están implementados.
 
 ### Resultado del diagnóstico 2
 
 UMA ya supera una terminal básica en amplitud de arquitectura: integra proyectos, agentes, trabajos con aprobación, scheduler, auditoría, backups, Git, terminal PTY, diagnóstico y detección/ejecución de tareas multi-lenguaje. Sin embargo, todavía no se puede afirmar que la entrega instalada sea más avanzada que Termux hasta probar el producto Android independiente y completar sus adaptadores.
 
-## Validación automatizada
+## Validación automatizada actualizada — 31-12-2026
 
-- Agent Bridge Tests run 52998607161: success completo en Python 3.9, 3.11 y 3.14.
-- Incluye runtime, credenciales del Agent Bridge, proyectos, Git, agentes, diagnósticos, consola, metadata y PTY, relay, capacidades, auditoría con bloqueo concurrente, restauración de respaldos, MCP, scheduler, Project Runner y sintaxis Bash de ambos lanzadores locales.
-- Web Console Build run 52998120529: TypeScript y Vite build aprobados.
+- Agent Bridge Tests run 53029893432: success completo en Python 3.9, 3.11 y 3.14. Incluye las nuevas pruebas de terminal ampliada y entrada PTY larga, inventario local de herramientas, API de consola y suite existente de runtime, seguridad, backups, MCP, scheduler y Project Runner.
+- Operations Studio build run 53029524234: success en TypeScript y Vite; corresponde a un commit anterior a la actualización del límite dinámico de terminal y debe repetirse sobre el HEAD actual.
+- Android Debug APK: run 53030049228 falló por errores Kotlin de propiedades de TextView/EditText y cierre del proceso. Esos errores se corrigieron en el código; el run 53030281306 está compilando la corrección y debe revisarse antes de declarar APK aprobada.
 - La validación CI no demuestra que el entorno Android tenga todas las herramientas disponibles; falta prueba en el dispositivo real.
 
 ## Puertas de cierre antes del diseño y APK
@@ -73,7 +73,7 @@ UMA ya supera una terminal básica en amplitud de arquitectura: integra proyecto
 3. Validar backup/restore con una carpeta de prueba, scheduler, kill switch, auditoría y permisos; nunca usar datos importantes en la primera restauración.
 4. Registrar errores reales y corregirlos en un bloque integrado; repetir CI y suite local.
 5. Ejecutar un segundo diagnóstico general sobre el resultado observado en el Samsung.
-6. Solo después cerrar la arquitectura Android nativa, definir el diseño final, crear el logo y empaquetar el APK.
+6. Completar runtime Android integrado, instalar y validar APK en Samsung; después definir el diseño final y crear el logo.
 7. Actualizar UMA Companion y validar conexión solo después de que el núcleo local y los permisos estén estabilizados.
 
 No hacer merge a main, despliegues ni conexiones remotas como parte de estos diagnósticos. GitHub sigue siendo repositorio y CI opcional; UMA debe funcionar localmente.
