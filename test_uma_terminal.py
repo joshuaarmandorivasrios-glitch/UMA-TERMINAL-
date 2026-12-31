@@ -116,6 +116,20 @@ class TerminalManagerTests(unittest.TestCase):
         self.assertEqual(restored.list_sessions()["sessions"][0]["status"], "closed")
         restored.close_all()
 
+    def test_terminal_metadata_rejects_symlink_without_touching_target(self):
+        outside = Path(self.tmp.name) / "outside.json"
+        outside.write_text('{"sessions":[]}', encoding="utf-8")
+        self.manager.close_all()
+        metadata = self.state / "sessions.json"
+        metadata.unlink(missing_ok=True)
+        try:
+            metadata.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(TerminalError):
+            TerminalManager(self.root, state_dir=self.state)
+        self.assertEqual(outside.read_text(encoding="utf-8"), '{"sessions":[]}')
+
     def test_create_terminates_shell_if_session_metadata_cannot_be_saved(self):
         spawned = []
         original = subprocess.Popen
