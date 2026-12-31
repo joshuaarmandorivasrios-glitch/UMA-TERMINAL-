@@ -52,6 +52,26 @@ class HashChainAuditTests(unittest.TestCase):
             HashChainAuditLog(self.path)
         self.assertEqual(outside.read_text(encoding="utf-8"), "private")
 
+    def test_audit_rejects_symlinked_parent_directory(self):
+        real_parent = Path(self.tmp.name) / "real-state"
+        real_parent.mkdir()
+        link_parent = Path(self.tmp.name) / "linked-state"
+        try:
+            link_parent.symlink_to(real_parent, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AuditError):
+            HashChainAuditLog(link_parent / "audit.jsonl")
+        self.assertFalse((real_parent / "audit.jsonl").exists())
+
+    def test_audit_parent_chain_creates_private_directory(self):
+        nested = Path(self.tmp.name) / "new" / "nested" / "state"
+        log = HashChainAuditLog(nested / "audit.jsonl")
+        log.append({"type": "nested"})
+        self.assertEqual(log.verify()["records"], 1)
+        if __import__("os").name == "posix":
+            self.assertEqual(nested.stat().st_mode & 0o777, 0o700)
+
     def test_private_file_permissions_on_posix(self):
         if __import__("os").name == "posix":
             self.audit.append({"type": "permission-check"})
