@@ -122,7 +122,7 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 ## Estado verificado al 31-12-2026
 
 - La consola web local y la terminal PTY están implementadas; la build web y la matriz completa CI están aprobadas.
-- Agent Bridge Tests run 52995620648: success en Python 3.9, 3.11 y 3.14.
+- Agent Bridge Tests run 52997013179: success en Python 3.9, 3.11 y 3.14.
 - Web Console Build run 52979284877: success.
 - El runtime local no depende de Vercel ni de GitHub; GitHub es repositorio y CI opcional.
 - La validación manual del dispositivo Android/Termux/Brave continúa pendiente.
@@ -137,12 +137,12 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 - La detección no ejecuta código ni instala paquetes; ejecutar una tarea requiere elegirla explícitamente. Los procesos usan argv y shell=False, con timeout para run.
 - La restauración de respaldos usa una instantánea verificada, staging privado, descriptores relativos y cambio atómico con rollback.
 - La auditoría serializa escrituras entre instancias mediante bloqueo de archivo privado; los backups del runtime se guardan mediante descriptor.
-- La suite completa pasó en Python 3.9, 3.11 y 3.14 (run 52995620648).
+- La suite completa pasó en Python 3.9, 3.11 y 3.14 (run 52997013179).
 
 ### Puertas aún abiertas
 
 - Suite local completa y validación manual en el Samsung Android/Brave.
 - Segundo diagnóstico general después de la prueba física del dispositivo.
-- Proyecto Android nativo, runtime integrado y APK.
+- Proyecto Android nativo, runtime integrado y APK; el plan de independencia de Termux está documentado en docs/ANDROID_RUNTIME_PLAN.md.
 - Actualización del plugin privado existente UMA Companion (v0.1.0, ID plugins_6b35cbb243948191a1dac70932c60331) para exponer herramientas reales, después de estabilizar y validar el núcleo.
 - Diseño definitivo y logo, después de que el usuario revise la experiencia funcional.
