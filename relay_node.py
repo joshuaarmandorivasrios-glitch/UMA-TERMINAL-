@@ -168,6 +168,9 @@ class RelayNode:
         result = http_json(self.relay + "/v1/enroll", "POST", {"name": self.name},
                            {"X-UMA-Enroll": enroll})
         data = {"relay": self.relay, **result}
+        if (not isinstance(data.get("device_id"), str) or not _ID_RE.fullmatch(data["device_id"])
+                or not isinstance(data.get("device_token"), str) or len(data["device_token"]) < 32):
+            raise RuntimeError("El relay devolvió credenciales de dispositivo no válidas")
         self._save_json(self.device_file, data)
         print("Dispositivo emparejado. ID:", data["device_id"])
         print("La credencial se guardó de forma privada en:", self.device_file)
@@ -181,9 +184,12 @@ class RelayNode:
                                      or not isinstance(job, str) or not _ID_RE.fullmatch(job)
                                      for key, job in value.items()):
             raise RuntimeError("El archivo de trabajos locales tiene una estructura inválida")
+        return value
 
     @staticmethod
     def _save_json(path, value):
+        if not hasattr(os, "O_NOFOLLOW"):
+            raise RuntimeError("El sistema no permite crear estado sin seguir enlaces")
         raw = json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")
         if len(raw) > 1_000_000:
             raise RuntimeError("El estado local supera el límite")
@@ -221,7 +227,10 @@ class RelayNode:
 
     def poll(self):
         result = http_json(self.relay + "/v1/device/poll", headers=self.device_auth)
-        return result.get("commands", [])
+        commands = result.get("commands", [])
+        if not isinstance(commands, list) or len(commands) > 100:
+            raise RuntimeError("La cola remota devolvió una lista de comandos no válida")
+        return commands
 
     def submit_local(self, command):
         token_path = self.state / "agent.token"
