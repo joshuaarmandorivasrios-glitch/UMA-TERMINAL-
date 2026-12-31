@@ -89,8 +89,14 @@ class ProjectRegistry:
                     raise ProjectError("El registro de proyectos está dañado; se conserva sin sobrescribir") from None
             finally:
                 os.close(fd)
-        rows = raw.get("projects", []) if isinstance(raw, dict) else []
-        active = raw.get("active_id") if isinstance(raw, dict) else None
+        if (not isinstance(raw, dict)
+                or not isinstance(raw.get("projects", []), list)
+                or len(raw.get("projects", [])) > MAX_PROJECTS
+                or ("active_id" in raw and raw["active_id"] is not None
+                    and not isinstance(raw["active_id"], str))):
+            raise ProjectError("El registro de proyectos tiene una estructura no válida; se conserva sin sobrescribir")
+        rows = raw.get("projects", [])
+        active = raw.get("active_id")
         clean = []
         for item in rows[:MAX_PROJECTS] if isinstance(rows, list) else []:
             if not isinstance(item, dict):
@@ -262,38 +268,44 @@ class ProjectRegistry:
         current = root
         for part in rel.parts if relative not in ("", ".") else ():
             current = current / part
-            if current.is_symlink():
-                raise ProjectError("No se permiten enlaces simbólicos")
-        return resolved
-
-    def workspace_list(self, project_id=None, relative="."):
-        project = self.get(project_id)
-        base = self._safe_path(project, relative)
-        if not base.is_dir():
-            raise ProjectError("La ruta no es una carpeta")
-        entries = []
+            if curr        entries = []
+        def candidates():
+            for item in base.iterdir():
+                if not _safe_component(item.name) or item.is_symlink():
+                    continue
+                try:
+                    info = item.stat()
+                except OSError:
+                    continue
+                if item.is_dir():
+                    kind = "directory"
+                elif item.is_file():
+                    kind = "file"
+                else:
+                    continue
+                yield item, kind, info
         try:
-            children = heapq.nsmallest(MAX_ENTRIES, base.iterdir(),
-                                        key=lambda p: (not p.is_dir(), p.name.casefold()))
+            children = heapq.nsmallest(
+                MAX_ENTRIES, candidates(),
+                key=lambda row: (row[1] != "directory", row[0].name.casefold())
+            )
         except OSError:
             raise ProjectError("No se pudo leer esta carpeta") from None
-        for item in children[:MAX_ENTRIES]:
-            if not _safe_component(item.name) or item.is_symlink():
-                continue
-            try:
-                stat = item.stat()
-            except OSError:
-                continue
-            if item.is_dir():
-                kind, readable = "directory", False
-            elif item.is_file():
-                kind = "file"
-                readable = stat.st_size <= MAX_FILE_BYTES
+        for item, kind, info in children:
+            readable = False
+            if kind == "file":
+                readable = info.st_size <= MAX_FILE_BYTES
                 if readable:
                     try:
                         sample = item.read_bytes()[:4096]
                         sample.decode("utf-8")
-                        readable = b"\0" not in sample
+                        readable = b"\\0" not in sample
+                    except (OSError, UnicodeError):
+                        readable = False
+            entries.append({"name": item.name, "type": kind,
+                            "size": info.st_size if kind == "file" else None,
+                            "modified": info.st_mtime, "readable": readable})
+e
                     except (OSError, UnicodeError):
                         readable = False
             else:
