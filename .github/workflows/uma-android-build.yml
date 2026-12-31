@@ -33,7 +33,11 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - name: Set up Python for embedded Android runtime\n        uses: actions/setup-python@v5\n        with:\n          python-version: "3.14"\n      - name: Configure preinstalled Android SDK
+      - name: Set up Python for embedded Android runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Configure preinstalled Android SDK
         run: |
           test -n "$ANDROID_HOME"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
@@ -73,6 +77,8 @@ jobs:
             sleep 5
             adb logcat -d -s UMA_PTY:I UMA_PTY:E > /tmp/uma-pty-smoke.log
             cat /tmp/uma-pty-smoke.log
-            grep -q "PYTHON_RUNTIME_READY" /tmp/uma-pty-smoke.log\n            grep -q "PYTHON_CORE_IMPORTS_OK" /tmp/uma-pty-smoke.log\n            grep -q "XTERM_READY" /tmp/uma-pty-smoke.log
+            grep -q "PYTHON_RUNTIME_READY" /tmp/uma-pty-smoke.log
+            grep -q "PYTHON_CORE_IMPORTS_OK" /tmp/uma-pty-smoke.log
+            grep -q "XTERM_READY" /tmp/uma-pty-smoke.log
             grep -q "PTY_STARTED" /tmp/uma-pty-smoke.log
             grep -q "PTY_IO_OK" /tmp/uma-pty-smoke.log
