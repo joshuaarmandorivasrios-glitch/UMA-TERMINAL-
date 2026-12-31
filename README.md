@@ -275,3 +275,23 @@ bash uma.sh devtools plan nova
 ```
 
 El perfil `nova` comprueba Python, pip y Git, y muestra herramientas opcionales de compilación. También hay perfiles `python`, `web`, `native` y `full`. El diagnóstico no instala nada; los planes solo muestran paquetes sugeridos para que los revises. Consulta `docs/DEVTOOLS_PROFILES.md`.
+
+
+## Vista previa local en Android/Termux (sin Vercel)
+
+La vista previa puede ejecutarse directamente en el teléfono. No requiere Vercel ni publicar puertos en la red.
+
+```bash
+# En Termux, dentro de la carpeta del repositorio:
+pkg install nodejs-lts
+bash uma-web.sh install
+bash uma-web.sh build
+bash uma.sh agent-start "$HOME/tu-proyecto" 8766
+bash uma-web.sh dev
+```
+
+Abre `http://127.0.0.1:5173` en Brave. El servidor Vite reenvía las rutas `/api` a la consola local en `127.0.0.1:4174`. Mantén Termux abierto mientras pruebas. Para detener la API local, ejecuta en otra sesión `bash uma-web.sh stop-api`; para detener Vite, usa Ctrl+C en la sesión donde corre.
+
+Si aún no tienes un proyecto de prueba, registra una carpeta desechable con `bash uma.sh projects add "Prueba UMA" "$HOME/uma-sandbox"` después de crearla. No uses una carpeta con datos importantes para las primeras pruebas.
+
+Esta vista previa local no implica que la aplicación Android nativa esté empaquetada. El empaquetado Android y la conexión operativa del complemento siguen siendo entregables separados y requieren sus propias pruebas.
