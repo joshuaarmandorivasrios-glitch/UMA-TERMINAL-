@@ -24,7 +24,7 @@
 - La terminal POSIX PTY está implementada y fue probada manualmente en Termux/Android con Brave para comandos habituales.
 - La consola ahora usa xterm.js para interpretar ANSI, cursores, selección y entrada interactiva, con una barra táctil para teclas comunes. Aun así, no se garantiza compatibilidad total con todas las aplicaciones TUI: el transporte actual consulta la salida periódicamente y algunos programas complejos pueden requerir ajustes.
 - Windows ConPTY está identificado como adaptador planeado; no existe backend Windows funcional ni prueba en Windows.
-- No existe todavía una aplicación Android nativa independiente ni un paquete desktop. La consola web local sigue siendo la interfaz funcional actual. La integración de un shell ANSI/TUI completo también está pendiente.
+- Existe una vista previa Android nativa independiente en android/, construida con Kotlin y /system/bin/sh sin depender de Termux. Utiliza pipes y no PTY: no ofrece TUI/ANSI completo, resize PTY, sesiones persistentes, runtime Python/Agent Bridge ni paridad con Operations Studio. No es todavía la aplicación UMA final.
 - El diseño visual definitivo permanece pendiente de la referencia visual que aportará el usuario.
 
 ## Automatizaciones
@@ -47,12 +47,12 @@
 
 ## Interfaz de operador
 - Los flujos de renombrar, cerrar y borrar sesiones PTY, así como cancelar trabajos, usan diálogos propios adaptables a pantallas táctiles en lugar de confirmaciones nativas del navegador.
-- La terminal mantiene el límite de tres sesiones activas y hasta 20 registros históricos. La salida PTY se consulta periódicamente; no se garantiza todavía el comportamiento perfecto de todas las aplicaciones TUI.
+- La terminal PTY web permite 6 sesiones activas por defecto, configurable hasta un máximo de 8, y conserva hasta 20 registros históricos. La salida se consulta periódicamente; no se garantiza todavía el comportamiento perfecto de todas las aplicaciones TUI.
 
 
 ## Vista previa local y empaquetado
 - La consola web se puede desarrollar y revisar en Termux/Brave sin Vercel mediante `bash uma-web.sh install`, `build` y `dev`. El servidor de desarrollo escucha solo en loopback; las rutas `/api` se reenvían a la API local en el puerto 4174.
-- Esta vista previa no es una aplicación Android nativa. El repositorio aún necesita un proyecto Android, empaquetado reproducible, gestión del ciclo de vida en segundo plano, permisos y pruebas de instalación/actualización antes de poder generar una APK fiable.
+- El proyecto Android nativo ya existe y CI construye una APK debug de vista previa. Falta validar instalación/actualización en el Samsung, ciclo de vida y ejecución en segundo plano, SAF para carpetas elegidas, integración del Agent Runtime y backend PTY Android. La APK preview no representa la versión final ni sustituye la consola web completa.
 - El complemento privado de ChatGPT versión 0.1.1 contiene instrucciones/skills, no herramientas operativas conectadas. La conexión autorizada requiere implementar y probar su servicio de integración; no debe anunciarse como terminada hasta completar pruebas de extremo a extremo.
 - GitHub Actions ha presentado ejecuciones `startup_failure` sin jobs creados. Eso apunta a un fallo previo al inicio de los jobs; no demuestra que los tests fallen ni permite afirmar que hayan pasado. La ejecución local de la batería completa es necesaria mientras se investiga la infraestructura.
 
