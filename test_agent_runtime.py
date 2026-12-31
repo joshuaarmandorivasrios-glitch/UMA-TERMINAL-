@@ -216,6 +216,21 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual((self.root / "a.txt").read_text(), "dos")
         self.assertEqual(len(list((self.state / "agent-backups").iterdir())), 1)
 
+    def test_backup_store_rejects_symlinked_backup_directory(self):
+        outside = Path(self.tmp.name) / "outside-backups"
+        outside.mkdir()
+        backups = self.state / "agent-backups"
+        import shutil
+        shutil.rmtree(backups)
+        try:
+            backups.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(AgentError):
+            self.runtime._store_backup("secret.txt", b"private")
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertTrue(backups.is_symlink())
+
     def test_secure_file_operations_create_nested_paths_and_keep_backup(self):
         result = self.runtime._execute({"op": "write", "path": "nested/deep/file.txt", "text": "primero"})
         self.assertEqual(result["backup"], False)
