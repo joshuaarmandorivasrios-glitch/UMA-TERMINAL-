@@ -92,8 +92,16 @@ def _read_small(root_fd, relative, optional=True):
 
 
 def _exists(root_fd, relative):
-    data = _read_small(root_fd, relative, optional=True)
-    return data is not None
+    if not isinstance(relative, str) or not _NAME.fullmatch(relative) or relative.startswith("."):
+        raise RunError("Nombre de archivo no válido")
+    try:
+        info = os.stat(relative, dir_fd=root_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    import stat
+    if stat.S_ISLNK(info.st_mode):
+        raise RunError("No se permiten enlaces simbólicos en manifiestos de proyecto")
+    return stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)
 
 
 def _json_manifest(root_fd, relative):
