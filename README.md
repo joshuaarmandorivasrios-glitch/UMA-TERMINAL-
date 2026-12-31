@@ -13,11 +13,11 @@ El flujo `admin.py` + `server.py` que aparece debajo pertenece al panel anterior
     python admin.py panel             # clave del panel
     python server.py /ruta/proyecto   # panel en http://127.0.0.1:8000/panel
 
-## Plataforma híbrida (en construcción)
+## Plataforma local-first
 
-UMA tendrá un núcleo local independiente y clientes web, Android y escritorio. La consola web inicial está en `apps/web` (Vite + React) y se desplegará como vista previa; sus métricas actuales son demostrativas y no ejecutan comandos. El diseño y los límites están en `docs/HYBRID_ARCHITECTURE.md`.
+UMA funciona con un núcleo local independiente. La consola web actual está en \`apps/web\` (Vite + React) y se ejecuta en el propio dispositivo mediante \`bash uma-web.sh dev\`; no depende de Vercel ni de GitHub para funcionar. La terminal PTY es local al operador, mientras que Agent Bridge es un servicio separado para agentes y trabajos. El diseño y los límites están en \`docs/HYBRID_ARCHITECTURE.md\`.
 
-La integración con ChatGPT será opcional y se diseñará como adaptador sobre la API de UMA; consulta `docs/CHATGPT_COMPANION.md`. No está implementada todavía.
+La integración operativa de ChatGPT sigue pendiente: el complemento privado disponible es Skills-only y todavía no expone herramientas conectadas al dispositivo. Consulta \`docs/CHATGPT_COMPANION.md\`.
 
 ## Relay v1 (experimental)
 
@@ -45,13 +45,13 @@ Se generan dos credenciales privadas: `agent.token` para el agente y `agent-appr
 `127.0.0.1`; no publiques el puerto ni el token. Para detenerlo: `bash uma.sh agent-stop`.
 Consulta `docs/AGENT_BRIDGE_V4.md` para rutas, operaciones y limitaciones.
 
-### Explorador real de proyecto v1 (rama experimental)
+### Explorador real de proyectos
 
-La rama `feat/uma-real-workspace-v1` añade navegación y lectura de archivos de texto del proyecto autorizado. El explorador rechaza rutas protegidas, enlaces simbólicos en cualquier componente existente de la ruta, binarios y archivos superiores a 256 KiB. La web sigue siendo de solo lectura: no puede guardar, borrar, ejecutar comandos ni aprobar trabajos. Esta ampliación permanece en la rama de trabajo: falta que CI termine y que se valide la versión actual en Termux/Brave.
+La rama actual \`feat/uma-complete-dev-terminal-v1\` incluye el registro local de proyectos y el explorador de lectura. Se filtran rutas protegidas, symlinks, binarios y archivos superiores a 256 KiB. El workspace web sigue siendo de solo lectura: no guarda, crea ni borra archivos.
 
-### Consola web local conectada (solo lectura)
+### Consola web local y terminal PTY
 
-Después de compilar `apps/web` con `npm install && npm run build`, inicia el puente con `bash uma.sh agent-start "$PWD" 8766` y la consola con `bash uma.sh console`. Abre `http://127.0.0.1:4174`. La consola consulta estado, trabajos y eventos minimizados; no recibe tokens, no aprueba y no ejecuta comandos. Guía y límites: `docs/LOCAL_CONSOLE_API_V1.md`.
+Desde la raíz del repositorio ejecuta \`bash uma-web.sh install\`, \`bash uma-web.sh build\` y \`bash uma-web.sh dev\`. Abre \`http://127.0.0.1:5173\` en Brave; la API local responde en \`127.0.0.1:4174\`. La consola separa la salud de la interfaz, la API y Agent Bridge. La terminal PTY local es interactiva y pertenece al operador; no es un sandbox ni una herramienta del Agent Bridge. Para trabajos/agentes inicia el puente por separado con \`bash uma.sh agent-start RUTA 8766\`. Guía: \`docs/LOCAL_CONSOLE_API_V1.md\`.
 
 ## MCP y clientes externos
 
