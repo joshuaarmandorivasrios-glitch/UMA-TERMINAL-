@@ -172,3 +172,12 @@ Los módulos de proyectos, Git, agentes, trabajos, diagnósticos, auditoría, ba
 
 - GitHub Actions run #55 terminó correctamente con APK compilado y smoke test de runtime/PTY aprobado en emulador.
 - Este resultado no sustituye la instalación y validación manual en el Samsung real.
+
+## Actualización de búsqueda del Workspace — 01-01-2027
+
+- Se añadió búsqueda recursiva de texto UTF-8 desde la carpeta seleccionada, con exclusión de rutas protegidas, enlaces simbólicos y archivos no legibles.
+- Límites por consulta: 200 directorios, 500 archivos, 8 MiB leídos, 100 coincidencias y 200 caracteres de consulta. La respuesta informa los contadores y si el recorrido quedó limitado.
+- La API expone `GET /api/workspace/search`; la interfaz presenta archivo, línea y fragmento de coincidencia, y permite abrir el resultado en el editor.
+- Se añadieron pruebas para coincidencias UTF-8 anidadas, exclusión de archivos protegidos y rechazo de consultas vacías, demasiado largas o con NUL.
+- Operations Studio Checks #339 aprobó compilación Vite/TypeScript y validaciones JS/Python/shell para la interfaz del editor y búsqueda.
+- Agent Tests #553/#554 y Android APK #61/#62 están en cola o ejecución para la versión completa del backend. No declarar la búsqueda aceptada hasta que pasen.
