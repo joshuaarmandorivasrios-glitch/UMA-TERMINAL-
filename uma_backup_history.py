@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -30,6 +31,7 @@ MAX_BACKUP_BYTES = 16 * 1024 * 1024
 MAX_INDEX_BYTES = 8 * 1024 * 1024
 MAX_INDEX_ENTRIES = 10000
 MAX_HISTORY_LIMIT = 50
+MAX_RETENTION_CANDIDATES = 200
 _NAME_RE = re.compile(r"^[0-9]+-[0-9a-f]{16}-.{1,255}$")
 _HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -67,17 +69,34 @@ class BackupHistory:
     @contextlib.contextmanager
     def _process_lock(self):
         """Serialize index transactions across UMA processes, not only threads."""
-        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        lock_path = self.state / ".agent-backups.lock"
+        flags = (os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+                 | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0))
         try:
-            fd = os.open(self.state / ".agent-backups.lock", flags, 0o600)
+            try:
+                before = os.lstat(lock_path)
+            except FileNotFoundError:
+                before = None
+            if before is not None and not stat.S_ISREG(before.st_mode):
+                raise BackupHistoryError("El bloqueo del historial no es un archivo regular")
+            fd = os.open(lock_path, flags, 0o600)
+        except BackupHistoryError:
+            raise
         except OSError:
             raise BackupHistoryError("No se pudo abrir el bloqueo del historial de forma segura") from None
         locked = False
         try:
             info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode):
-                raise BackupHistoryError("El bloqueo del historial no es un archivo regular")
-            os.fchmod(fd, 0o600)
+            current = os.lstat(lock_path)
+            if (not stat.S_ISREG(info.st_mode) or not stat.S_ISREG(current.st_mode)
+                    or not os.path.samestat(info, current)
+                    or (before is not None and not os.path.samestat(before, info))):
+                raise BackupHistoryError("El bloqueo del historial cambió o no es un archivo regular")
+            # os.fchmod is Unix-only. Windows keeps the inherited ACL from the
+            # private UMA state directory; POSIX enforces mode 0600 on the fd.
+            chmod_fd = getattr(os, "fchmod", None)
+            if callable(chmod_fd):
+                chmod_fd(fd, 0o600)
             if fcntl is not None:
                 fcntl.flock(fd, fcntl.LOCK_EX)
                 locked = True
@@ -362,6 +381,91 @@ class BackupHistory:
                 "page_stats": {"verified": verified, "damaged": damaged,
                                "legacy_or_unassociated": legacy, "bytes": total_bytes},
                 "storage_health": self._storage_health(all_entries)}
+
+
+    def retention_preview(self, keep_latest_per_path=5, older_than_days=30, now=None):
+        """Return a read-only, integrity-checked retention preview for this project."""
+        if type(keep_latest_per_path) is not int or not 1 <= keep_latest_per_path <= 100:
+            raise BackupHistoryError("keep_latest_per_path debe estar entre 1 y 100")
+        if type(older_than_days) is not int or not 1 <= older_than_days <= 3650:
+            raise BackupHistoryError("older_than_days debe estar entre 1 y 3650")
+        current_time = time.time() if now is None else now
+        if (type(current_time) not in (int, float) or not math.isfinite(current_time)
+                or current_time < 0):
+            raise BackupHistoryError("La fecha de referencia no es válida")
+
+        with self.lock, self._process_lock():
+            all_entries = self._load()
+        entries = [dict(row) for row in all_entries
+                   if row["project"] == self.project_fingerprint]
+        associated = [row for row in entries
+                      if row["path"] is not None
+                      and row["operation"] in ("overwrite", "delete")]
+        excluded = {
+            "legacy_or_unassociated": len(entries) - len(associated),
+            "missing_or_nonregular": 0,
+            "integrity_failed": 0,
+            "younger_than_threshold": 0,
+        }
+
+        grouped = {}
+        for row in associated:
+            grouped.setdefault(row["path"], []).append(row)
+        protected = []
+        protected_ids = set()
+        for versions in grouped.values():
+            versions.sort(key=lambda row: (row["created"], row["blob"]), reverse=True)
+            for row in versions[:keep_latest_per_path]:
+                protected.append(row)
+                protected_ids.add(row["blob"])
+
+        cutoff = current_time - older_than_days * 86400
+        candidates = []
+        for row in associated:
+            if row["blob"] in protected_ids:
+                continue
+            if row["created"] > cutoff:
+                excluded["younger_than_threshold"] += 1
+                continue
+            data = self._read_blob(row["blob"], row["size"])
+            if data is None:
+                excluded["missing_or_nonregular"] += 1
+                continue
+            if _digest(data) != row["sha256"]:
+                excluded["integrity_failed"] += 1
+                continue
+            candidates.append({
+                "id": row["blob"],
+                "path": row["path"],
+                "operation": row["operation"],
+                "created": row["created"],
+                "age_days": max(0, int((current_time - row["created"]) // 86400)),
+                "size": row["size"],
+                "sha256": row["sha256"],
+            })
+
+        candidates.sort(key=lambda row: (row["created"], row["id"]))
+        protected_bytes = sum(row["size"] for row in protected)
+        candidate_bytes = sum(row["size"] for row in candidates)
+        return {
+            "mode": "preview_only",
+            "dry_run": True,
+            "deletion_enabled": False,
+            "project_fingerprint": self.project_fingerprint,
+            "generated_at": current_time,
+            "policy": {
+                "keep_latest_per_path": keep_latest_per_path,
+                "older_than_days": older_than_days,
+                "cutoff_timestamp": cutoff,
+            },
+            "candidate_count": len(candidates),
+            "candidate_bytes": candidate_bytes,
+            "candidates_truncated": len(candidates) > MAX_RETENTION_CANDIDATES,
+            "candidates": candidates[:MAX_RETENTION_CANDIDATES],
+            "protected_count": len(protected),
+            "protected_bytes": protected_bytes,
+            "excluded": excluded,
+        }
 
     def history(self, relative_path, limit=20):
         path = self._safe_relative(relative_path)
