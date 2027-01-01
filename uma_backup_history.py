@@ -83,7 +83,7 @@ class BackupHistory:
                 locked = True
             elif msvcrt is not None:
                 if info.st_size == 0:
-                    os.write(fd, b"\\0")
+                    os.write(fd, b"\0")
                     os.fsync(fd)
                 os.lseek(fd, 0, os.SEEK_SET)
                 msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
