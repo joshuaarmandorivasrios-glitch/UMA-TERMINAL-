@@ -204,6 +204,13 @@ def make_handler(runtime, approval_hash, scheduler=None):
                     if not relative:
                         raise AgentError("Falta la ruta del archivo")
                     return self.reply(200, runtime.workspace_read(relative))
+                if path.path == "/v1/workspace/history":
+                    q = parse_qs(path.query)
+                    relative = q.get("path", [""])[0]
+                    if not relative:
+                        raise AgentError("Falta la ruta del archivo")
+                    limit = int(q.get("limit", ["20"])[0])
+                    return self.reply(200, runtime.workspace_backup_history(relative, limit))
                 if path.path == "/v1/schedules":
                     if scheduler is None:
                         return self.reply(503, {"error": "scheduler no disponible"})
