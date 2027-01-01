@@ -92,7 +92,7 @@ class ProjectRegistryTests(unittest.TestCase):
 
     def test_workspace_search_rejects_empty_or_oversized_queries(self):
         project = self.registry.add("Proyecto Alfa", str(self.root))
-        for query in ("", "   ", "x" * 201, "bad\\0query"):
+        for query in ("", "   ", "x" * 201, "bad\0query"):
             with self.subTest(query=query[:20]):
                 with self.assertRaises(ProjectError):
                     self.registry.workspace_search(project["id"], query)
