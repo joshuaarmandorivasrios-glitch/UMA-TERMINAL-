@@ -157,4 +157,4 @@ El historial por archivo ahora se complementa con un catálogo paginado del proy
 
 El almacén incluye un inventario de salud que detecta blobs registrados ausentes/no regulares, archivos huérfanos y entradas no regulares sin seguir symlinks. La consola muestra esos indicadores. Es un diagnóstico de solo lectura: no existe limpieza automática ni borrado de blobs. Antes de habilitar retención/pruning debe existir una política explícita, previsualización exacta de candidatos, protección de últimas versiones y confirmación local auditada.
 
-CI en commit 961a4d55f036b244d5bca133ed127556821cf56d: Agent Bridge Tests #582 pasó en Python 3.9/3.11/3.14; Operations Studio Checks #350 pasó. Android Debug APK #91 generó y subió el APK; smoke test del emulador pendiente. Validación Samsung física pendiente.
+CI en commit 961a4d55f036b244d5bca133ed127556821cf56d: Agent Bridge Tests #596 pasó en Python 3.9/3.11/3.14; Operations Studio Checks #351 pasó. Android Debug APK #108 generó y subió el APK; smoke test del emulador pendiente. Validación Samsung física pendiente.
