@@ -435,6 +435,29 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(200, projects.workspace_read(project_id, relative))
                 except ProjectError:
                     return self._json(400, {"error": "No se pudo leer el archivo; revisa ruta y tamaño"})
+            if parsed.path == "/api/workspace/history":
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    relative = query.get("path", [""])[0]
+                    project_id = query.get("project_id", [None])[0]
+                    limit = int(query.get("limit", ["20"])[0])
+                    if not relative or not 1 <= limit <= 50:
+                        return self._json(400, {"error": "Ruta o límite de historial no válido"})
+                    if projects is None:
+                        return self._json(503, {"error": "Registro de proyectos no disponible"})
+                    projects.refresh()
+                    project = projects.get(project_id)
+                    health = bridge.get("/health")
+                    project_fingerprint = __import__("hashlib").sha256(
+                        str(Path(project["path"]).expanduser().resolve()).encode("utf-8")
+                    ).hexdigest()
+                    if health.get("project_fingerprint") != project_fingerprint:
+                        return self._json(409, {"error": "Agent Bridge está vinculado a otro proyecto"})
+                    value = bridge.get("/v1/workspace/history?" + urllib.parse.urlencode(
+                        {"path": relative, "limit": limit}))
+                    return self._json(200, value)
+                except (ProjectError, RuntimeError, ValueError):
+                    return self._json(400, {"error": "No se pudo consultar el historial de este archivo"})
             if parsed.path.startswith("/api/git/"):
                 if projects is None:
                     return self._json(503, {"error": "Registro de proyectos no disponible"})
