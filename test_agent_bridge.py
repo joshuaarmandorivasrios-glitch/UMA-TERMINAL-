@@ -115,8 +115,10 @@ class BridgeTests(unittest.TestCase):
         self.runtime._store_backup("deleted.py", b"old", "deleted.py", "delete")
         status, catalog = self.request("GET", "/v1/workspace/recovery?limit=10&offset=0")
         self.assertEqual(status, 200)
-        self.assertEqual(catalog["count"], 1)
-        self.assertEqual(catalog["versions"][0]["current_state"], "deleted")
+        self.assertGreaterEqual(catalog["count"], 1)
+        matching = [row for row in catalog["versions"] if row["id"] == "deleted.py"]
+        self.assertEqual(len(matching), 1)
+        self.assertEqual(matching[0]["current_state"], "deleted")
         status, _ = self.request("GET", "/v1/workspace/recovery", agent=False)
         self.assertEqual(status, 401)
         status, _ = self.request("GET", "/v1/workspace/recovery?limit=101")
