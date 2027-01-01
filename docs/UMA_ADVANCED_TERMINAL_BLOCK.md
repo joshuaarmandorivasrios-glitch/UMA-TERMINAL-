@@ -140,3 +140,12 @@ No se considera listo por tener diez módulos ni por compilar un APK. Se conside
 Estado al 2027-01-01: implementado el índice seguro de metadatos y la consulta de solo lectura. Cada backup nuevo de sobrescritura/eliminación queda ligado a la huella de raíz del proyecto y ruta relativa original; el blob es opaco y su tamaño/SHA-256 se verifica al consultar. Se conectó a AgentRuntime, Agent Bridge, consola local, MCP y vista Detalles de Operations Studio. Backups legacy sin manifiesto quedan sin asociación y no pueden restaurarse de forma segura.
 
 Pruebas Agent Bridge #572 pasaron en Python 3.9/3.11/3.14; Operations Studio Checks #344 pasó. Android APK #80 estaba en proceso. La restauración continúa deshabilitada: falta implementarla como operación mutante con aprobación humana local, hash esperado, validación de proyecto/ruta y pruebas de restauración cruzada, integridad y concurrencia. No declarar historial/restauración como bloque terminado hasta cerrar esa puerta y validar el APK en Samsung físico.
+
+
+## Estado de implementación: restauración aprobable del Workspace — 01-01-2027
+
+La restauración ya no está solo en diseño: se implementó en la rama como operación restore dentro de AgentRuntime. El motor recupera únicamente blobs indexados, íntegros y ligados a la raíz de proyecto y ruta exactas. La restauración crea un trabajo que queda detenido en approval_required; el operador revisa y aprueba desde Termux. La consola local únicamente solicita ese trabajo, nunca modifica el archivo directamente ni recibe el token humano.
+
+El hash esperado evita sobrescribir una versión que cambió después de abrir el editor. Si el destino aún existe, su contenido actual se respalda antes del reemplazo; si fue eliminado, puede recrearse solo cuando la carpeta padre existe y el hash esperado está vacío. La interfaz solo ofrece copias con integridad verificada y refresca el editor después de completar el trabajo.
+
+Pruebas añadidas para identidad del proyecto/ruta, blobs alterados, backups legacy, aprobación obligatoria, conflictos de SHA-256 y recuperación de archivos eliminados. Estado CI: Operations Studio Checks #347 pasó; Agent Bridge Tests #579 y Android Debug APK #88 están en validación. Aún falta prueba en el Samsung físico y no se declara cerrado el bloque Workspace.
