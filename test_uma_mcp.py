@@ -56,6 +56,20 @@ class McpAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             call_tool("uma_workspace_recovery", {"offset": 10001}, self.bridge)
 
+    def test_workspace_retention_preview_tool_is_read_only_and_bounded(self):
+        result = call_tool("uma_workspace_retention_preview",
+                           {"keep_latest_per_path": 3, "older_than_days": 45}, self.bridge)
+        self.assertFalse(result["isError"])
+        self.assertEqual(self.calls[0][0], "GET")
+        self.assertIn("/v1/workspace/retention/preview?", self.calls[0][1])
+        self.assertIn("keep_latest_per_path=3", self.calls[0][1])
+        self.assertIn("older_than_days=45", self.calls[0][1])
+        self.assertIsNone(self.calls[0][2])
+        with self.assertRaises(ValueError):
+            call_tool("uma_workspace_retention_preview", {"keep_latest_per_path": 101}, self.bridge)
+        with self.assertRaises(ValueError):
+            call_tool("uma_workspace_retention_preview", {"older_than_days": 0}, self.bridge)
+
     def test_mutating_job_is_submitted_without_human_token(self):
         handle_message({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
                         "params": {"name": "uma_submit_job", "arguments": {
