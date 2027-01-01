@@ -21,138 +21,62 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 9. **Automatizaciones:** scheduler, flujos, eventos, disparadores, notificaciones y ejecución condicionada.
 10. **Plataforma final:** estabilización del core, interfaz web, empaquetado Android y desktop Linux/Windows, actualizaciones y pruebas de compatibilidad.
 
-## Entrega del bloque 1 — Terminal inmersiva
-- PTY POSIX local iniciado por la consola local.
-- Hasta seis sesiones activas por defecto (configurable; máximo absoluto de ocho) y buffer de salida limitado.
-- Entrada acotada, redimensionamiento del PTY y parada del grupo de procesos.
-- Rutas API exclusivas de terminal, same-origin obligatorio para operaciones POST y loopback obligatorio.
-- Sin endpoint de terminal en Agent Bridge; los agentes no pueden usar esta shell.
-- La consola cierra los procesos PTY al apagarse.
-- La UI ocupa la pantalla completa y oculta la navegación del dashboard.
+## Estado de los bloques 1 y 2 — Terminal y sesiones
 
-## Límites conocidos
-- POSIX cubre Termux/Android y Linux. Windows requiere un backend ConPTY propio en el bloque 10.
-- La shell ejecuta con los permisos de la cuenta local. No es un sandbox; no expongas la consola a Internet ni a una LAN.
-- La terminal es para el operador local. Los agentes seguirán pasando por trabajos validados y aprobación humana.
+- PTY POSIX local con entrada/salida, redimensionamiento, parada de grupo de procesos y cierre de sesiones al detener el servicio.
+- Hasta seis sesiones activas por defecto, máximo configurable de ocho, entrada acotada y buffer limitado por sesión.
+- Pestañas independientes, creación, renombrado, detención, cierre y eliminación de registros.
+- Historial de comandos ↑/↓ aislado por sesión durante la vida de la vista; no se guarda en disco.
+- Metadatos mínimos persistentes en `~/.uma/terminal/sessions.json`, directorio `0700`, archivo `0600` y escritura atómica.
+- Las sesiones que estaban activas tras una interrupción se recuperan como `interrupted`; no se simulan procesos vivos.
+- Corregida la decodificación UTF-8 incremental por sesión y el renombrado de sesiones históricas.
+- Agent Tests #547 pasó con Python 3.9, 3.11 y 3.14 (29 pruebas de terminal por versión). Operations Studio Build #336 pasó.
+- Android APK #55 terminó con éxito: APK compilado y smoke test de runtime/PTY en emulador. Esto no equivale a validación en el Samsung real.
 
+## Bloque 3 — Workspace multi-proyecto
 
-## Entrega del bloque 2 — Gestor de sesiones
-- Hasta seis pseudo-terminales PTY activas e independientes en paralelo por defecto; el límite configurable no supera ocho.
-- Pestañas para cambiar de sesión sin detener los procesos de las demás.
-- Crear, renombrar, detener y cerrar sesiones desde la consola local.
-- Historial de comandos ↑/↓ aislado por sesión durante la vida de la vista; no se guarda en disco para evitar persistir posibles secretos.
-- Metadatos mínimos persistentes en `~/.uma/terminal/sessions.json`: identificador, nombre, fechas y estado. Directorio `0700`, archivo `0600`, escritura atómica.
-- Al reiniciar la consola, las sesiones que estaban activas se recuperan como `interrupted`; los procesos PTY no se restauran ni se simula que siguen vivos.
-- Se conserva el límite de buffer de salida por sesión; máximo de seis sesiones activas por defecto y ocho como tope configurable.
-- CI validado en Python 3.9, 3.11 y 3.14, compilación TypeScript/Vite y prueba manual confirmada por el usuario en Android/Termux/Brave.
+### Base implementada
 
- 
-## Entrega del bloque 3 — Workspace multi-proyecto
-- Se añadió `uma_projects.py`: registro local de hasta 100 carpetas de proyecto, con IDs estables, nombre, carpeta canónica y proyecto activo.
-- Alta, activación y baja del registro solo desde el CLI local del operador: `bash uma.sh projects add|list|activate|remove`. La interfaz web no puede registrar rutas arbitrarias.
-- Registro en `~/.uma/projects.json`, directorio privado `0700`, archivo `0600` y escritura atómica. La API web no revela rutas absolutas.
-- Explorador web independiente del Agent Bridge: cambia entre raíces registradas, lista y lee archivos UTF-8 de hasta 256 KiB, excluyendo secretos, carpetas protegidas, enlaces simbólicos y binarios.
-- Las raíces registradas no pueden superponerse, para evitar que un proyecto exponga a otro por accidente.
+- `uma_projects.py` registra hasta 100 carpetas de proyecto con IDs estables, nombre, carpeta canónica y proyecto activo.
+- Alta, activación y baja del registro desde el CLI local: `bash uma.sh projects add|list|activate|remove`. El navegador no puede registrar rutas arbitrarias.
+- Registro en `~/.uma/projects.json`, directorio privado `0700`, archivo `0600` y escritura atómica. La API no revela rutas absolutas.
+- Explorador independiente del Agent Bridge: cambia entre raíces registradas, lista y lee archivos UTF-8 de hasta 256 KiB; excluye secretos, carpetas protegidas, enlaces simbólicos y binarios.
+- Las raíces registradas no pueden superponerse.
 - Las nuevas terminales pueden iniciarse en la raíz del proyecto seleccionado; cada sesión conserva su ID y nombre de proyecto.
-- El Agent Bridge permanece limitado a la raíz indicada en `agent-start`; seleccionar un proyecto en la UI no amplía permisos del agente ni cambia su raíz autorizada.
-- La selección de proyecto es local y same-origin. El navegador no tiene endpoints para crear o eliminar proyectos ni para escribir archivos.
-- GitHub Actions run 125: matriz completa Python 3.9/3.11/3.14 aprobada; Web Console Build run 113 aprobado.
-- Pendiente: sincronización y prueba manual del bloque 3 en Termux/Brave.
+- El Agent Bridge permanece limitado a la raíz indicada en `agent-start`; seleccionar un proyecto en la UI no amplía los permisos del agente.
 
+### Mejora de interfaz actual
+
+- La vista Workspace incorpora filtro por nombre dentro de la carpeta actual.
+- Los archivos UTF-8 permitidos se abren en un editor, con vista comparativa entre original y propuesta.
+- El guardado envía una solicitud al endpoint local existente y verifica el SHA-256 original para detectar modificaciones concurrentes.
+- El navegador no escribe directamente: el Agent Bridge crea un trabajo y la aprobación humana se mantiene en Termux. La UI comunica expresamente que la solicitud no significa que el archivo ya esté guardado.
+- No se han añadido creación o borrado de archivos desde la web.
+- Commit de interfaz: `8630ad49db66a5fed4bef7e2c942e2ec03ce5765`.
+- Operations Studio Checks #337 está en ejecución para validar el cambio. La validación manual en Android/Brave sigue pendiente.
+
+### Pendientes antes de aceptar el bloque
+
+- Búsqueda recursiva por contenido con límites de recorrido, exclusión de secretos y cancelación.
+- Creación controlada de archivos y carpetas con aprobación, comprobación de colisiones y rutas seguras.
+- Diff de líneas más preciso y recuperación/restauración de versiones respaldadas.
+- Pruebas automatizadas del flujo de guardado, conflicto SHA y permisos same-origin.
+- Validación manual en Samsung/Brave del editor, aprobación en Termux y resultado final del trabajo.
 
 ## Bloque 4 — Git/GitHub: implementación inicial
 
-- Se añadió `uma_git.py`: detecta repositorios Git cuya raíz coincide exactamente con un proyecto registrado. No permite que una carpeta registrada acceda al repositorio padre.
+- `uma_git.py` detecta repositorios Git cuya raíz coincide exactamente con un proyecto registrado. No permite que una carpeta registrada acceda al repositorio padre.
 - Consultas disponibles: estado de rama/árbol de trabajo, conteo adelante/detrás del upstream, ramas locales/remotas, historial reciente y diff de una ruta concreta.
 - La consulta de diffs bloquea rutas sensibles (`.env*`, credenciales, claves privadas, carpetas de configuración y secretos). Los resultados están limitados por tamaño.
 - La consola web incorpora una vista Git de solo lectura. No ejecuta stage, commit, switch, pull ni push desde el navegador.
-- Las operaciones que modifican el repositorio están disponibles desde el CLI local y requieren confirmación interactiva exacta: `STAGE`, `COMMIT`, `BRANCH`, `PULL` o `PUSH`. Pull exige árbol limpio y fast-forward; push exige árbol limpio y que no existan commits remotos pendientes.
-- El gestor no crea repositorios ni remotos automáticamente, no muestra URLs de remotos y no gestiona credenciales Git.
-- Se corrigió el supervisor de servicios en `uma.sh`: ya no confía solo en `kill -0`; valida que el PID siga ejecutando el script esperado y elimina PID obsoletos. Se añadieron `console-start` y `console-stop` para administrar la consola local en segundo plano.
-- CI incorpora pruebas Git en Python 3.9, 3.11 y 3.14, además de las pruebas de API Git de solo lectura.
-- Validación Android/Termux pendiente: la reparación del supervisor y el nuevo gestor deben probarse en el dispositivo antes de declarar el bloque aceptado.
+- Las operaciones que modifican el repositorio están disponibles desde el CLI local y requieren confirmación interactiva exacta.
+- La reparación del supervisor y el gestor Git requieren validación en Android/Termux antes de declarar aceptado el bloque.
 
+## Plataforma Android y puertas de aceptación
 
-### Bloque 4 — CI aprobada
-
-- Commit: `d8265f26e0b21a40bf130cef3a535f0b59728135`.
-- Agent Bridge Tests run 141: éxito en Python 3.9, 3.11 y 3.14; incluye Git, consola, terminal, relay y sintaxis Bash.
-- Web Console Build run 129: éxito; TypeScript y Vite.
-- Falta únicamente validación manual en Android/Termux/Brave para cerrar la aceptación en el dispositivo.
-
-
-## Bloque 5 — Centro de agentes y diagnóstico local
-
-- Se añadió `uma_agents.py`: catálogo independiente de UMA Runtime, NOVA, Claude CLI y Codex CLI. Los adaptadores externos se registran por ejecutable local desde Termux; no se guardan claves API, contraseñas ni tokens.
-- El estado distingue el Runtime conectado, adaptador ejecutable detectado y perfil sin configurar. Detectar un ejecutable NO se presenta como sesión autenticada ni como agente listo para conversar. El catálogo y los permisos son independientes por perfil.
-- CLI: `bash uma.sh agents list`, `agents set nova /ruta/al/ejecutable`, `agents set claude claude`, `agents set codex codex`, `agents remove ID`.
-- La vista Agentes muestra catálogo, capacidades y límites. La consola no ejecuta adaptadores ni comparte credenciales; la ejecución conversacional y el enrutamiento multiagente quedan para una etapa posterior con contratos de entrada/salida y permisos por adaptador.
-- Se añadió `uma_diagnostics.py`: identificadores `UMA-AAAAMMDD-XXXXXX`, registro persistente local con máximo 200 reportes, deduplicación, límites de tamaño y redacción de patrones de tokens/contraseñas, URLs con credenciales y parámetros sensibles.
-- La vista Diagnóstico captura errores JavaScript globales, promesas rechazadas, errores de renderizado React y excepciones no controladas del servidor local; permite generar un reporte manual, ver la traza y copiar un reporte completo mediante un botón. El reporte se conserva en `~/.uma/diagnostics.json` con permisos privados; solo se expone mediante API same-origin/loopback.
-- El identificador es temporal de desarrollo. El reporte debe revisarse antes de compartirlo; la redacción reduce exposición accidental pero no garantiza eliminar todo dato privado de cualquier stack trace.
-- API: `GET /api/agents`, `GET /api/diagnostics`, `POST /api/diagnostics/report` con validación de origen local. No se añade endpoint de aprobación ni de ejecución de agentes.
-- CI añade pruebas específicas para registro de agentes, almacenamiento/redacción de diagnósticos y API.
-- Validación Android/Termux/Brave y GitHub Actions pendiente; no declarar aceptado hasta comprobar ambos.
-
-
-### Bloque 5 — CI aprobada
-
-- Agent Bridge Tests run 141+1 (ID `52685128287`): **success** en Python 3.9, 3.11 y 3.14. Compilación, módulos base, runtime, bridge, proyectos, Git, adaptadores, diagnósticos, consola, PTY, relay y shell syntax aprobados.
-- Web Console Build run 141+1 (ID `52685128257`): **success**; TypeScript y Vite.
-- El último commit probado es `1c19f43c1de8507b6e97fbd9640a7686ff37cc2b`.
-- Pendiente: sincronización y validación manual en Android/Termux/Brave.
-
-## Bloque 6 — Motor de trabajos (implementación en rama)
-
-- Se amplió el runtime con una cola limitada a 100 trabajos activos y un máximo configurable de 1–4 trabajadores concurrentes (2 por defecto). El historial local se conserva hasta 500 trabajos, eliminando primero los terminales más antiguos.
-- Cada trabajo mantiene un registro acotado de hasta 200 eventos; el registro global JSONL se rota al superar 5 MB y conserva una ventana reciente.
-- Se añadieron cancelación de trabajos en cola/en espera y cancelación cooperativa de procesos activos. Los procesos se terminan y se fuerza su cierre si no responden.
-- Se añadió reanudación de trabajos fallidos/cancelados desde el paso pendiente. Las aprobaciones anteriores se invalidan: cualquier operación sensible vuelve a requerir la aprobación humana exacta.
-- La salida de procesos se drena en streaming y se corta al superar 2 MB combinados; el resultado devuelto conserva solo la cola de hasta 64 KiB por canal. Se mantiene `shell=False`, argv y timeout máximo.
-- Agent Bridge expone métricas de cola, cancelación autenticada y reanudación protegida por el token de aprobación humana. CLI: `bash uma.sh agentctl list|queue|show|events|cancel|resume|approve`. `bash uma.sh agent-restart` conserva la raíz y el puerto actuales al cargar una nueva versión del puente; el comando consulta los trabajos y se niega a reiniciar si detecta estados activos.
-- La consola local añade una vista Trabajos con estado de cola, progreso, eventos recientes y cancelación same-origin. La web no puede reanudar ni aprobar operaciones.
-- Se corrigió una causa de «Sin proyecto activo»: la consola mantenía una copia del registro cargada al arrancar y no veía altas/activaciones realizadas luego desde Termux. Ahora refresca el registro local antes de listar, abrir workspace, consultar Git o crear una terminal.
-- Diagnóstico ampliado: captura de fallos de API HTTP y de red, errores JavaScript, rechazos de promesas, errores de recursos, errores `console.error` con objeto Error, errores de renderizado React y respuestas backend 5xx con identificador. Se amplió la redacción de claves API, cookies, credenciales y JWT.
-- Los IDs siguen siendo locales/temporales; el informe se conserva en `~/.uma/diagnostics.json` con permisos privados y el usuario decide si lo copia/compartte. La captura no registra deliberadamente cuerpos de terminal ni contenido de archivos. La vista Diagnóstico incluye un botón de autoprueba que emite un ErrorEvent controlado y verifica el recorrido hasta el registro local sin romper la interfaz.
-- Seguridad: cancelación web solo loopback + same-origin; reanudación y aprobación siguen en Termux con token humano. No se abre ningún puerto ni se añade ejecución remota directa.
-
-**Validación CI:** GitHub Actions pasó en el commit `072460d10503fea4f402ed6971a58aba680b936d`: matriz Python 3.9/3.11/3.14 (run 231) y build TypeScript/Vite (run 219), ambos exitosos. **Pendiente:** sincronización y prueba manual en Android/Termux/Brave; no declarar aceptación final hasta esa validación.
-
-
-## Estado verificado al 01-01-2027
-
-### Bloques 1 y 2 — Terminal y gestor de sesiones
-
-- El núcleo de terminal está implementado en `uma_terminal.py` con PTY POSIX real, entrada/salida, redimensionamiento, lectura continua, parada del grupo de procesos y cierre de todas las sesiones al detener el servicio.
-- Límites actuales: seis sesiones activas por defecto, máximo configurable de ocho, entrada de hasta 16 KiB y buffer de salida de 256 KiB por sesión.
-- La consola React utiliza xterm.js y FitAddon, ajusta el tamaño al contenedor/orientación, conserva el buffer visible por sesión durante la vista y ofrece pestañas, crear, renombrar, detener, cerrar y borrar registros.
-- Los metadatos mínimos se guardan en `~/.uma/terminal/sessions.json` con directorio privado, archivo `0600`, escritura atómica y rechazo de enlaces simbólicos. No se guardan comandos, salida ni variables de entorno.
-- Al recuperar metadatos de sesiones que seguían marcadas como activas tras una interrupción, se muestran como `interrupted`; no se reconstruyen procesos que ya no existen.
-- La API de terminal es independiente del Agent Bridge. La shell interactiva pertenece al operador y no se comparte con agentes.
-- Se añadieron pruebas reales de redimensionamiento PTY y privacidad del historial de metadatos. La compilación Android ahora también se dispara cuando cambia cualquier módulo Python raíz o el runtime Python empaquetado.
-- La UI usa decodificación UTF-8 incremental por sesión para evitar corromper caracteres cuando un carácter multibyte queda dividido entre lecturas PTY; al borrar una sesión limpia su buffer, cursor y decodificador en memoria.
-- El renombrado también admite sesiones históricas o interrumpidas después de reiniciar el gestor, sin reabrir ni simular sus procesos. La suite `test_uma_terminal.py` contiene 29 pruebas y pasó completa en Python 3.9, 3.11 y 3.14 (Agent Tests #547, commit `dd40259ff98ae3d0f0bf3787ffff049f82b6fbb3`). La compilación web #336 también pasó.
-- El flujo Android #49 (commit `b01dd0eb8cf50d1e19a5da871e9093192a6a2e23`) terminó correctamente: APK generado, runtime Python 3.14, imports del núcleo, subprocess, PTY Python y servidor Operations Studio listos en emulador.
-- El smoke test Android #51 terminó correctamente en emulador: runtime Python 3.14.8, imports del núcleo, subprocess, PTY Python y servidor Operations Studio listos. El resultado corresponde a emulador, no a una validación en hardware Samsung.
-
-### Plataforma Android
-
-- Existe una aplicación Android nativa Gradle/Kotlin con runtime Python 3.14 integrado mediante Chaquopy, Operations Studio empaquetado, API local loopback y token efímero.
-- La inicialización Android ejecuta una prueba de entrada/salida con el TerminalManager Python y cierra la sesión de prueba.
-- También existe un backend PTY JNI de recuperación para la vista local empaquetada. El smoke test #49 valida el PTY Python integrado; no debe interpretarse como prueba completa de todas las rutas JNI ni como validación en hardware Samsung.
-- La app no depende de Termux para ejecutar el runtime empaquetado. Termux continúa siendo un entorno temporal de desarrollo y sincronización.
-
-### Puertas de aceptación pendientes
-
-- Instalar y probar el APK en el Samsung real: arranque, teclado, xterm, entrada/salida interactiva, cambio de orientación, redimensionamiento, varias sesiones, detener/cerrar, reinicio y comportamiento sin conexión.
-- Verificar la experiencia web en Brave Android y corregir cualquier fallo visual o de interacción encontrado.
-- Verificar el resultado final de Android APK #55, que incluye los últimos cambios de terminal y gestor de sesiones.
-- Completar una auditoría integrada de seguridad, límites de memoria/procesos, ciclo de vida Android y recuperación antes de declarar aceptados los bloques 1 y 2.
-- Validar en el Samsung real la decodificación de salida UTF-8, renombrado de sesiones recuperadas y gestión de varias terminales.
-- Ejecutar el segundo diagnóstico general del núcleo antes de instalar o conectar tecnologías y proveedores externos.
-- Mantener UMA Companion como integración opcional; no exponer herramientas reales hasta terminar la auditoría y el emparejamiento autorizado.
-- No se ha hecho merge a `main`, no se ha desplegado una versión final y el diseño/logo definitivo siguen pendientes de revisión con el usuario.
-
-### Estado de los demás bloques
-
-Los módulos de proyectos, Git, agentes, trabajos, diagnósticos, auditoría, backups, scheduler, paquetes, entornos Linux, MCP y Project Runner ya existen en la rama en distintos niveles de implementación. Su presencia en el repositorio no equivale a aceptación final: cada bloque debe superar sus pruebas, revisión de seguridad y validación en el dispositivo/plataforma que corresponda.
+- Existe una aplicación Android nativa Gradle/Kotlin con runtime Python integrado, Operations Studio empaquetado, API local loopback y token efímero.
+- Android APK #55 pasó en emulador, pero faltan instalación y pruebas reales en el Samsung: arranque, teclado, entrada/salida, orientación, varias sesiones, cierre, reinicio y modo sin conexión.
+- Verificar la experiencia web en Brave Android.
+- Ejecutar auditoría integrada de seguridad, límites de memoria/procesos y ciclo de vida Android antes de declarar aceptados los bloques 1 y 2.
+- Ejecutar el segundo diagnóstico general del núcleo antes de integrar tecnologías o proveedores externos.
+- No hacer merge a `main`, despliegue final ni publicación sin autorización.
