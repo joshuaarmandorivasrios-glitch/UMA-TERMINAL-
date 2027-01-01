@@ -168,4 +168,4 @@ Se implementó una simulación de retención por proyecto. Por defecto conserva 
 
 La vista previa está disponible por Agent Runtime, Agent Bridge autenticado, API same-origin de la consola, MCP de solo lectura y Operations Studio. No hay operación de borrado: ningún backup se elimina, mueve o modifica. La limpieza seguirá desactivada hasta diseñar y validar por separado una operación local aprobada y auditada.
 
-La validación del candidato `286420640334a275c98564a1ffe355fc49ef1ba5` está en curso. La aceptación final sigue requiriendo CI verde y prueba en el Samsung físico.
+Validación CI: Agent Bridge Tests #612 (run `53214693872`) pasó en Python 3.9/3.11/3.14; Operations Studio Checks #355 (run `53214919984`) pasó. Android Debug APK #127 (run `53214920008`) está en ejecución para build y smoke test de emulador. La prueba física en Samsung sigue siendo obligatoria.
