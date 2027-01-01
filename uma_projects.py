@@ -387,6 +387,67 @@ class ProjectRegistry:
                 "sha256": hashlib.sha256(raw).hexdigest()}
 
 
+    def workspace_search(self, project_id=None, query="", relative="."):
+        """Busca texto UTF-8 con límites estrictos y sin seguir enlaces simbólicos."""
+        if not isinstance(query, str):
+            raise ProjectError("Texto de búsqueda no válido")
+        query = query.strip()
+        if not query or len(query) > 200 or "\\0" in query:
+            raise ProjectError("La búsqueda debe tener entre 1 y 200 caracteres")
+        self._safe_path(self.get(project_id), relative)
+        pending = [relative or "."]
+        results = []
+        scanned_files = 0
+        scanned_bytes = 0
+        scanned_dirs = 0
+        truncated = False
+        needle = query.casefold()
+        while pending:
+            if scanned_dirs >= 200 or scanned_files >= 500 or scanned_bytes >= 8 * 1024 * 1024:
+                truncated = True
+                break
+            folder = pending.pop()
+            scanned_dirs += 1
+            listing = self.workspace_list(project_id, folder)
+            if len(listing["entries"]) >= MAX_ENTRIES:
+                truncated = True
+            for entry in listing["entries"]:
+                rel = ("" if folder in ("", ".") else folder.rstrip("/") + "/") + entry["name"]
+                if entry["type"] == "directory":
+                    if len(pending) + scanned_dirs < 200:
+                        pending.append(rel)
+                    else:
+                        truncated = True
+                    continue
+                if not entry.get("readable"):
+                    continue
+                scanned_files += 1
+                size = entry.get("size") or 0
+                if scanned_bytes + size > 8 * 1024 * 1024:
+                    truncated = True
+                    return {"project_id": listing["project_id"], "query": query,
+                            "results": results, "scanned_files": scanned_files - 1,
+                            "scanned_bytes": scanned_bytes, "truncated": True}
+                try:
+                    data = self.workspace_read(project_id, rel)
+                except ProjectError:
+                    continue
+                scanned_bytes += data["size"]
+                for line_number, line in enumerate(data["content"].splitlines(), 1):
+                    if needle in line.casefold():
+                        results.append({"path": rel, "line": line_number,
+                                        "preview": line[:240]})
+                        if len(results) >= 100:
+                            truncated = True
+                            return {"project_id": listing["project_id"], "query": query,
+                                    "results": results, "scanned_files": scanned_files,
+                                    "scanned_bytes": scanned_bytes, "truncated": True}
+        project = self.get(project_id)
+        return {"project_id": project["id"], "query": query, "results": results,
+                "scanned_files": scanned_files, "scanned_bytes": scanned_bytes,
+                "truncated": truncated}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Administración local de proyectos UMA")
     parser.add_argument("--state", default=str(Path.home() / ".uma"))
