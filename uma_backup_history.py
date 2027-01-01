@@ -209,6 +209,52 @@ class BackupHistory:
                 raise BackupHistoryError("La copia está dañada o no supera la verificación SHA-256")
             return data, dict(row)
 
+    def catalog(self, limit=50, offset=0):
+        """Return a bounded, integrity-checked catalog for this project, including deleted paths."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise BackupHistoryError("limit debe estar entre 1 y 100")
+        if type(offset) is not int or not 0 <= offset <= MAX_INDEX_ENTRIES:
+            raise BackupHistoryError("offset fuera de rango")
+        with self.lock:
+            entries = [dict(row) for row in self._load()
+                       if row["project"] == self.project_fingerprint]
+        entries.sort(key=lambda row: (row["created"], row["blob"]), reverse=True)
+        total = len(entries)
+        selected = entries[offset:offset + limit]
+        versions = []
+        verified = damaged = legacy = total_bytes = 0
+        for row in selected:
+            data = self._read_blob(row["blob"], row["size"])
+            valid = data is not None and _digest(data) == row["sha256"]
+            verified += int(valid)
+            damaged += int(not valid)
+            legacy += int(row["operation"] == "legacy" or row["path"] is None)
+            total_bytes += row["size"]
+            path = row["path"]
+            state = "unassociated"
+            if path is not None:
+                target = self.root.joinpath(*PurePosixPath(path).parts)
+                cursor = self.root
+                safe = True
+                for part in PurePosixPath(path).parts:
+                    cursor = cursor / part
+                    if cursor.is_symlink():
+                        safe = False
+                        break
+                if safe:
+                    state = "present" if target.is_file() else "deleted"
+                else:
+                    state = "unavailable"
+            versions.append({"id": row["blob"], "path": path, "operation": row["operation"],
+                             "created": row["created"], "size": row["size"],
+                             "sha256": row["sha256"], "integrity": "ok" if valid else "failed",
+                             "current_state": state})
+        return {"versions": versions, "count": total, "offset": offset,
+                "next_offset": offset + len(selected) if offset + len(selected) < total else None,
+                "page_count": len(versions),
+                "page_stats": {"verified": verified, "damaged": damaged,
+                               "legacy_or_unassociated": legacy, "bytes": total_bytes}}
+
     def history(self, relative_path, limit=20):
         path = self._safe_relative(relative_path)
         if type(limit) is not int or not 1 <= limit <= MAX_HISTORY_LIMIT:
