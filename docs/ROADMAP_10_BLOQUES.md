@@ -131,7 +131,7 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 - La API de terminal es independiente del Agent Bridge. La shell interactiva pertenece al operador y no se comparte con agentes.
 - Se añadieron pruebas reales de redimensionamiento PTY y privacidad del historial de metadatos. La compilación Android ahora también se dispara cuando cambia cualquier módulo Python raíz o el runtime Python empaquetado.
 - El flujo Android #49 (commit `b01dd0eb8cf50d1e19a5da871e9093192a6a2e23`) terminó correctamente: APK generado, runtime Python 3.14, imports del núcleo, subprocess, PTY Python y servidor Operations Studio listos en emulador.
-- Los cambios posteriores están en el commit `df415a84dea095cd4fa2c40435f712ab7a625c02`. En el momento de esta actualización, Agent Tests #544 y Android APK #51 están ejecutándose.
+- Los cambios posteriores están en el commit `df415a84dea095cd4fa2c40435f712ab7a625c02`. Agent Tests #544 terminó correctamente en Python 3.9, 3.11 y 3.14; `test_uma_terminal.py` pasó con 27 pruebas. Android APK #51 compiló y subió el artefacto; el smoke test del emulador continúa en ejecución.
 
 ### Plataforma Android
 
