@@ -130,8 +130,10 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 - Al recuperar metadatos de sesiones que seguían marcadas como activas tras una interrupción, se muestran como `interrupted`; no se reconstruyen procesos que ya no existen.
 - La API de terminal es independiente del Agent Bridge. La shell interactiva pertenece al operador y no se comparte con agentes.
 - Se añadieron pruebas reales de redimensionamiento PTY y privacidad del historial de metadatos. La compilación Android ahora también se dispara cuando cambia cualquier módulo Python raíz o el runtime Python empaquetado.
+- La UI usa decodificación UTF-8 incremental por sesión para evitar corromper caracteres cuando un carácter multibyte queda dividido entre lecturas PTY; al borrar una sesión limpia su buffer, cursor y decodificador en memoria.
+- El renombrado también admite sesiones históricas o interrumpidas después de reiniciar el gestor, sin reabrir ni simular sus procesos. La suite `test_uma_terminal.py` contiene 29 pruebas y pasó completa en Python 3.9, 3.11 y 3.14 (Agent Tests #547, commit `dd40259ff98ae3d0f0bf3787ffff049f82b6fbb3`). La compilación web #336 también pasó.
 - El flujo Android #49 (commit `b01dd0eb8cf50d1e19a5da871e9093192a6a2e23`) terminó correctamente: APK generado, runtime Python 3.14, imports del núcleo, subprocess, PTY Python y servidor Operations Studio listos en emulador.
-- Los cambios posteriores están en el commit `df415a84dea095cd4fa2c40435f712ab7a625c02`. Agent Tests #544 terminó correctamente en Python 3.9, 3.11 y 3.14; `test_uma_terminal.py` pasó con 27 pruebas. Android APK #51 compiló y subió el artefacto; el smoke test del emulador continúa en ejecución.
+- El smoke test Android #51 terminó correctamente en emulador: runtime Python 3.14.8, imports del núcleo, subprocess, PTY Python y servidor Operations Studio listos. El resultado corresponde a emulador, no a una validación en hardware Samsung.
 
 ### Plataforma Android
 
@@ -144,8 +146,9 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 
 - Instalar y probar el APK en el Samsung real: arranque, teclado, xterm, entrada/salida interactiva, cambio de orientación, redimensionamiento, varias sesiones, detener/cerrar, reinicio y comportamiento sin conexión.
 - Verificar la experiencia web en Brave Android y corregir cualquier fallo visual o de interacción encontrado.
-- Ejecutar y revisar los resultados finales de Agent Tests #544 y Android APK #51.
+- Verificar el resultado final de Android APK #55, que incluye los últimos cambios de terminal y gestor de sesiones.
 - Completar una auditoría integrada de seguridad, límites de memoria/procesos, ciclo de vida Android y recuperación antes de declarar aceptados los bloques 1 y 2.
+- Validar en el Samsung real la decodificación de salida UTF-8, renombrado de sesiones recuperadas y gestión de varias terminales.
 - Ejecutar el segundo diagnóstico general del núcleo antes de instalar o conectar tecnologías y proveedores externos.
 - Mantener UMA Companion como integración opcional; no exponer herramientas reales hasta terminar la auditoría y el emparejamiento autorizado.
 - No se ha hecho merge a `main`, no se ha desplegado una versión final y el diseño/logo definitivo siguen pendientes de revisión con el usuario.
