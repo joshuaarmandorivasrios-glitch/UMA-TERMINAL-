@@ -37,6 +37,11 @@ def tool_catalog():
          "inputSchema": {"type": "object", "required": ["path"],
                          "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 1024}},
                          "additionalProperties": False}},
+        {"name": "uma_workspace_history", "description": "Consultar versiones de backup verificadas de un archivo del workspace autorizado; solo lectura, no restaura.",
+         "inputSchema": {"type": "object", "required": ["path"],
+                         "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 1024},
+                                        "limit": {"type": "integer", "minimum": 1, "maximum": 50}},
+                         "additionalProperties": False}},
         {"name": "uma_submit_job", "description": "Proponer un trabajo UMA. Escrituras, borrados y ejecución quedan esperando aprobación humana local.",
          "inputSchema": {"type": "object", "required": ["title", "steps"],
                          "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 200},
@@ -75,6 +80,14 @@ def call_tool(name, arguments, bridge_call):
         if not isinstance(path, str) or not path or len(path) > 1024:
             raise ValueError("path no válido")
         result = bridge_call("GET", "/v1/workspace/read?" + urllib.parse.urlencode({"path": path}))
+    elif name == "uma_workspace_history":
+        path = arguments.get("path")
+        limit = arguments.get("limit", 20)
+        if not isinstance(path, str) or not path or len(path) > 1024:
+            raise ValueError("path no válido")
+        if type(limit) is not int or not 1 <= limit <= 50:
+            raise ValueError("limit debe estar entre 1 y 50")
+        result = bridge_call("GET", "/v1/workspace/history?" + urllib.parse.urlencode({"path": path, "limit": limit}))
     elif name == "uma_submit_job":
         title, steps = arguments.get("title"), arguments.get("steps")
         if not isinstance(title, str) or not title.strip() or len(title) > 200:
