@@ -41,7 +41,7 @@ def self_test(state_dir: str) -> str:
     try:
         probe = subprocess.run(
             ["/system/bin/sh", "-c", "printf UMA_ANDROID_SUBPROCESS_OK"],
-            capture_output=True, text=True, timeout=5, check=False,
+            capture_output=True, text=True, timeout=20, check=False,
         )
         process_ok = probe.returncode == 0 and probe.stdout.strip() == "UMA_ANDROID_SUBPROCESS_OK"
         if not process_ok:
