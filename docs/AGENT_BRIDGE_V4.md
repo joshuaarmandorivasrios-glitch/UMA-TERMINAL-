@@ -115,3 +115,10 @@ El registro local de automatizaciones se abre mediante descriptor, con rechazo d
 ### Restauración de versiones del Workspace
 
 restore es una operación mutante y siempre requiere aprobación local. Su paso contiene path, backup_id y expected_sha256. El motor solo restaura blobs del índice verificable ligados al mismo proyecto y ruta, y rechaza copias legacy, corruptas, cruzadas o no asociadas. Si el archivo destino existe, expected_sha256 debe coincidir con su contenido actual; el runtime respalda ese contenido antes de reemplazarlo. Para recuperar un archivo eliminado, el hash esperado debe ser vacío y la carpeta padre debe existir. La consola web solo puede crear la solicitud de trabajo: la aprobación se realiza desde Termux y nunca se entrega al navegador ni a un agente remoto.
+
+
+### Catálogo de recuperación del proyecto
+
+GET /v1/workspace/recovery?limit=50&offset=0 devuelve un catálogo paginado ligado al proyecto configurado. Incluye ruta relativa original, identificador opaco, operación, timestamp, tamaño, SHA-256, integridad y estado de la ruta (present, deleted, unavailable o unassociated). La respuesta incluye storage_health con conteos de blobs indexados, faltantes/no regulares, huérfanos y entradas inseguras. La inspección es de solo lectura y no sigue enlaces simbólicos ni elimina archivos.
+
+MCP expone uma_workspace_recovery como herramienta GET de solo lectura. Las propuestas restore siguen pasando por POST /v1/jobs y requieren aprobación humana local; no existe endpoint de aprobación remota.
