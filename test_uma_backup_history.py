@@ -114,5 +114,37 @@ class BackupHistoryTests(unittest.TestCase):
             self.history.restore_data(name, "main.py")
 
 
+    def test_catalog_includes_deleted_paths_and_reports_integrity(self):
+        old_name = "100-0123456789abcdef-file.blob"
+        deleted_name = "101-1123456789abcdef-file.blob"
+        damaged_name = "102-2123456789abcdef-file.blob"
+        self.store(old_name, "src/keep.py", b"old")
+        self.store(deleted_name, "src/deleted.py", b"deleted", "delete")
+        self.store(damaged_name, "src/damaged.py", b"original")
+        (self.backups / damaged_name).write_bytes(b"tampered")
+        (self.root / "src").mkdir()
+        (self.root / "src/keep.py").write_bytes(b"current")
+        catalog = self.history.catalog(limit=2, offset=0)
+        self.assertEqual(catalog["count"], 3)
+        self.assertEqual(catalog["page_count"], 2)
+        self.assertIsNotNone(catalog["next_offset"])
+        rows = {row["path"]: row for row in catalog["versions"]}
+        self.assertIn(rows["src/deleted.py"]["current_state"], ("deleted", "unavailable"))
+        second = self.history.catalog(limit=2, offset=2)
+        damaged = second["versions"][0]
+        self.assertEqual(damaged["integrity"], "failed")
+        self.assertEqual(damaged["current_state"], "deleted")
+
+    def test_catalog_is_project_scoped_bounded_and_includes_legacy_as_unassociated(self):
+        self.store("100-0123456789abcdef-file.blob", None, b"legacy", "legacy")
+        catalog = self.history.catalog(limit=10, offset=0)
+        self.assertEqual(catalog["count"], 1)
+        self.assertEqual(catalog["versions"][0]["current_state"], "unassociated")
+        with self.assertRaises(BackupHistoryError):
+            self.history.catalog(limit=101)
+        with self.assertRaises(BackupHistoryError):
+            self.history.catalog(offset=10001)
+
+
 if __name__ == "__main__":
     unittest.main()
