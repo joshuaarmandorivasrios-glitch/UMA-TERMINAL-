@@ -112,6 +112,7 @@ The result contains policy settings, dry-run/deletion flags, candidate and prote
 
 - [x] Document exact retention semantics and explicitly state that deletion is disabled.
 - [x] Correct stale CI references using verified Agent Bridge #612 and Operations Studio #355.
-- [ ] Run Android Debug APK build and emulator PTY smoke test (run #127 in progress; Agent Bridge and Operations Studio checks passed).
+- [x] Build Android Debug APK #127 and upload artifact (21,689,196 bytes); Agent Bridge #612 and Operations Studio #355 passed.
+- [ ] Finish emulator PTY smoke test for run #127 (still in progress at last verification).
 - [x] Review the branch divergence and keep `main` untouched; no merge/rebase/cherry-pick.
 - [ ] Report the verified cumulative progress score and graph after Android build/smoke status is known. Physical Samsung validation remains separate until the user installs and tests the APK.
