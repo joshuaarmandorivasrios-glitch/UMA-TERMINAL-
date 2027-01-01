@@ -55,6 +55,8 @@ class FakeBridge:
             ]}
         if path.startswith("/v1/workspace/read"):
             return {"path": "src/main.py", "content": "print('UMA')", "sha256": "a" * 64}
+        if path.startswith("/v1/workspace/history"):
+            return {"path": "main.py", "versions": [], "count": 0}
         if path.startswith("/v1/events"):
             return {"events": [{
                 "time": 102.0,
