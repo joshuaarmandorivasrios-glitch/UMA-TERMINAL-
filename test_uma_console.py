@@ -57,6 +57,12 @@ class FakeBridge:
             return {"path": "src/main.py", "content": "print('UMA')", "sha256": "a" * 64}
         if path.startswith("/v1/workspace/history"):
             return {"path": "main.py", "versions": [], "count": 0}
+        if path.startswith("/v1/workspace/recovery"):
+            return {"versions": [{"id": "100-0123456789abcdef-file.blob", "path": "deleted.py",
+                                  "operation": "delete", "created": 100.0, "size": 4,
+                                  "sha256": "a" * 64, "integrity": "ok", "current_state": "deleted"}],
+                    "count": 1, "offset": 0, "next_offset": None, "page_count": 1,
+                    "page_stats": {"verified": 1, "damaged": 0, "legacy_or_unassociated": 0, "bytes": 4}}
         if path.startswith("/v1/events"):
             return {"events": [{
                 "time": 102.0,
@@ -638,6 +644,18 @@ class ConsoleTests(unittest.TestCase):
             secure_server.server_close()
             thread.join(timeout=2)
 
+
+    def test_workspace_recovery_catalog_requires_matching_project_and_is_read_only(self):
+        query = "?project_id=" + self.project["id"] + "&limit=20&offset=0"
+        status, raw = self.request("/api/workspace/recovery" + query)
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        data = json.loads(raw)
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["versions"][0]["path"], "deleted.py")
+        self.assertEqual(data["versions"][0]["current_state"], "deleted")
+        self.bridge.project_fingerprint = "wrong"
+        status, _ = self.request("/api/workspace/recovery" + query)
+        self.assertEqual(status, 409)
 
     def test_workspace_restore_submits_approved_job_without_browser_write(self):
         headers = {"Origin": self.url, "Content-Type": "application/json"}
