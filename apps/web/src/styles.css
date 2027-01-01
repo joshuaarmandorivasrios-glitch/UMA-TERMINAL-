@@ -196,3 +196,66 @@
 .workspace-save-bar>span{flex:1;min-width:180px;color:var(--muted);font-size:9px;line-height:1.45}
 .workspace-save-bar button{white-space:nowrap}
 @media(max-width:760px){.editor-code-view{max-height:52vh;min-height:280px}.workspace-editor{min-height:280px;padding-left:8px;padding-right:8px;font-size:8px}.workspace-save-bar{align-items:stretch}.workspace-save-bar>span{flex-basis:100%}.workspace-save-bar button{flex:1;justify-content:center}}
+
+
+/* Read-only backup retention preview */
+.workspace-retention {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--line, #dce3ea);
+  border-radius: 12px;
+  background: var(--panel-muted, rgba(127, 145, 164, 0.06));
+}
+.workspace-retention-head,
+.workspace-retention-controls,
+.workspace-retention-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.workspace-retention-head span {
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted, #64748b);
+}
+.workspace-retention-controls label {
+  display: grid;
+  gap: 5px;
+  min-width: 150px;
+  font-size: 12px;
+  color: var(--muted, #64748b);
+}
+.workspace-retention-controls input {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--line, #dce3ea);
+  border-radius: 8px;
+  background: var(--panel, #fff);
+  color: inherit;
+}
+.workspace-retention-result {
+  justify-content: flex-start;
+}
+.workspace-retention-result > div {
+  display: grid;
+  gap: 3px;
+  min-width: 120px;
+}
+.workspace-retention-result > div b {
+  font-size: 20px;
+}
+.workspace-retention-result > div small,
+.workspace-retention-result > p {
+  color: var(--muted, #64748b);
+  font-size: 12px;
+}
+.workspace-retention-result > p {
+  flex-basis: 100%;
+  margin: 0;
+}
