@@ -284,6 +284,28 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertFalse((self.root / "nested/deep/file.txt").exists())
         self.assertTrue((self.state / "agent-backups" / deleted["backup"]).is_file())
 
+    def test_backup_history_tracks_project_path_operation_and_integrity(self):
+        self.runtime._execute({"op": "write", "path": "src/main.py", "text": "primero"})
+        digest = hashlib.sha256(b"primero").hexdigest()
+        self.runtime._execute({"op": "write", "path": "src/main.py", "text": "segundo",
+                               "expected_sha256": digest})
+        history = self.runtime.workspace_backup_history("src/main.py")
+        self.assertEqual(history["count"], 1)
+        self.assertEqual(history["versions"][0]["path"], "src/main.py")
+        self.assertEqual(history["versions"][0]["operation"], "overwrite")
+        self.assertEqual(history["versions"][0]["integrity"], "ok")
+        self.runtime._execute({"op": "delete", "path": "src/main.py"})
+        history = self.runtime.workspace_backup_history("src/main.py")
+        self.assertEqual(history["count"], 2)
+        self.assertEqual({row["operation"] for row in history["versions"]}, {"overwrite", "delete"})
+        self.assertTrue(all(row["integrity"] == "ok" for row in history["versions"]))
+
+    def test_backup_history_rejects_unsafe_path_and_bad_limit(self):
+        with self.assertRaises(AgentError):
+            self.runtime.workspace_backup_history("../outside")
+        with self.assertRaises(AgentError):
+            self.runtime.workspace_backup_history("file.txt", 51)
+
     def test_secure_write_and_delete_reject_symlink_targets_and_parents(self):
         outside = Path(self.tmp.name) / "outside.txt"
         outside.write_text("no tocar", encoding="utf-8")
