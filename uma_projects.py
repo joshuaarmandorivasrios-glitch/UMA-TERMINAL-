@@ -392,7 +392,7 @@ class ProjectRegistry:
         if not isinstance(query, str):
             raise ProjectError("Texto de búsqueda no válido")
         query = query.strip()
-        if not query or len(query) > 200 or "\\0" in query:
+        if not query or len(query) > 200 or "\0" in query:
             raise ProjectError("La búsqueda debe tener entre 1 y 200 caracteres")
         self._safe_path(self.get(project_id), relative)
         pending = [relative or "."]
