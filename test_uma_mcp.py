@@ -32,6 +32,18 @@ class McpAdapterTests(unittest.TestCase):
         self.assertEqual(self.calls[0][0], "GET")
         self.assertIn("/v1/workspace/read?", self.calls[0][1])
 
+    def test_workspace_history_tool_is_read_only_and_bounded(self):
+        result = call_tool("uma_workspace_history", {"path": "src/main.py", "limit": 7}, self.bridge)
+        self.assertFalse(result["isError"])
+        self.assertEqual(self.calls[0][0], "GET")
+        self.assertIn("/v1/workspace/history?", self.calls[0][1])
+        self.assertIn("limit=7", self.calls[0][1])
+        self.assertIsNone(self.calls[0][2])
+        with self.assertRaises(ValueError):
+            call_tool("uma_workspace_history", {"path": "../secret"}, self.bridge)
+        with self.assertRaises(ValueError):
+            call_tool("uma_workspace_history", {"path": "file", "limit": 51}, self.bridge)
+
     def test_mutating_job_is_submitted_without_human_token(self):
         handle_message({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
                         "params": {"name": "uma_submit_job", "arguments": {
