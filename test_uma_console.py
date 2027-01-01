@@ -63,6 +63,13 @@ class FakeBridge:
                                   "sha256": "a" * 64, "integrity": "ok", "current_state": "deleted"}],
                     "count": 1, "offset": 0, "next_offset": None, "page_count": 1,
                     "page_stats": {"verified": 1, "damaged": 0, "legacy_or_unassociated": 0, "bytes": 4}}
+        if path.startswith("/v1/workspace/retention/preview"):
+            return {"dry_run": True, "deletion_enabled": False, "candidate_count": 0,
+                    "candidate_bytes": 0, "protected_count": 1, "protected_bytes": 4,
+                    "candidates": [], "candidates_truncated": False,
+                    "excluded": {"legacy_or_unassociated": 0, "missing_or_nonregular": 0,
+                                 "integrity_failed": 0, "younger_than_threshold": 0},
+                    "policy": {"keep_latest_per_path": 5, "older_than_days": 30}}
         if path.startswith("/v1/events"):
             return {"events": [{
                 "time": 102.0,
@@ -656,6 +663,26 @@ class ConsoleTests(unittest.TestCase):
         self.bridge.project_fingerprint = "wrong"
         status, _ = self.request("/api/workspace/recovery" + query)
         self.assertEqual(status, 409)
+
+    def test_workspace_retention_preview_requires_matching_project_and_is_read_only(self):
+        query = ("?project_id=" + self.project["id"]
+                 + "&keep_latest_per_path=3&older_than_days=45")
+        status, raw = self.request("/api/workspace/retention/preview" + query)
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        data = json.loads(raw)
+        self.assertTrue(data["dry_run"])
+        self.assertFalse(data["deletion_enabled"])
+        self.assertEqual(data["protected_count"], 1)
+        self.bridge.project_fingerprint = "wrong"
+        status, _ = self.request("/api/workspace/retention/preview" + query)
+        self.assertEqual(status, 409)
+        self.bridge.project_fingerprint = hashlib.sha256(
+            str(Path(self.project["path"]).resolve()).encode("utf-8")
+        ).hexdigest()
+        status, _ = self.request(
+            "/api/workspace/retention/preview?project_id=" + self.project["id"]
+            + "&keep_latest_per_path=101")
+        self.assertEqual(status, 400)
 
     def test_workspace_restore_submits_approved_job_without_browser_write(self):
         headers = {"Origin": self.url, "Content-Type": "application/json"}
