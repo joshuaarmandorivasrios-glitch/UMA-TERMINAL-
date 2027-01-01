@@ -232,3 +232,23 @@ Validación observada:
 - Android Debug APK #80: compilación y smoke test de emulador todavía en curso al redactar esta actualización. No equivale a prueba en Samsung físico.
 
 La implementación no habilita todavía restauración, limpieza automática de blobs, ni historial de archivos eliminados desde una vista global. Estas son tareas pendientes explícitas.
+
+
+## Restauración de versiones del Workspace — implementación en validación — 01-01-2027
+
+Se añadió el flujo de restauración como trabajo local aprobable:
+
+- BackupHistory.restore_data() solo devuelve bytes cuando el identificador opaco coincide exactamente con un único registro del proyecto y ruta actuales, la operación original fue overwrite o delete, y el blob supera la comprobación de tamaño y SHA-256. Los backups legacy sin asociación quedan excluidos.
+- AgentRuntime admite restore como operación mutante; exige aprobación local de un solo uso, valida ruta/identificador/hash esperado y escribe mediante el reemplazo atómico ya usado por el Workspace.
+- Si el archivo existe, se exige su SHA-256 actual y se crea un backup de la versión reemplazada antes de restaurar. Si fue eliminado, solo se permite recrearlo con expected_sha256 vacío y carpeta padre existente.
+- Agent Bridge conserva el flujo genérico de trabajos; la consola POST /api/workspace/restore solo crea una solicitud y verifica proyecto, origen local, ruta y estado del archivo. El navegador nunca recibe el token de aprobación ni escribe directamente.
+- Operations Studio muestra la acción Restaurar esta versión solo para copias íntegras; bloquea la acción si el editor tiene cambios sin guardar o hay otro trabajo pendiente. Tras completar el trabajo, vuelve a leer el archivo y refresca el historial.
+- Se añadieron pruebas de restauración vinculada a proyecto/ruta, corrupción de blobs, exclusión de legacy, aprobación obligatoria, hash obsoleto, respaldo de la versión actual y recuperación de archivo eliminado.
+
+Validación en curso para el commit candidato 64fe8a10b5a58ee0a710de6dc73ba0416013b3c6:
+- Operations Studio Checks #347: éxito.
+- Agent Bridge Tests #579: matriz Python 3.9/3.11/3.14 en ejecución; Python 3.11 ya pasó runtime, consola, backup e historial.
+- Android Debug APK #88: compilación en ejecución. La prueba de emulador aún no ha concluido.
+- No se ha validado todavía en el Samsung físico. La restauración no se considera aceptada hasta completar CI y prueba real.
+
+Pendientes explícitos: recuperación global de archivos eliminados sin seleccionarlos desde el explorador, política de retención/limpieza segura, revisión de concurrencia y auditoría integrada, y prueba física en Samsung.
