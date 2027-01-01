@@ -333,7 +333,7 @@ class TerminalManagerTests(unittest.TestCase):
     def test_terminal_commands_and_output_are_not_persisted_in_session_metadata(self):
         session = self.manager.create(title="Privacidad")
         marker = "UMA_PRIVATE_TERMINAL_CONTENT_7F3A91"
-        self.manager.write(session["id"], "echo " + marker + "\\r")
+        self.manager.write(session["id"], "echo " + marker + "\r")
         output = b""
         cursor = 0
         deadline = time.time() + 5
