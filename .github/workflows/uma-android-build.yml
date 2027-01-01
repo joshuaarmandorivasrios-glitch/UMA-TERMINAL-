@@ -6,6 +6,7 @@ on:
       - feat/uma-complete-dev-terminal-v1
     paths:
       - "android/app/**"
+      - "android/smoke-test-pty.sh"
       - "agent_runtime.py"
       - "uma_audit.py"
       - "android/build.gradle"
