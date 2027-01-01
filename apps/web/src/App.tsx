@@ -721,7 +721,10 @@ export default function App() {
                   {workspaceRetentionPreview && <div className="workspace-retention-result">
                     <div><b>{workspaceRetentionPreview.candidate_count}</b><small>Candidatas · {formatBytes(workspaceRetentionPreview.candidate_bytes)}</small></div>
                     <div><b>{workspaceRetentionPreview.protected_count}</b><small>Protegidas · {formatBytes(workspaceRetentionPreview.protected_bytes)}</small></div>
-                    <div><b>{workspaceRetentionPreview.excluded.integrity_failed + workspaceRetentionPreview.excluded.missing_or_nonregular}</b><small>Excluidas por integridad o ausencia</small></div>
+                    <div><b>{workspaceRetentionPreview.excluded.integrity_failed}</b><small>Integridad fallida</small></div>
+                    <div><b>{workspaceRetentionPreview.excluded.missing_or_nonregular}</b><small>Ausentes/no regulares</small></div>
+                    <div><b>{workspaceRetentionPreview.excluded.legacy_or_unassociated}</b><small>Legacy/sin asociación</small></div>
+                    <div><b>{workspaceRetentionPreview.excluded.younger_than_threshold}</b><small>Aún recientes</small></div>
                     <p>Política: conservar {workspaceRetentionPreview.policy.keep_latest_per_path} por ruta y revisar solo copias con más de {workspaceRetentionPreview.policy.older_than_days} días.</p>
                     {workspaceRetentionPreview.candidates.length > 0 && <div className="workspace-history-list">{workspaceRetentionPreview.candidates.map((candidate) => <div className="workspace-history-item" key={candidate.id}><span><b>{candidate.path}</b><small>{candidate.operation === "delete" ? "Antes de eliminar" : "Antes de sobrescribir"} · {candidate.age_days} días · {formatBytes(candidate.size)}</small></span><span>SHA verificado</span></div>)}</div>}
                     {workspaceRetentionPreview.candidates_truncated && <small>La lista está limitada a 200 candidatas; el total y los bytes corresponden al conjunto completo.</small>}
