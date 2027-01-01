@@ -420,10 +420,18 @@ class TerminalManager:
     def rename(self, sid, title):
         title = self._clean_title(title)
         with self.lock:
-            session = self._get(sid)
-            session["title"] = title
-            session["updated"] = time.time()
-            record = self._record(session)
+            session = self.sessions.get(sid) if isinstance(sid, str) and len(sid) == 32 else None
+            if session is not None:
+                session["title"] = title
+                session["updated"] = time.time()
+                record = self._record(session)
+            else:
+                historical = next((item for item in self.history if item["id"] == sid), None)
+                if historical is None:
+                    raise TerminalError("Sesión no encontrada o interrumpida")
+                record = dict(historical)
+                record["title"] = title
+                record["updated"] = time.time()
             self._upsert_record(record)
             return record
 
