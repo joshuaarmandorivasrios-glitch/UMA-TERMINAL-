@@ -69,3 +69,10 @@ Límites: no representa porcentaje instantáneo de uso de CPU, temperatura, bate
 La rama ya incluye historial verificable y restauración como trabajo que requiere aprobación local. La consola solo solicita el trabajo; el runtime valida proyecto, ruta, blob, integridad y SHA-256 del archivo actual, y respalda el contenido actual antes de reemplazarlo. Los archivos eliminados pueden recrearse desde una versión indexada cuando la carpeta padre sigue existiendo.
 
 Pendiente de aceptación: finalizar el smoke test Android del commit candidato 64fe8a10b5a58ee0a710de6dc73ba0416013b3c6 y probar el APK en el Samsung físico. Todavía no existe una vista global para localizar/restaurar archivos eliminados, ni una política automática de retención/limpieza de blobs. El historial de versiones no debe confundirse con un sistema completo de snapshots del proyecto.
+
+
+## Catálogo de recuperación y salud del almacén — 2027-01-01
+
+La API global de recuperación muestra copias de rutas eliminadas, pero solo ofrece restauración cuando la asociación proyecto/ruta y SHA-256 son válidos y el destino es seguro. El inventario de almacenamiento identifica blobs faltantes/no regulares, archivos huérfanos y entradas inseguras. No se eliminan archivos automáticamente. La retención y limpieza aprobada todavía no están implementadas.
+
+La matriz Agent Bridge #582 pasó en Python 3.9/3.11/3.14 y Operations Studio Checks #350 pasó. Android Debug APK #91 generó y subió el artefacto, pero el smoke test PTY de emulador estaba en curso; Samsung físico aún pendiente.
