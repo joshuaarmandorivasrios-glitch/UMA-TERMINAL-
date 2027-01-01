@@ -47,7 +47,7 @@ function projects(){
  const fileBox=node("div","card");fileBox.append(node("h2","","Explorador de archivos"));
  const search=node("input","");search.type="search";search.id="workspaceSearch";search.placeholder="Filtrar nombres o buscar contenido…";search.setAttribute("aria-label","Buscar nombres o contenido de archivos");
  const crumb=node("div","crumb",state.dir),entries=node("div","list");entries.id="entries";
- const tools=node("div","toolbar");tools.append(button("Actualizar",()=>loadFiles()),search,button("Buscar contenido",searchWorkspace));
+ const tools=node("div","toolbar");const newName=node("input","");newName.id="workspaceNewName";newName.placeholder="Nombre del nuevo elemento";newName.setAttribute("aria-label","Nombre del nuevo archivo o carpeta");tools.append(button("Actualizar",()=>loadFiles()),search,button("Buscar contenido",searchWorkspace),newName,button("Solicitar archivo",()=>createWorkspace("file")),button("Solicitar carpeta",()=>createWorkspace("directory")));
  fileBox.append(tools,crumb,entries);files.append(fileBox);box.append(list,files);
  main.replaceChildren(head("Workspace","Explora y edita archivos de proyectos registrados. Las escrituras requieren aprobación local."),box);
  search.addEventListener("input",()=>{const term=search.value.trim().toLocaleLowerCase();entries.querySelectorAll("[data-file-name]").forEach(row=>{row.hidden=!row.dataset.fileName.toLocaleLowerCase().includes(term)})});
@@ -67,6 +67,15 @@ async function searchWorkspace(){
   if(!d.results?.length)host.append(empty("No se encontraron coincidencias."));
   host.append(node("p","muted small","Archivos revisados: "+d.scanned_files+" · Datos leídos: "+d.scanned_bytes+" bytes"+(d.truncated?" · Búsqueda limitada; refina el texto o la carpeta.":"")));
  }catch(e){host.replaceChildren(empty(e.message))}
+}
+async function createWorkspace(kind){
+ const field=$("#workspaceNewName"),name=field?.value.trim();
+ if(!name)return toast("Escribe el nombre del archivo o carpeta",true);
+ try{
+  const result=await post("/api/workspace/create",{project_id:state.projectId,parent:state.dir,name,kind,text:""});
+  toast("Solicitud "+result.job_id+" creada. Falta aprobación local desde Termux.");
+  field.value="";
+ }catch(e){toast(e.message,true)}
 }
 async function openWorkspaceEditor(path){
  const host=$("#entries");if(!host)return;
