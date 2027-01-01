@@ -241,8 +241,8 @@ class BackupHistory:
                     if cursor.is_symlink():
                         safe = False
                         break
-                if safe:
-                    state = "present" if target.is_file() else "deleted"
+                if safe and target.parent.is_dir():
+                    state = "present" if target.is_file() else ("deleted" if not target.exists() else "unavailable")
                 else:
                     state = "unavailable"
             versions.append({"id": row["blob"], "path": path, "operation": row["operation"],
