@@ -21,6 +21,11 @@ MAX_PROJECTS = 100
 MAX_ENTRIES = 300
 MAX_FILE_BYTES = 256 * 1024
 MAX_REGISTRY_BYTES = 1024 * 1024
+MAX_SEARCH_DIRS = 200
+MAX_SEARCH_FILES = 500
+MAX_SEARCH_BYTES = 8 * 1024 * 1024
+MAX_SEARCH_RESULTS = 100
+MAX_SEARCH_QUERY = 200
 PROTECTED_PARTS = {
     ".git", ".uma", ".ssh", ".aws", ".config", ".gnupg",
     ".npm", ".pki", "keychains", "node_modules", ".venv",
@@ -392,7 +397,7 @@ class ProjectRegistry:
         if not isinstance(query, str):
             raise ProjectError("Texto de búsqueda no válido")
         query = query.strip()
-        if not query or len(query) > 200 or "\0" in query:
+        if not query or len(query) > MAX_SEARCH_QUERY or "\0" in query:
             raise ProjectError("La búsqueda debe tener entre 1 y 200 caracteres")
         self._safe_path(self.get(project_id), relative)
         pending = [relative or "."]
@@ -403,7 +408,7 @@ class ProjectRegistry:
         truncated = False
         needle = query.casefold()
         while pending:
-            if scanned_dirs >= 200 or scanned_files >= 500 or scanned_bytes >= 8 * 1024 * 1024:
+            if scanned_dirs >= MAX_SEARCH_DIRS or scanned_files >= MAX_SEARCH_FILES or scanned_bytes >= MAX_SEARCH_BYTES:
                 truncated = True
                 break
             folder = pending.pop()
@@ -414,7 +419,7 @@ class ProjectRegistry:
             for entry in listing["entries"]:
                 rel = ("" if folder in ("", ".") else folder.rstrip("/") + "/") + entry["name"]
                 if entry["type"] == "directory":
-                    if len(pending) + scanned_dirs < 200:
+                    if len(pending) + scanned_dirs < MAX_SEARCH_DIRS:
                         pending.append(rel)
                     else:
                         truncated = True
@@ -423,7 +428,7 @@ class ProjectRegistry:
                     continue
                 scanned_files += 1
                 size = entry.get("size") or 0
-                if scanned_bytes + size > 8 * 1024 * 1024:
+                if scanned_bytes + size > MAX_SEARCH_BYTES:
                     truncated = True
                     return {"project_id": listing["project_id"], "query": query,
                             "results": results, "scanned_files": scanned_files - 1,
@@ -437,7 +442,7 @@ class ProjectRegistry:
                     if needle in line.casefold():
                         results.append({"path": rel, "line": line_number,
                                         "preview": line[:240]})
-                        if len(results) >= 100:
+                        if len(results) >= MAX_SEARCH_RESULTS:
                             truncated = True
                             return {"project_id": listing["project_id"], "query": query,
                                     "results": results, "scanned_files": scanned_files,
