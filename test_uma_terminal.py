@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from uma_terminal import MAX_BUFFER, TerminalManager, TerminalError
+from uma_terminal import MAX_BUFFER, MAX_READ, TerminalManager, TerminalError
 from uma_projects import ProjectRegistry
 
 
@@ -348,6 +348,22 @@ class TerminalManagerTests(unittest.TestCase):
         metadata = (self.state / "sessions.json").read_text(encoding="utf-8")
         self.assertNotIn(marker, metadata)
         self.assertNotIn("echo " + marker, metadata)
+
+    def test_read_preserves_raw_utf8_bytes_across_chunk_boundary(self):
+        session = self.manager.create(title="UTF-8")
+        self.manager.stop(session["id"])
+        payload = b"A" * (MAX_READ - 1) + "ñ".encode("utf-8") + b"Z"
+        with self.manager.lock:
+            current = self.manager.sessions[session["id"]]
+            current["buffer"] = bytearray(payload)
+            current["base"] = 0
+        first = self.manager.read(session["id"], 0)
+        second = self.manager.read(session["id"], first["offset"])
+        combined = base64.b64decode(first["data"]) + base64.b64decode(second["data"])
+        self.assertEqual(combined, payload)
+        self.assertEqual(base64.b64decode(first["data"])[-1:], "ñ".encode("utf-8")[:1])
+        self.assertEqual(base64.b64decode(second["data"])[:1], "ñ".encode("utf-8")[1:])
+
 
 if __name__ == "__main__":
     unittest.main()
