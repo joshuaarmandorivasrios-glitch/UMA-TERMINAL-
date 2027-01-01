@@ -249,6 +249,19 @@ class BackupHistoryTests(unittest.TestCase):
                 with self.assertRaises(BackupHistoryError):
                     self.history.retention_preview(**kwargs)
 
+    def test_retention_preview_bounds_candidate_metadata(self):
+        with patch("uma_backup_history.time.time", side_effect=range(1, 206)):
+            for index in range(205):
+                name = "%d-%016x-many.blob" % (index + 1, index)
+                self.store(name, "src/many.py", b"version")
+        preview = self.history.retention_preview(
+            keep_latest_per_path=1, older_than_days=1, now=100 * 86400
+        )
+        self.assertEqual(preview["candidate_count"], 204)
+        self.assertEqual(len(preview["candidates"]), 200)
+        self.assertTrue(preview["candidates_truncated"])
+        self.assertEqual(preview["protected_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
