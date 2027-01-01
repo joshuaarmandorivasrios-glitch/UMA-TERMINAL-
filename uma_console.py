@@ -412,6 +412,18 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(200, projects.workspace_list(project_id, relative))
                 except ProjectError:
                     return self._json(400, {"error": "No se pudo listar esa carpeta"})
+            if parsed.path == "/api/workspace/search":
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    relative = query.get("path", ["."])[0]
+                    project_id = query.get("project_id", [None])[0]
+                    term = query.get("q", [""])[0]
+                    if projects is None:
+                        return self._json(503, {"error": "Registro de proyectos no disponible"})
+                    projects.refresh()
+                    return self._json(200, projects.workspace_search(project_id, term, relative))
+                except ProjectError:
+                    return self._json(400, {"error": "No se pudo completar la búsqueda; revisa el texto y los límites"})
             if parsed.path == "/api/workspace/read":
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
