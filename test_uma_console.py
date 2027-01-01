@@ -639,5 +639,37 @@ class ConsoleTests(unittest.TestCase):
             thread.join(timeout=2)
 
 
+    def test_workspace_restore_submits_approved_job_without_browser_write(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        original = b"print('real project')"
+        digest = hashlib.sha256(original).hexdigest()
+        status, raw = self.request(
+            "/api/workspace/restore", "POST", headers,
+            {"project_id": self.project["id"], "path": "main.py",
+             "backup_id": "100-0123456789abcdef-main.blob", "expected_sha256": digest}
+        )
+        self.assertEqual(status, 202, raw.decode("utf-8"))
+        result = json.loads(raw)
+        self.assertTrue(result["approval_required"])
+        self.assertEqual(result["job_id"], "b" * 24)
+        self.assertEqual((self.project_root / "main.py").read_bytes(), original)
+        step = self.bridge.submissions[-1]["steps"][0]
+        self.assertEqual(step["op"], "restore")
+        self.assertEqual(step["backup_id"], "100-0123456789abcdef-main.blob")
+
+    def test_workspace_restore_rejects_wrong_project_binding_and_stale_hash(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        payload = {"project_id": self.project["id"], "path": "main.py",
+                   "backup_id": "100-0123456789abcdef-main.blob",
+                   "expected_sha256": hashlib.sha256(b"print('real project')").hexdigest()}
+        self.bridge.project_fingerprint = "wrong"
+        status, _ = self.request("/api/workspace/restore", "POST", headers, payload)
+        self.assertEqual(status, 409)
+        self.bridge.project_fingerprint = hashlib.sha256(str(self.project_root.resolve()).encode("utf-8")).hexdigest()
+        payload["expected_sha256"] = "0" * 64
+        status, _ = self.request("/api/workspace/restore", "POST", headers, payload)
+        self.assertEqual(status, 409)
+        self.assertEqual(self.bridge.submissions, [])
+
 if __name__ == "__main__":
     unittest.main()
