@@ -522,7 +522,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             parsed = urllib.parse.urlsplit(self.path)
             cancel_match = re.fullmatch(r"/api/jobs/([a-f0-9]{24})/cancel", parsed.path)
             if (parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active"
-                    or parsed.path == "/api/diagnostics/report" or parsed.path in ("/api/workspace/write", "/api/workspace/create")
+                    or parsed.path == "/api/diagnostics/report" or parsed.path in ("/api/workspace/write", "/api/workspace/create", "/api/workspace/restore")
                     or cancel_match):
                 origin = self.headers.get("Origin", "")
                 host = self.headers.get("Host", "")
@@ -597,6 +597,73 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                             "job_id": job_id, "status": str(job.get("status")),
                             "approval_required": True,
                             "message": "Solicitud creada. Debes aprobar la escritura desde Termux."
+                        })
+                    if parsed.path == "/api/workspace/restore":
+                        if projects is None:
+                            return self._json(503, {"error": "Registro de proyectos no disponible"})
+                        project_id = data.get("project_id")
+                        relative = data.get("path")
+                        backup_id = data.get("backup_id")
+                        expected = data.get("expected_sha256", "")
+                        if (not isinstance(project_id, str) or not isinstance(relative, str)
+                                or not relative or len(relative) > 1024 or "\\x00" in relative
+                                or "\\\\" in relative or Path(relative).is_absolute()
+                                or any(part in ("", ".", "..") for part in relative.split("/"))
+                                or not isinstance(backup_id, str) or len(backup_id) > 300
+                                or not re.fullmatch(r"[0-9]+-[0-9a-f]{16}-.{1,255}", backup_id)
+                                or not isinstance(expected, str)
+                                or (expected and not re.fullmatch(r"[0-9a-f]{64}", expected))):
+                            return self._json(400, {"error": "Datos de restauración no válidos"})
+                        try:
+                            projects.refresh()
+                            project = projects.get(project_id)
+                            root = Path(project["path"]).expanduser().resolve()
+                            target = root.joinpath(*relative.split("/"))
+                            cursor = root
+                            for part in relative.split("/"):
+                                cursor = cursor / part
+                                if cursor.is_symlink():
+                                    return self._json(400, {"error": "No se permiten enlaces simbólicos"})
+                            if not target.parent.is_dir():
+                                return self._json(400, {"error": "La carpeta de destino ya no existe"})
+                            if target.exists():
+                                if target.is_symlink() or not target.is_file():
+                                    return self._json(400, {"error": "El destino no es un archivo regular"})
+                                current = projects.workspace_read(project_id, relative)
+                                if not expected or current.get("sha256") != expected:
+                                    return self._json(409, {"error": "El archivo cambió. Vuelve a cargarlo antes de restaurar."})
+                            elif expected:
+                                return self._json(409, {"error": "El archivo ya no existe. Actualiza el editor antes de restaurar."})
+                        except ProjectError:
+                            return self._json(400, {"error": "No se pudo verificar el proyecto o la ruta"})
+                        try:
+                            health = bridge.get("/health")
+                        except RuntimeError:
+                            return self._json(503, {"error": "Agent Bridge no disponible; no se creó ninguna solicitud"})
+                        project_fingerprint = __import__("hashlib").sha256(
+                            str(root).encode("utf-8")
+                        ).hexdigest()
+                        if health.get("project_fingerprint") != project_fingerprint:
+                            return self._json(409, {"error": "Agent Bridge está vinculado a otro proyecto"})
+                        try:
+                            submitted = bridge.post("/v1/jobs", {
+                                "title": "Restaurar versión de " + relative[:120],
+                                "steps": [{
+                                    "op": "restore", "path": relative, "backup_id": backup_id,
+                                    "expected_sha256": expected
+                                }]
+                            })
+                        except RuntimeError:
+                            return self._json(503, {"error": "No se pudo crear la solicitud de restauración"})
+                        job = submitted.get("job", {})
+                        job_id = job.get("id")
+                        if (not isinstance(job_id, str) or len(job_id) != 24
+                                or job.get("status") not in ("queued", "approval_required")):
+                            return self._json(502, {"error": "El motor no confirmó la solicitud; revisa la cola local"})
+                        return self._json(202, {
+                            "job_id": job_id, "status": str(job.get("status")),
+                            "approval_required": True, "path": relative,
+                            "message": "Restauración solicitada. Debes aprobar el trabajo desde Termux."
                         })
                     if parsed.path == "/api/workspace/create":
                         if projects is None:
