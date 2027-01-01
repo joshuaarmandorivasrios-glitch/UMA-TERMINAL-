@@ -129,11 +129,11 @@ class BackupHistoryTests(unittest.TestCase):
         self.assertEqual(catalog["page_count"], 2)
         self.assertIsNotNone(catalog["next_offset"])
         rows = {row["path"]: row for row in catalog["versions"]}
-        self.assertIn(rows["src/deleted.py"]["current_state"], ("deleted", "unavailable"))
+        self.assertEqual(rows["src/deleted.py"]["current_state"], "deleted")
+        self.assertEqual(rows["src/damaged.py"]["integrity"], "failed")
+        self.assertEqual(rows["src/damaged.py"]["current_state"], "deleted")
         second = self.history.catalog(limit=2, offset=2)
-        damaged = second["versions"][0]
-        self.assertEqual(damaged["integrity"], "failed")
-        self.assertEqual(damaged["current_state"], "deleted")
+        self.assertEqual(second["versions"][0]["path"], "src/keep.py")
 
     def test_catalog_is_project_scoped_bounded_and_includes_legacy_as_unassociated(self):
         self.store("100-0123456789abcdef-file.blob", None, b"legacy", "legacy")
