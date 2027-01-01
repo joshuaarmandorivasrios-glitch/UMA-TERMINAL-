@@ -211,3 +211,24 @@ La existencia de módulos Git, agentes, motor de trabajos, auditoría, backups, 
 ## Expansión integral — 01-01-2027
 
 Se incorpora `docs/UMA_ADVANCED_TERMINAL_BLOCK.md` como especificación integrada para ampliar UMA más allá de una terminal básica: recuperación segura del Workspace, centro de herramientas, Git, agentes/trabajos, seguridad, MCP, runtime Android independiente y preparación de escritorio. El documento conserva las puertas de aceptación existentes y no declara bloques terminados. Se mantiene como entrega posterior la actualización del plugin privado existente **UMA Companion** v0.1.1 (ID `plugins_6b35cbb243948191a1dac70932c60331`); no se creará otro plugin. La actualización dependerá de estabilizar y validar primero la API/MCP y el emparejamiento seguro.
+
+
+## Implementación del historial verificable — 01-01-2027
+
+Se implementó en la rama la primera parte del bloque integral:
+
+- Nuevo módulo `uma_backup_history.py`: manifiesto versionado con huella de raíz del proyecto, ruta relativa exacta, operación, timestamp, tamaño, SHA-256 e identificador opaco del blob.
+- Los blobs se almacenan con nombres opacos, permisos privados y escritura protegida; el índice se escribe de forma atómica. Los backups antiguos sin metadatos no se asocian automáticamente a rutas y no son restaurables.
+- `AgentRuntime` registra metadatos al sobrescribir o eliminar archivos y expone consulta acotada del historial. La consulta verifica tamaño y SHA-256 del blob y filtra por proyecto/ruta.
+- Agent Bridge: `GET /v1/workspace/history`, autenticado.
+- Consola local: `GET /api/workspace/history`, comprueba que el Agent Bridge corresponda al proyecto seleccionado.
+- MCP: nueva herramienta de solo lectura `uma_workspace_history`; valida rutas antes de enviar la consulta. No restaura ni recibe token humano.
+- Operations Studio: panel Detalles permite consultar versiones e integridad. La restauración sigue deliberadamente deshabilitada hasta implementar y probar el trabajo de restauración aprobado.
+- Android runtime incluye el módulo en su autodiagnóstico; Gradle empaqueta automáticamente los módulos Python de la raíz.
+
+Validación observada:
+- Agent Bridge Tests #572: `completed/success` en Python 3.9, 3.11 y 3.14, commit `36f779c274549eaccb2cb262bf214ed150065fe0`.
+- Operations Studio Checks #344: `completed/success`, commit `ce7359d0a4f318db57c2f7b43eae14d02a0e11e7`.
+- Android Debug APK #80: compilación y smoke test de emulador todavía en curso al redactar esta actualización. No equivale a prueba en Samsung físico.
+
+La implementación no habilita todavía restauración, limpieza automática de blobs, ni historial de archivos eliminados desde una vista global. Estas son tareas pendientes explícitas.
