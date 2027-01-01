@@ -8,7 +8,8 @@ on:
     paths:
       - "android/app/**"
       - "android/smoke-test-pty.sh"
-      - "agent_runtime.py"
+      - "*.py"
+      - "android/app/src/main/python/**"
       - "uma_audit.py"
       - "android/build.gradle"
       - "android/settings.gradle"
