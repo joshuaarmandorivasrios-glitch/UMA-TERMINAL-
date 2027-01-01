@@ -112,11 +112,11 @@ class BridgeTests(unittest.TestCase):
         self.assertNotEqual(agent_path, approval_path)
 
     def test_workspace_recovery_catalog_endpoint_is_authenticated(self):
-        self.runtime._store_backup("deleted.py", b"old", "deleted.py", "delete")
+        backup = self.runtime._store_backup("deleted.py", b"old", "deleted.py", "delete")
         status, catalog = self.request("GET", "/v1/workspace/recovery?limit=10&offset=0")
         self.assertEqual(status, 200)
         self.assertGreaterEqual(catalog["count"], 1)
-        matching = [row for row in catalog["versions"] if row["id"] == "deleted.py"]
+        matching = [row for row in catalog["versions"] if row["id"] == backup.name]
         self.assertEqual(len(matching), 1)
         self.assertEqual(matching[0]["current_state"], "deleted")
         status, _ = self.request("GET", "/v1/workspace/recovery", agent=False)
