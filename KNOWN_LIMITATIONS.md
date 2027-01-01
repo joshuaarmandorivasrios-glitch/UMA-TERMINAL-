@@ -85,3 +85,6 @@ La matriz Agent Bridge #582 pasó en Python 3.9/3.11/3.14 y Operations Studio Ch
 - Las copias legacy, sin asociación, ausentes, no regulares o con SHA incorrecto no se ofrecen para limpieza.
 - La API y MCP son de solo lectura. No existe código de eliminación conectado a esta vista.
 - Agent Bridge Tests #612 (`53214693872`) pasó en Python 3.9/3.11/3.14 y Operations Studio Checks #355 (`53214919984`) pasó. Android Debug APK #127 (`53214920008`) sigue en ejecución para build/smoke test; prueba física en Samsung pendiente.
+
+
+- El bloqueo Windows usa `msvcrt.locking`; la matriz actual de GitHub Actions ejecuta Python 3.9/3.11/3.14 en Ubuntu, no en Windows. El fallback Windows aún necesita validación en runner Windows. En Windows, el archivo de bloqueo hereda la ACL del directorio de estado; `os.fchmod(0600)` solo se aplica en plataformas que lo soportan.
