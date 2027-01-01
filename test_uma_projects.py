@@ -83,6 +83,7 @@ class ProjectRegistryTests(unittest.TestCase):
     def test_workspace_search_finds_nested_utf8_text_and_skips_protected_files(self):
         project = self.registry.add("Proyecto Alfa", str(self.root))
         (self.root / "src" / "main.py").write_text("saludo = 'Buenos días'\\nprint('UMA')\\n", encoding="utf-8")
+        (self.root / ".env").write_text("Buenos días SECRET=private\\n", encoding="utf-8")
         result = self.registry.workspace_search(project["id"], "buenos días")
         self.assertEqual(len(result["results"]), 1)
         self.assertEqual(result["results"][0]["path"], "src/main.py")
