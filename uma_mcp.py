@@ -42,6 +42,11 @@ def tool_catalog():
                          "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 1024},
                                         "limit": {"type": "integer", "minimum": 1, "maximum": 50}},
                          "additionalProperties": False}},
+        {"name": "uma_workspace_recovery", "description": "Consultar un catálogo paginado de versiones verificadas del proyecto, incluidas rutas eliminadas; solo lectura.",
+         "inputSchema": {"type": "object",
+                         "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                                        "offset": {"type": "integer", "minimum": 0, "maximum": 10000}},
+                         "additionalProperties": False}},
         {"name": "uma_submit_job", "description": "Proponer un trabajo UMA. Escrituras, borrados y ejecución quedan esperando aprobación humana local.",
          "inputSchema": {"type": "object", "required": ["title", "steps"],
                          "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 200},
@@ -90,6 +95,15 @@ def call_tool(name, arguments, bridge_call):
         if type(limit) is not int or not 1 <= limit <= 50:
             raise ValueError("limit debe estar entre 1 y 50")
         result = bridge_call("GET", "/v1/workspace/history?" + urllib.parse.urlencode({"path": path, "limit": limit}))
+    elif name == "uma_workspace_recovery":
+        limit = arguments.get("limit", 50)
+        offset = arguments.get("offset", 0)
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit debe estar entre 1 y 100")
+        if type(offset) is not int or not 0 <= offset <= 10000:
+            raise ValueError("offset fuera de rango")
+        result = bridge_call("GET", "/v1/workspace/recovery?" + urllib.parse.urlencode(
+            {"limit": limit, "offset": offset}))
     elif name == "uma_submit_job":
         title, steps = arguments.get("title"), arguments.get("steps")
         if not isinstance(title, str) or not title.strip() or len(title) > 200:
