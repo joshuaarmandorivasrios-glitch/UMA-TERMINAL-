@@ -276,7 +276,7 @@ Validación del commit de código 961a4d55f036b244d5bca133ed127556821cf56d:
 - Solo aparecen como candidatas las copias asociadas al proyecto/ruta, antiguas y verificadas por SHA-256. Las últimas versiones se protegen incluso si son antiguas o están dañadas; las copias legacy/no asociadas, ausentes, no regulares y corruptas quedan excluidas.
 - API: `GET /v1/workspace/retention/preview` y `GET /api/workspace/retention/preview`; MCP: `uma_workspace_retention_preview`. Operations Studio presenta candidatas, bytes, versiones protegidas y exclusiones.
 - No se borran, mueven ni modifican backups. No existe endpoint de borrado, no se activa limpieza automática y el navegador/MCP no puede aprobar ni ejecutar retención.
-- Se añadió plan de implementación y pruebas a `docs/superpowers/plans/2027-01-01-uma-backup-retention-governance.md`. La validación CI del candidato `286420640334a275c98564a1ffe355fc49ef1ba5` está en curso; no declarar este bloque aceptado hasta confirmar las tres versiones Python y el build Android.
+- Se añadió plan de implementación y pruebas a `docs/superpowers/plans/2027-01-01-uma-backup-retention-governance.md`. Validación confirmada: Agent Bridge Tests #612 (run `53214693872`) pasó en Python 3.9/3.11/3.14 sobre `306eb8e98f09f2181b18d27de21e714842d474ce`; Operations Studio Checks #355 (run `53214919984`) pasó sobre `2f1a60de1429a759af8ae516947c5a2f73dfdedb`. Android Debug APK #127 (run `53214920008`) está ejecutándose sobre el mismo SHA de interfaz; esperar build y smoke test de emulador. La validación física en Samsung sigue pendiente.
 
 ## Auditoría de divergencia GitHub — 01-01-2027
 
