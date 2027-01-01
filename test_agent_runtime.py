@@ -592,5 +592,64 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertIn("límite combinado de salida", final["error"])
 
 
+    def test_restore_requires_local_approval_and_preserves_current_version(self):
+        original = b"previous version"
+        current = b"current version"
+        backup = self.runtime._store_backup("restore.txt", original, "restore.txt", "overwrite")
+        target = self.root / "restore.txt"
+        target.write_bytes(current)
+        expected = hashlib.sha256(current).hexdigest()
+        step = {"op": "restore", "path": "restore.txt", "backup_id": backup.name,
+                "expected_sha256": expected}
+        self.runtime._validate_step(step)
+        job = self.runtime.submit("restaurar versión", [step])
+        job = self.wait_status(job["id"], "approval_required")
+        self.assertEqual(target.read_bytes(), current)
+        pending = self.runtime.pending_approval(job["id"])
+        self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        final = self.wait_status(job["id"], "completed")
+        self.assertEqual(target.read_bytes(), original)
+        result = final["results"][0]["result"]
+        self.assertEqual(result["restored_backup_id"], backup.name)
+        self.assertTrue(result["previous_file_backed_up"])
+        history = self.runtime.workspace_backup_history("restore.txt")
+        self.assertTrue(any(row["sha256"] == hashlib.sha256(current).hexdigest()
+                            and row["integrity"] == "ok" for row in history["versions"]))
+
+    def test_restore_rejects_stale_expected_hash_and_does_not_overwrite(self):
+        backup = self.runtime._store_backup("stale.txt", b"old", "stale.txt", "overwrite")
+        target = self.root / "stale.txt"
+        target.write_bytes(b"new")
+        job = self.runtime.submit("restauración obsoleta", [{
+            "op": "restore", "path": "stale.txt", "backup_id": backup.name,
+            "expected_sha256": hashlib.sha256(b"not-current").hexdigest()
+        }])
+        job = self.wait_status(job["id"], "approval_required")
+        pending = self.runtime.pending_approval(job["id"])
+        self.runtime.approve(job["id"], pending["index"], pending["fingerprint"])
+        failed = self.wait_status(job["id"], "failed")
+        self.assertIn("cambió", failed["error"])
+        self.assertEqual(target.read_bytes(), b"new")
+
+    def test_restore_recreates_deleted_file_only_with_empty_expected_hash(self):
+        backup = self.runtime._store_backup("deleted.txt", b"recovered", "deleted.txt", "delete")
+        job = self.runtime.submit("recuperar archivo eliminado", [{
+            "op": "restore", "path": "deleted.txt", "backup_id": backup.name,
+            "expected_sha256": ""
+        }])
+        final = self.approve(job)
+        self.assertEqual((self.root / "deleted.txt").read_bytes(), b"recovered")
+        self.assertEqual(final["status"], "completed")
+
+    def test_restore_rejects_invalid_backup_id_and_hash(self):
+        for step in (
+            {"op": "restore", "path": "file.txt", "backup_id": "../secret"},
+            {"op": "restore", "path": "file.txt", "backup_id": "100-0123456789abcdef-x", "expected_sha256": "bad"}
+        ):
+            with self.subTest(step=step):
+                with self.assertRaises(AgentError):
+                    self.runtime._validate_step(step)
+
+
 if __name__ == "__main__":
     unittest.main()
