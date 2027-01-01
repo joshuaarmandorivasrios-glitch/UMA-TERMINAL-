@@ -59,10 +59,10 @@ Ejemplo de ejecución (requiere aprobación):
 }
 ```
 
-Operaciones admitidas: `list`, `read`, `search`, `write`, `mkdir`, `delete`, `exec`. Cada trabajo admite hasta 32 pasos. Los comandos se envían como una lista `argv`; no se admite una cadena de shell, tuberías ni `shell=True`.
+Operaciones admitidas: `list`, `read`, `search`, `write`, `mkdir`, `delete`, `restore`, `exec`. Cada trabajo admite hasta 32 pasos. Los comandos se envían como una lista `argv`; no se admite una cadena de shell, tuberías ni `shell=True`.
 
 ## Aprobaciones
-Las lecturas de archivos regulares se limitan por tamaño y se realizan con descriptores y rechazo de enlaces simbólicos en POSIX. La búsqueda examina como máximo 5.000 entradas, devuelve hasta 100 coincidencias y procesa como máximo 16 MiB por operación. Sobrescrituras y borrados sólo respaldan archivos regulares de hasta 16 MiB; los respaldos se crean con permisos privados. Lecturas y búsquedas pueden ejecutarse sin aprobación. Escrituras, creación de carpetas, borrados y ejecución de procesos quedan detenidos hasta que una persona apruebe la huella SHA-256 del paso exacto. La huella incluye el trabajo, proyecto e índice del paso; la aprobación es de un solo uso y caduca a los cinco minutos. Si cambia cualquier argumento, la huella ya no coincide. Sobrescrituras requieren el SHA-256 del contenido que se leyó antes. Los archivos modificados o borrados se respaldan en el directorio de estado.
+Las lecturas de archivos regulares se limitan por tamaño y se realizan con descriptores y rechazo de enlaces simbólicos en POSIX. La búsqueda examina como máximo 5.000 entradas, devuelve hasta 100 coincidencias y procesa como máximo 16 MiB por operación. Sobrescrituras y borrados sólo respaldan archivos regulares de hasta 16 MiB; los respaldos se crean con permisos privados. Lecturas y búsquedas pueden ejecutarse sin aprobación. Escrituras, creación de carpetas, borrados, restauraciones y ejecución de procesos quedan detenidos hasta que una persona apruebe la huella SHA-256 del paso exacto. La huella incluye el trabajo, proyecto e índice del paso; la aprobación es de un solo uso y caduca a los cinco minutos. Si cambia cualquier argumento, la huella ya no coincide. Sobrescrituras requieren el SHA-256 del contenido que se leyó antes. Los archivos modificados o borrados se respaldan en el directorio de estado.
 
 
 ## Monitor y aprobación desde Termux
@@ -110,3 +110,8 @@ El adaptador local se inicia con `bash uma.sh mcp`. Expone herramientas de estad
 ## Persistencia del planificador
 
 El registro local de automatizaciones se abre mediante descriptor, con rechazo de enlaces simbólicos, validación de archivo regular, lectura acotada y permisos privados. Los datos corruptos o estructuralmente inválidos no se sustituyen automáticamente: el servicio falla de forma cerrada y conserva el archivo para recuperación. La escritura usa temporal exclusivo, reemplazo atómico y sincronización del directorio cuando la plataforma lo permite.
+
+
+### Restauración de versiones del Workspace
+
+restore es una operación mutante y siempre requiere aprobación local. Su paso contiene path, backup_id y expected_sha256. El motor solo restaura blobs del índice verificable ligados al mismo proyecto y ruta, y rechaza copias legacy, corruptas, cruzadas o no asociadas. Si el archivo destino existe, expected_sha256 debe coincidir con su contenido actual; el runtime respalda ese contenido antes de reemplazarlo. Para recuperar un archivo eliminado, el hash esperado debe ser vacío y la carpeta padre debe existir. La consola web solo puede crear la solicitud de trabajo: la aprobación se realiza desde Termux y nunca se entrega al navegador ni a un agente remoto.
