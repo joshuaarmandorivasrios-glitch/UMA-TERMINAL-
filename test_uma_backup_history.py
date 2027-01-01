@@ -168,5 +168,28 @@ class BackupHistoryTests(unittest.TestCase):
             self.history.catalog(offset=10001)
 
 
+    def test_history_process_lock_rejects_symlink(self):
+        outside = self.root.parent / "outside-lock"
+        outside.write_text("unchanged", encoding="utf-8")
+        lock = self.state / ".agent-backups.lock"
+        try:
+            lock.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(BackupHistoryError):
+            with self.history._process_lock():
+                pass
+        self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
+
+    def test_history_process_lock_uses_private_regular_file(self):
+        with self.history._process_lock():
+            pass
+        lock = self.state / ".agent-backups.lock"
+        self.assertTrue(lock.is_file())
+        if os.name == "posix":
+            self.assertEqual(lock.stat().st_mode & 0o777, 0o600)
+
+
+
 if __name__ == "__main__":
     unittest.main()
