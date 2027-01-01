@@ -1,0 +1,208 @@
+"""Índice verificable del historial de backups del Workspace UMA.
+
+Los blobs permanecen opacos; el manifiesto liga cada uno a la raíz del proyecto,
+ruta relativa, operación, fecha, tamaño y SHA-256. No implementa restauración.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import stat
+import tempfile
+import threading
+import time
+from pathlib import Path, PurePosixPath
+
+MAX_BACKUP_BYTES = 16 * 1024 * 1024
+MAX_INDEX_BYTES = 8 * 1024 * 1024
+MAX_INDEX_ENTRIES = 10000
+MAX_HISTORY_LIMIT = 50
+_NAME_RE = re.compile(r"^[0-9]+-[0-9a-f]{16}-.{1,255}$")
+_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+class BackupHistoryError(Exception):
+    """Índice o blob de backup no válido."""
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class BackupHistory:
+    VERSION = 1
+
+    def __init__(self, root, state):
+        self.root = Path(root).expanduser().resolve(strict=True)
+        self.state = Path(os.path.abspath(os.fspath(Path(state).expanduser())))
+        self.index = self.state / "agent-backups-index.json"
+        self.backups = self.state / "agent-backups"
+        self.project_fingerprint = _digest(os.fsencode(str(self.root)))
+        self.lock = threading.RLock()
+
+    @staticmethod
+    def _safe_relative(relative):
+        if not isinstance(relative, str) or not relative or len(relative) > 1024:
+            raise BackupHistoryError("Ruta de historial no válida")
+        if "\x00" in relative or "\\" in relative:
+            raise BackupHistoryError("Ruta de historial no válida")
+        path = PurePosixPath(relative)
+        if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+            raise BackupHistoryError("La ruta debe ser relativa y normalizada")
+        return path.as_posix()
+
+    def _load(self):
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        try:
+            fd = os.open(self.index, flags)
+        except FileNotFoundError:
+            return []
+        except OSError:
+            raise BackupHistoryError("No se pudo abrir el índice de backups de forma segura") from None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INDEX_BYTES:
+                raise BackupHistoryError("El índice de backups no es regular o supera el límite")
+            chunks, total = [], 0
+            while total <= MAX_INDEX_BYTES:
+                chunk = os.read(fd, min(65536, MAX_INDEX_BYTES + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            if total > MAX_INDEX_BYTES:
+                raise BackupHistoryError("El índice de backups supera el límite")
+        finally:
+            os.close(fd)
+        try:
+            value = json.loads(b"".join(chunks).decode("utf-8"))
+        except (UnicodeError, ValueError, RecursionError):
+            raise BackupHistoryError("El índice de backups está dañado") from None
+        if (not isinstance(value, dict) or value.get("version") != self.VERSION
+                or not isinstance(value.get("entries"), list)
+                or len(value["entries"]) > MAX_INDEX_ENTRIES):
+            raise BackupHistoryError("El índice de backups tiene un esquema no compatible")
+        clean = []
+        for item in value["entries"]:
+            if not isinstance(item, dict):
+                raise BackupHistoryError("El índice contiene una entrada inválida")
+            name = item.get("blob")
+            fingerprint = item.get("project")
+            relative = item.get("path")
+            operation = item.get("operation")
+            created = item.get("created")
+            size = item.get("size")
+            digest = item.get("sha256")
+            if (not isinstance(name, str) or not _NAME_RE.fullmatch(name)
+                    or not isinstance(fingerprint, str) or not _HEX_RE.fullmatch(fingerprint)
+                    or (relative is not None and (not isinstance(relative, str)
+                        or self._safe_relative(relative) != relative))
+                    or operation not in ("overwrite", "delete", "legacy")
+                    or type(created) not in (int, float) or created < 0
+                    or type(size) is not int or not 0 <= size <= MAX_BACKUP_BYTES
+                    or not isinstance(digest, str) or not _HEX_RE.fullmatch(digest)):
+                raise BackupHistoryError("El índice contiene metadatos inválidos")
+            clean.append(item)
+        return clean
+
+    def _save(self, entries):
+        raw = json.dumps({"version": self.VERSION, "entries": entries},
+                         ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if len(raw) > MAX_INDEX_BYTES:
+            raise BackupHistoryError("El índice de backups alcanzó su límite")
+        descriptor, temp_name = tempfile.mkstemp(prefix=".uma-backup-index-", suffix=".tmp",
+                                                  dir=str(self.state))
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.chmod(temp_name, 0o600)
+            os.replace(temp_name, self.index)
+            try:
+                directory_fd = os.open(self.state, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                pass
+        finally:
+            try:
+                if os.path.exists(temp_name):
+                    os.unlink(temp_name)
+            except OSError:
+                pass
+
+    def record(self, blob_name, relative_path, operation, data):
+        if not isinstance(data, bytes) or len(data) > MAX_BACKUP_BYTES:
+            raise BackupHistoryError("Contenido de backup inválido o demasiado grande")
+        if not isinstance(blob_name, str) or not _NAME_RE.fullmatch(blob_name):
+            raise BackupHistoryError("Identificador de backup inválido")
+        if operation not in ("overwrite", "delete", "legacy"):
+            raise BackupHistoryError("Operación de backup no válida")
+        path = None if relative_path is None else self._safe_relative(relative_path)
+        item = {"blob": blob_name, "project": self.project_fingerprint, "path": path,
+                "operation": operation, "created": time.time(), "size": len(data),
+                "sha256": _digest(data)}
+        with self.lock:
+            entries = self._load()
+            if len(entries) >= MAX_INDEX_ENTRIES:
+                raise BackupHistoryError("El historial alcanzó su límite; no se descartaron metadatos")
+            if any(row["blob"] == blob_name for row in entries):
+                raise BackupHistoryError("El identificador de backup ya está registrado")
+            entries.append(item)
+            self._save(entries)
+        return dict(item)
+
+    def _read_blob(self, name, expected_size):
+        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            directory_fd = os.open(self.backups, directory_flags)
+        except OSError:
+            return None
+        try:
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+            try:
+                fd = os.open(name, flags, dir_fd=directory_fd)
+            except OSError:
+                return None
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_size != expected_size:
+                    return None
+                chunks, total = [], 0
+                while total <= MAX_BACKUP_BYTES:
+                    chunk = os.read(fd, min(65536, MAX_BACKUP_BYTES + 1 - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                if total != expected_size or total > MAX_BACKUP_BYTES:
+                    return None
+                return b"".join(chunks)
+            finally:
+                os.close(fd)
+        finally:
+            os.close(directory_fd)
+
+    def history(self, relative_path, limit=20):
+        path = self._safe_relative(relative_path)
+        if type(limit) is not int or not 1 <= limit <= MAX_HISTORY_LIMIT:
+            raise BackupHistoryError("limit debe estar entre 1 y 50")
+        with self.lock:
+            entries = self._load()
+        matching = [row for row in entries
+                    if row["project"] == self.project_fingerprint and row["path"] == path]
+        matching.sort(key=lambda row: (row["created"], row["blob"]), reverse=True)
+        result = []
+        for row in matching[:limit]:
+            data = self._read_blob(row["blob"], row["size"])
+            valid = data is not None and _digest(data) == row["sha256"]
+            result.append({"id": row["blob"], "path": path, "operation": row["operation"],
+                           "created": row["created"], "size": row["size"],
+                           "sha256": row["sha256"], "integrity": "ok" if valid else "failed"})
+        return {"path": path, "versions": result, "count": len(result)}
