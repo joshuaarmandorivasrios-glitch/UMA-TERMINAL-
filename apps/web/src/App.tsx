@@ -65,6 +65,7 @@ export default function App() {
   const [pendingWorkspaceJobId, setPendingWorkspaceJobId] = useState("");
   const [pendingWorkspacePath, setPendingWorkspacePath] = useState("");
   const [pendingWorkspaceProjectId, setPendingWorkspaceProjectId] = useState("");
+  const [pendingWorkspaceAction, setPendingWorkspaceAction] = useState<"save" | "restore">("save");
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [workspaceHistory, setWorkspaceHistory] = useState<WorkspaceVersion[]>([]);
@@ -386,9 +387,40 @@ export default function App() {
       setPendingWorkspaceJobId(result.job_id);
       setPendingWorkspacePath(workspaceFile.path);
       setPendingWorkspaceProjectId(activeProjectId);
+      setPendingWorkspaceAction("save");
       setWorkspaceSaveMessage("Solicitud creada. Aprueba el trabajo en Termux: bash uma.sh agentctl approve " + result.job_id);
     } catch (error) {
       setWorkspaceError(error instanceof Error ? error.message : "No se pudo solicitar el guardado.");
+    } finally {
+      setWorkspaceLoading(false);
+    }
+  }
+
+  async function requestWorkspaceRestore(version: WorkspaceVersion) {
+    if (!workspaceFile || workspaceDirty || pendingWorkspaceJobId || !activeProjectId || version.integrity !== "ok") return;
+    setWorkspaceLoading(true);
+    setWorkspaceError("");
+    setWorkspaceSaveMessage("");
+    try {
+      const response = await fetch("/api/workspace/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project_id: activeProjectId,
+          path: workspaceFile.path,
+          backup_id: version.id,
+          expected_sha256: workspaceFile.sha256
+        })
+      });
+      const result = await response.json().catch(() => ({})) as {job_id?:string;error?:string};
+      if (!response.ok || !result.job_id) throw new Error(result.error || "No se pudo solicitar la restauración.");
+      setPendingWorkspaceJobId(result.job_id);
+      setPendingWorkspacePath(workspaceFile.path);
+      setPendingWorkspaceProjectId(activeProjectId);
+      setPendingWorkspaceAction("restore");
+      setWorkspaceSaveMessage("Restauración solicitada. Revisa el paso y apruébalo localmente en Termux: bash uma.sh agentctl approve " + result.job_id);
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : "No se pudo solicitar la restauración.");
     } finally {
       setWorkspaceLoading(false);
     }
@@ -405,8 +437,10 @@ export default function App() {
       setPendingWorkspacePath("");
       setPendingWorkspaceProjectId("");
       if (path && projectId === activeProjectId && workspaceFile?.path === path) {
+        const action = pendingWorkspaceAction;
         void loadWorkspaceFile(path).then(() => {
-          setWorkspaceSaveMessage("Guardado confirmado por el motor local.");
+          setWorkspaceSaveMessage(action === "restore" ? "Restauración confirmada por el motor local." : "Guardado confirmado por el motor local.");
+          if (action === "restore") void loadWorkspaceHistory(path);
         }).catch((error) => {
           setWorkspaceError(error instanceof Error ? error.message : "No se pudo verificar el archivo guardado.");
         });
@@ -418,7 +452,7 @@ export default function App() {
       setPendingWorkspaceProjectId("");
       if (sameProject) setWorkspaceSaveMessage("El guardado no se completó. Revisa el trabajo en la sección Trabajos.");
     }
-  }, [liveJobs, pendingWorkspaceJobId, pendingWorkspacePath, pendingWorkspaceProjectId, activeProjectId, workspaceFile?.path]);
+  }, [liveJobs, pendingWorkspaceJobId, pendingWorkspacePath, pendingWorkspaceProjectId, pendingWorkspaceAction, activeProjectId, workspaceFile?.path]);
 
   const title = nav.find((item) => item.id === section)?.label ?? "Resumen";
   const time = useMemo(() => clock.toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }), [clock]);
@@ -553,7 +587,7 @@ export default function App() {
               <div className="editor-area">
                 <div className="editor-tabs"><div className="editor-tab"><FileCode2 size={13}/>{workspaceFile?.path ?? "Sin archivo seleccionado"}<span>{workspaceDirty ? "MODIFICADO" : "EDICIÓN CONTROLADA"}</span></div><div className="editor-switch"><button className={editorTab === "code" ? "active" : ""} onClick={() => setEditorTab("code")}>Código</button><button className={editorTab === "preview" ? "active" : ""} onClick={() => setEditorTab("preview")}>Detalles</button></div></div>
                 {workspaceError && <div className="workspace-error">{workspaceError}</div>}
-                {editorTab === "code" ? <div className="code-view editor-code-view"><div className="line-numbers">{(workspaceDraft || "").split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><textarea className="workspace-editor" value={workspaceDraft} onChange={(event) => { setWorkspaceDraft(event.target.value); setWorkspaceDirty(true); }} disabled={!workspaceFile || !!pendingWorkspaceJobId} spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-label="Editor de archivo del proyecto"/></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{workspaceFile?.path ?? "Sin archivo seleccionado"}</h3><p>{workspaceFile ? "Archivo de texto del proyecto. El guardado se envía como trabajo con aprobación humana y verificación SHA-256." : "Selecciona un archivo de un proyecto registrado para visualizarlo."}</p><div><span>Tamaño original</span><b>{workspaceFile ? workspaceFile.size + " bytes" : "—"}</b></div><div><span>SHA-256 original</span><b>{workspaceFile ? workspaceFile.sha256.slice(0,16) + "…" : "—"}</b></div><div><span>Acceso</span><b>Lectura + guardado aprobado</b></div>{workspaceFile && <div className="workspace-history"><button className="text-btn" onClick={() => void loadWorkspaceHistory(workspaceFile.path)} disabled={workspaceHistoryLoading || !!pendingWorkspaceJobId}><Clock3 size={14}/> {workspaceHistoryLoading ? "Consultando historial…" : "Ver historial de versiones"}</button>{workspaceHistoryError && <p className="workspace-error">{workspaceHistoryError}</p>}{workspaceHistory.length > 0 && <div className="workspace-history-list"><p>Copias verificadas · solo consulta, restauración aún no habilitada</p>{workspaceHistory.map((version) => <div className="workspace-history-item" key={version.id}><span><b>{version.operation === "delete" ? "Antes de eliminar" : "Antes de sobrescribir"}</b><small>{new Date(version.created * 1000).toLocaleString("es-HN")} · {version.size} bytes</small></span><span title={version.sha256}>{version.integrity === "ok" ? "SHA verificado" : "Integridad fallida"} · {version.sha256.slice(0,10)}…</span></div>)}</div>}{!workspaceHistoryLoading && !workspaceHistoryError && workspaceHistory.length === 0 && <small>Sin copias registradas para esta ruta, o todavía no se ha consultado.</small>}</div>}</div>}
+                {editorTab === "code" ? <div className="code-view editor-code-view"><div className="line-numbers">{(workspaceDraft || "").split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><textarea className="workspace-editor" value={workspaceDraft} onChange={(event) => { setWorkspaceDraft(event.target.value); setWorkspaceDirty(true); }} disabled={!workspaceFile || !!pendingWorkspaceJobId} spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-label="Editor de archivo del proyecto"/></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{workspaceFile?.path ?? "Sin archivo seleccionado"}</h3><p>{workspaceFile ? "Archivo de texto del proyecto. El guardado se envía como trabajo con aprobación humana y verificación SHA-256." : "Selecciona un archivo de un proyecto registrado para visualizarlo."}</p><div><span>Tamaño original</span><b>{workspaceFile ? workspaceFile.size + " bytes" : "—"}</b></div><div><span>SHA-256 original</span><b>{workspaceFile ? workspaceFile.sha256.slice(0,16) + "…" : "—"}</b></div><div><span>Acceso</span><b>Lectura + guardado aprobado</b></div>{workspaceFile && <div className="workspace-history"><button className="text-btn" onClick={() => void loadWorkspaceHistory(workspaceFile.path)} disabled={workspaceHistoryLoading || !!pendingWorkspaceJobId}><Clock3 size={14}/> {workspaceHistoryLoading ? "Consultando historial…" : "Ver historial de versiones"}</button>{workspaceHistoryError && <p className="workspace-error">{workspaceHistoryError}</p>}{workspaceHistory.length > 0 && <div className="workspace-history-list"><p>Copias verificadas · restaurar requiere aprobación local</p>{workspaceHistory.map((version) => <div className="workspace-history-item" key={version.id}><span><b>{version.operation === "delete" ? "Antes de eliminar" : "Antes de sobrescribir"}</b><small>{new Date(version.created * 1000).toLocaleString("es-HN")} · {version.size} bytes</small></span><span title={version.sha256}>{version.integrity === "ok" ? "SHA verificado" : "Integridad fallida"} · {version.sha256.slice(0,10)}…</span><button className="text-btn" onClick={() => void requestWorkspaceRestore(version)} disabled={version.integrity !== "ok" || workspaceDirty || !!pendingWorkspaceJobId || workspaceLoading || !workspaceFile}>Restaurar esta versión</button></div>)}</div>}{!workspaceHistoryLoading && !workspaceHistoryError && workspaceHistory.length === 0 && <small>Sin copias registradas para esta ruta, o todavía no se ha consultado.</small>}</div>}</div>}
                 <div className="editor-status"><span><GitBranch size={12}/> {activeProject ? activeProject.name : "SIN PROYECTO"}</span><span>UTF-8</span><span>LF</span><span>{workspaceDirty ? "MODIFICADO" : workspaceFile ? "ARCHIVO REAL" : "SIN ARCHIVO"}</span></div>
                 <div className="workspace-save-bar">
                   <span>{workspaceSaveMessage || (workspaceDirty ? "Hay cambios locales sin guardar." : "Los cambios se guardan solo después de aprobación local.")}</span>
