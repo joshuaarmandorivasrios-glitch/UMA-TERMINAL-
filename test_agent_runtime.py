@@ -300,6 +300,15 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual({row["operation"] for row in history["versions"]}, {"overwrite", "delete"})
         self.assertTrue(all(row["integrity"] == "ok" for row in history["versions"]))
 
+    def test_workspace_recovery_catalog_lists_deleted_paths(self):
+        backup = self.runtime._store_backup("deleted.py", b"before deletion", "src/deleted.py", "delete")
+        catalog = self.runtime.workspace_recovery_catalog(limit=10, offset=0)
+        self.assertEqual(catalog["count"], 1)
+        self.assertEqual(catalog["versions"][0]["id"], backup.name)
+        self.assertEqual(catalog["versions"][0]["path"], "src/deleted.py")
+        self.assertEqual(catalog["versions"][0]["current_state"], "deleted")
+        self.assertEqual(catalog["versions"][0]["integrity"], "ok")
+
     def test_backup_history_rejects_unsafe_path_and_bad_limit(self):
         with self.assertRaises(AgentError):
             self.runtime.workspace_backup_history("../outside")
