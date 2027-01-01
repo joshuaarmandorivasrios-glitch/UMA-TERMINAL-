@@ -189,6 +189,26 @@ class BackupHistory:
         finally:
             os.close(directory_fd)
 
+    def restore_data(self, backup_id, relative_path):
+        """Return verified bytes only for one indexed backup bound to this project/path."""
+        if not isinstance(backup_id, str) or not _NAME_RE.fullmatch(backup_id):
+            raise BackupHistoryError("Identificador de backup inválido")
+        path = self._safe_relative(relative_path)
+        with self.lock:
+            entries = self._load()
+            matches = [row for row in entries
+                       if row["blob"] == backup_id
+                       and row["project"] == self.project_fingerprint
+                       and row["path"] == path
+                       and row["operation"] in ("overwrite", "delete")]
+            if len(matches) != 1:
+                raise BackupHistoryError("La versión no pertenece a este proyecto y ruta")
+            row = matches[0]
+            data = self._read_blob(row["blob"], row["size"])
+            if data is None or _digest(data) != row["sha256"]:
+                raise BackupHistoryError("La copia está dañada o no supera la verificación SHA-256")
+            return data, dict(row)
+
     def history(self, relative_path, limit=20):
         path = self._safe_relative(relative_path)
         if type(limit) is not int or not 1 <= limit <= MAX_HISTORY_LIMIT:
