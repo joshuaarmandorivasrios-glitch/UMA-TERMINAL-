@@ -133,3 +133,10 @@ UMA podrá describirse como más avanzada que Termux en capacidades integradas s
 ## Definición de terminado
 
 No se considera listo por tener diez módulos ni por compilar un APK. Se considera listo cuando el runtime local es independiente, las funciones integradas principales están conectadas, las operaciones sensibles exigen aprobación, la auditoría y recuperación pasan pruebas, CI está verde y el usuario confirma el funcionamiento en su Samsung. El plugin UMA Companion se actualiza como una entrega posterior y separada.
+
+
+## Entrega parcial: historial verificable del Workspace
+
+Estado al 2027-01-01: implementado el índice seguro de metadatos y la consulta de solo lectura. Cada backup nuevo de sobrescritura/eliminación queda ligado a la huella de raíz del proyecto y ruta relativa original; el blob es opaco y su tamaño/SHA-256 se verifica al consultar. Se conectó a AgentRuntime, Agent Bridge, consola local, MCP y vista Detalles de Operations Studio. Backups legacy sin manifiesto quedan sin asociación y no pueden restaurarse de forma segura.
+
+Pruebas Agent Bridge #572 pasaron en Python 3.9/3.11/3.14; Operations Studio Checks #344 pasó. Android APK #80 estaba en proceso. La restauración continúa deshabilitada: falta implementarla como operación mutante con aprobación humana local, hash esperado, validación de proyecto/ruta y pruebas de restauración cruzada, integridad y concurrencia. No declarar historial/restauración como bloque terminado hasta cerrar esa puerta y validar el APK en Samsung físico.
