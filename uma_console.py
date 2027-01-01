@@ -606,8 +606,8 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                         backup_id = data.get("backup_id")
                         expected = data.get("expected_sha256", "")
                         if (not isinstance(project_id, str) or not isinstance(relative, str)
-                                or not relative or len(relative) > 1024 or "\\x00" in relative
-                                or "\\\\" in relative or Path(relative).is_absolute()
+                                or not relative or len(relative) > 1024 or "\x00" in relative
+                                or "\\" in relative or Path(relative).is_absolute()
                                 or any(part in ("", ".", "..") for part in relative.split("/"))
                                 or not isinstance(backup_id, str) or len(backup_id) > 300
                                 or not re.fullmatch(r"[0-9]+-[0-9a-f]{16}-.{1,255}", backup_id)
