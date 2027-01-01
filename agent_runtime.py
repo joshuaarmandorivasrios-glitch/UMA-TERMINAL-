@@ -451,7 +451,7 @@ class AgentRuntime:
 
     def _store_backup(self, name, data, relative_path=None, operation="legacy"):
         backup_fd = self._secure_state_dir_fd("agent-backups", create=True)
-        backup_name = str(time.time_ns()) + "-" + secrets.token_hex(8) + ".blob"
+        backup_name = str(time.time_ns()) + "-" + secrets.token_hex(8) + "-blob.blob"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
         fd = None
         created = False
