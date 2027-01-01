@@ -252,3 +252,18 @@ Validación en curso para el commit candidato 64fe8a10b5a58ee0a710de6dc73ba04160
 - No se ha validado todavía en el Samsung físico. La restauración no se considera aceptada hasta completar CI y prueba real.
 
 Pendientes explícitos: recuperación global de archivos eliminados sin seleccionarlos desde el explorador, política de retención/limpieza segura, revisión de concurrencia y auditoría integrada, y prueba física en Samsung.
+
+
+## Catálogo global de recuperación y salud del almacén — 01-01-2027
+
+La ampliación del Workspace incorpora un catálogo paginado por proyecto para localizar copias de archivos sobrescritos o eliminados sin conocer previamente la ruta. Cada registro muestra ruta original, operación, fecha, tamaño, SHA-256, integridad y estado actual de la ruta. Los backups legacy/no asociados se muestran como no recuperables; rutas con symlinks, destinos no regulares o carpetas padre ausentes se marcan no disponibles.
+
+El catálogo se expone como GET /v1/workspace/recovery y GET /api/workspace/recovery, con validación de proyecto y huella del Agent Bridge. MCP incluye la herramienta de solo lectura uma_workspace_recovery. Operations Studio incorpora una vista del catálogo y una acción de recuperación que crea un trabajo restore; la aprobación continúa siendo exclusivamente local.
+
+El inventario de almacenamiento informa copias indexadas, blobs faltantes/no regulares, archivos huérfanos y entradas no regulares, sin seguir enlaces simbólicos. No borra ni modifica nada. La limpieza automática permanece desactivada hasta definir retención, preservación de últimas versiones, previsualización de candidatos, confirmación local y auditoría de cada eliminación.
+
+Validación del commit de código 961a4d55f036b244d5bca133ed127556821cf56d:
+- Agent Bridge Tests #582: éxito en Python 3.9, 3.11 y 3.14.
+- Operations Studio Checks #350: éxito.
+- Android Debug APK #91: APK generado y artefacto subido; smoke test PTY del emulador aún en ejecución al actualizar este documento.
+- Prueba en Samsung físico pendiente. Ningún bloque se declara aceptado solo por CI.
