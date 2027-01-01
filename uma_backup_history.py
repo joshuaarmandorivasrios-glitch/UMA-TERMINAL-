@@ -5,6 +5,7 @@ ruta relativa, operación, fecha, tamaño y SHA-256. No implementa restauración
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -13,6 +14,15 @@ import secrets
 import stat
 import tempfile
 import threading
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:  # POSIX
+    msvcrt = None
 import time
 from pathlib import Path, PurePosixPath
 
@@ -53,6 +63,50 @@ class BackupHistory:
         if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
             raise BackupHistoryError("La ruta debe ser relativa y normalizada")
         return path.as_posix()
+
+    @contextlib.contextmanager
+    def _process_lock(self):
+        """Serialize index transactions across UMA processes, not only threads."""
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        try:
+            fd = os.open(self.state / ".agent-backups.lock", flags, 0o600)
+        except OSError:
+            raise BackupHistoryError("No se pudo abrir el bloqueo del historial de forma segura") from None
+        locked = False
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise BackupHistoryError("El bloqueo del historial no es un archivo regular")
+            os.fchmod(fd, 0o600)
+            if fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                locked = True
+            elif msvcrt is not None:
+                if info.st_size == 0:
+                    os.write(fd, b"\\0")
+                    os.fsync(fd)
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                locked = True
+            else:
+                raise BackupHistoryError("El sistema no ofrece bloqueo entre procesos")
+            yield
+        except BackupHistoryError:
+            raise
+        except OSError:
+            raise BackupHistoryError("Falló el bloqueo entre procesos del historial") from None
+        finally:
+            if locked:
+                try:
+                    if fcntl is not None:
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+                    elif msvcrt is not None:
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                finally:
+                    os.close(fd)
+            else:
+                os.close(fd)
 
     def _load(self):
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
@@ -148,7 +202,7 @@ class BackupHistory:
         item = {"blob": blob_name, "project": self.project_fingerprint, "path": path,
                 "operation": operation, "created": time.time(), "size": len(data),
                 "sha256": _digest(data)}
-        with self.lock:
+        with self.lock, self._process_lock():
             entries = self._load()
             if len(entries) >= MAX_INDEX_ENTRIES:
                 raise BackupHistoryError("El historial alcanzó su límite; no se descartaron metadatos")
@@ -194,7 +248,7 @@ class BackupHistory:
         if not isinstance(backup_id, str) or not _NAME_RE.fullmatch(backup_id):
             raise BackupHistoryError("Identificador de backup inválido")
         path = self._safe_relative(relative_path)
-        with self.lock:
+        with self.lock, self._process_lock():
             entries = self._load()
             matches = [row for row in entries
                        if row["blob"] == backup_id
@@ -267,8 +321,9 @@ class BackupHistory:
             raise BackupHistoryError("limit debe estar entre 1 y 100")
         if type(offset) is not int or not 0 <= offset <= MAX_INDEX_ENTRIES:
             raise BackupHistoryError("offset fuera de rango")
-        with self.lock:
-            entries = [dict(row) for row in self._load()
+        with self.lock, self._process_lock():
+            all_entries = self._load()
+            entries = [dict(row) for row in all_entries
                        if row["project"] == self.project_fingerprint]
         entries.sort(key=lambda row: (row["created"], row["blob"]), reverse=True)
         total = len(entries)
@@ -306,13 +361,13 @@ class BackupHistory:
                 "page_count": len(versions),
                 "page_stats": {"verified": verified, "damaged": damaged,
                                "legacy_or_unassociated": legacy, "bytes": total_bytes},
-                "storage_health": self._storage_health(self._load())}
+                "storage_health": self._storage_health(all_entries)}
 
     def history(self, relative_path, limit=20):
         path = self._safe_relative(relative_path)
         if type(limit) is not int or not 1 <= limit <= MAX_HISTORY_LIMIT:
             raise BackupHistoryError("limit debe estar entre 1 y 50")
-        with self.lock:
+        with self.lock, self._process_lock():
             entries = self._load()
         matching = [row for row in entries
                     if row["project"] == self.project_fingerprint and row["path"] == path]
