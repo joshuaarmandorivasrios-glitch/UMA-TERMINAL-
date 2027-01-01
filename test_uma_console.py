@@ -448,6 +448,16 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("real project", json.loads(raw)["content"])
 
+    def test_workspace_search_api_returns_bounded_nested_matches(self):
+        (self.project_root / "src").mkdir(exist_ok=True)
+        (self.project_root / "src" / "app.py").write_text("UMA searchable phrase\\n", encoding="utf-8")
+        query = "?project_id=" + self.project["id"] + "&q=searchable"
+        status, raw = self.request("/api/workspace/search" + query)
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        payload = json.loads(raw)
+        self.assertEqual(payload["results"][0]["path"], "src/app.py")
+        self.assertEqual(payload["results"][0]["line"], 1)
+
     def test_project_switch_requires_same_local_origin(self):
         second_root = self.root / "second-project"
         second_root.mkdir()
