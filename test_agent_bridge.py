@@ -111,6 +111,20 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(root, self.root.resolve())
         self.assertNotEqual(agent_path, approval_path)
 
+    def test_workspace_history_endpoint_is_authenticated_and_bounded(self):
+        (self.root / "history.txt").write_text("old", encoding="utf-8")
+        digest = hashlib.sha256(b"old").hexdigest()
+        self.runtime._execute({"op": "write", "path": "history.txt", "text": "new",
+                               "expected_sha256": digest})
+        status, history = self.request("GET", "/v1/workspace/history?path=history.txt")
+        self.assertEqual(status, 200)
+        self.assertEqual(history["count"], 1)
+        self.assertEqual(history["versions"][0]["integrity"], "ok")
+        status, _ = self.request("GET", "/v1/workspace/history?path=history.txt", agent=False)
+        self.assertEqual(status, 401)
+        status, _ = self.request("GET", "/v1/workspace/history?path=../outside")
+        self.assertEqual(status, 400)
+
     def test_workspace_endpoints_require_agent_auth_and_block_secret_paths(self):
         (self.root / "readme.txt").write_text("UMA workspace", encoding="utf-8")
         status, listing = self.request("GET", "/v1/workspace/list")
