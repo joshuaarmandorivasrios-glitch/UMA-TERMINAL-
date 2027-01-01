@@ -38,8 +38,63 @@ function terminal(){
 }
 async function readTerminal(){try{const r=await api("/api/terminal/read?id="+encodeURIComponent(state.terminalId)+"&after="+state.cursor);const raw=atob(r.data||"");const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const text=new TextDecoder().decode(bytes).replace(/\x1B\[[0-?]*[ -/]*[@-~]/g,"");const out=$("#termOutput");if(out){if(r.truncated)out.textContent+="\n[Salida anterior recortada]\n";out.textContent+=text;out.scrollTop=out.scrollHeight}state.cursor=r.offset}catch(e){if(!String(e.message).includes("404"))toast(e.message,true)}}
 function startPoll(){clearInterval(state.poll);if(state.view==="terminal"&&state.terminalId)state.poll=setInterval(readTerminal,700)}
-function projects(){const box=node("div","split"),list=node("div","stack"),files=node("div","stack"),sel=node("select");state.projects.forEach(p=>{const o=node("option","",p.name);o.value=p.id;o.selected=p.id===state.projectId;sel.append(o)});sel.addEventListener("change",async()=>{state.projectId=sel.value;await post("/api/projects/active",{project_id:state.projectId});state.dir=".";render()});list.append(card("Proyecto activo",sel));const refreshFiles=button("Abrir carpeta",()=>loadFiles());list.append(refreshFiles);const fileBox=node("div","card");fileBox.append(node("h2","","Archivos permitidos"));fileBox.append(node("div","crumb",state.dir));const entries=node("div","list");entries.id="entries";fileBox.append(entries);files.append(fileBox);box.append(list,files);main.replaceChildren(head("Proyectos y archivos","Selecciona un proyecto registrado y explora archivos permitidos."),box);loadFiles()}
-async function loadFiles(){const host=$("#entries");if(!host)return;host.replaceChildren(node("div","muted","Cargando…"));try{const q=new URLSearchParams({path:state.dir,project_id:state.projectId||""});const d=await api("/api/workspace/list?"+q);host.replaceChildren();if(state.dir!=="."){const up=node("div","file");up.append(node("span","","↰"),node("span","file-name","Subir nivel"));up.onclick=()=>{state.dir=state.dir.split("/").slice(0,-1).join("/")||".";projects()};host.append(up)}(d.entries||[]).forEach(e=>{const row=node("div","file");row.append(node("span","",e.type==="directory"?"▸":"▤"),node("span","file-name",e.name),node("span","muted small",e.type==="file"?String(e.size??"")+" B":""));row.addEventListener("click",async()=>{if(e.type==="directory"){state.dir=(state.dir==="."?"":state.dir+"/")+e.name;projects()}else{try{const f=await api("/api/workspace/read?"+new URLSearchParams({path:(state.dir==="."?"":state.dir+"/")+e.name,project_id:state.projectId||""}));const pre=node("pre","code");pre.textContent=f.content;const modal=node("section","card");modal.append(node("h2","",f.path),pre,button("Cerrar",()=>modal.remove()));host.prepend(modal)}catch(err){toast(err.message,true)}}});host.append(row)});if(!d.entries?.length)host.append(empty("Carpeta vacía o sin archivos visibles."))}catch(e){host.replaceChildren(empty(e.message))}}
+function projects(){
+ const box=node("div","split"),list=node("div","stack"),files=node("div","stack"),sel=node("select");
+ state.projects.forEach(p=>{const o=node("option","",p.name);o.value=p.id;o.selected=p.id===state.projectId;sel.append(o)});
+ sel.addEventListener("change",async()=>{try{state.projectId=sel.value;await post("/api/projects/active",{project_id:state.projectId});state.dir=".";state.file=null;render()}catch(e){toast(e.message,true)}});
+ list.append(card("Proyecto activo",sel));
+ list.append(node("p","muted small","Los proyectos se registran desde el CLI local. La consola solo accede a las raíces autorizadas."));
+ const fileBox=node("div","card");fileBox.append(node("h2","","Explorador de archivos"));
+ const search=node("input","");search.type="search";search.placeholder="Filtrar archivos de esta carpeta…";search.setAttribute("aria-label","Filtrar archivos de la carpeta");
+ const crumb=node("div","crumb",state.dir),entries=node("div","list");entries.id="entries";
+ const tools=node("div","toolbar");tools.append(button("Actualizar",()=>loadFiles()),search);
+ fileBox.append(tools,crumb,entries);files.append(fileBox);box.append(list,files);
+ main.replaceChildren(head("Workspace","Explora y edita archivos de proyectos registrados. Las escrituras requieren aprobación local."),box);
+ search.addEventListener("input",()=>{const term=search.value.trim().toLocaleLowerCase();entries.querySelectorAll("[data-file-name]").forEach(row=>{row.hidden=!row.dataset.fileName.toLocaleLowerCase().includes(term)})});
+ loadFiles();
+}
+async function openWorkspaceEditor(path){
+ const host=$("#entries");if(!host)return;
+ try{
+  const f=await api("/api/workspace/read?"+new URLSearchParams({path,project_id:state.projectId||""}));
+  const panel=node("section","card"),title=node("h2","",f.path),meta=node("p","muted small","UTF-8 · "+f.size+" bytes · SHA-256 "+f.sha256.slice(0,16)+"…");
+  const editor=node("textarea","");editor.value=f.content;editor.rows=18;editor.setAttribute("aria-label","Contenido del archivo "+f.path);
+  editor.style.width="100%";editor.style.boxSizing="border-box";editor.style.fontFamily="ui-monospace,monospace";
+  const preview=node("div","stack"),status=node("p","muted small","Los cambios todavía no se han enviado.");
+  const actions=node("div","toolbar"),previewBtn=button("Comparar cambios",()=>{
+   const before=f.content.split("\n"),after=editor.value.split("\n");
+   const removed=before.filter((line,i)=>line!==after[i]).length,added=after.filter((line,i)=>line!==before[i]).length;
+   preview.replaceChildren();
+   const summary=node("p","muted small","Comparación por línea: "+removed+" líneas distintas en el original y "+added+" en el texto editado. Revisa ambos contenidos antes de solicitar el guardado.");
+   const columns=node("div","split"),old=node("pre","code"),next=node("pre","code");
+   old.textContent=f.content;next.textContent=editor.value;columns.append(card("Original",old),card("Propuesta",next));preview.append(summary,columns);
+  });
+  const save=button("Solicitar guardado",async()=>{
+   if(editor.value===f.content){toast("No hay cambios que guardar");return}
+   save.disabled=true;status.textContent="Enviando solicitud al motor local…";
+   try{
+    const result=await post("/api/workspace/write",{project_id:state.projectId,path:f.path,text:editor.value,expected_sha256:f.sha256});
+    status.textContent="Solicitud "+result.job_id+" creada. Estado: "+result.status+". La escritura NO está aplicada todavía; debes aprobarla desde Termux.";
+    toast("Solicitud creada; falta aprobación local");
+   }catch(e){status.textContent=e.message;toast(e.message,true);save.disabled=false}
+  },"btn primary");
+  actions.append(previewBtn,save,button("Cerrar editor",()=>panel.remove()));
+  panel.append(title,meta,editor,actions,status,preview);host.prepend(panel);
+ }catch(e){toast(e.message,true)}
+}
+async function loadFiles(){
+ const host=$("#entries");if(!host)return;host.replaceChildren(node("div","muted","Cargando…"));
+ try{
+  const q=new URLSearchParams({path:state.dir,project_id:state.projectId||""}),d=await api("/api/workspace/list?"+q);host.replaceChildren();
+  if(state.dir!=="."){const up=node("div","file");up.append(node("span","","↰"),node("span","file-name","Subir nivel"));up.addEventListener("click",()=>{state.dir=state.dir.split("/").slice(0,-1).join("/")||".";projects()});host.append(up)}
+  (d.entries||[]).forEach(e=>{
+   const row=node("div","file");row.dataset.fileName=e.name;row.append(node("span","",e.type==="directory"?"▸":"▤"),node("span","file-name",e.name),node("span","muted small",e.type==="file"?String(e.size??"")+" B":""));
+   row.addEventListener("click",()=>{const path=(state.dir==="."?"":state.dir+"/")+e.name;if(e.type==="directory"){state.dir=path;projects()}else if(e.readable){openWorkspaceEditor(path)}else{toast("Archivo no disponible para edición: binario, protegido o demasiado grande",true)}});
+   host.append(row)
+  });
+  if(!d.entries?.length)host.append(empty("Carpeta vacía o sin archivos visibles."));
+ }catch(e){host.replaceChildren(empty(e.message))}
+}
 async function jobs(){const d=state.data.jobs?.jobs||[],box=node("div","list");if(!d.length)box.append(empty(state.data.jobs?.error||"Todavía no hay trabajos."));d.forEach(j=>{const r=node("div","item"),l=node("div");l.append(node("strong","",j.title),node("div","muted small",j.id+" · "+j.completed_count+"/"+j.step_count+" pasos"));r.append(l,node("span","tag "+(j.status==="failed"?"bad":j.status==="completed"?"good":""),j.status));if(["queued","running","approval_required"].includes(j.status))r.append(button("Cancelar",()=>post("/api/jobs/"+j.id+"/cancel",{}).then(refresh).then(render).catch(e=>toast(e.message,true)),"btn danger"));box.append(r)});const agents=node("div","list");(state.data.agents?.agents||[]).forEach(a=>agents.append(item(a.name,a.status|| (a.available?"disponible":"no configurado"))));main.replaceChildren(head("Agentes y trabajos","Supervisión y cancelación local. Las aprobaciones sensibles siguen en el CLI del operador."),card("Trabajos recientes",box),card("Agentes registrados",agents))}
 async function git(){const box=node("div","stack"),toolbar=node("div","toolbar"),sel=node("select");state.projects.forEach(p=>{const o=node("option","",p.name);o.value=p.id;o.selected=p.id===state.projectId;sel.append(o)});sel.addEventListener("change",()=>{state.projectId=sel.value;git()});toolbar.append(sel,button("Estado",()=>gitPanel("status")),button("Ramas",()=>gitPanel("branches")),button("Historial",()=>gitPanel("history")));const result=node("pre","code");result.textContent="Elige una vista de Git.";box.append(toolbar,result);main.replaceChildren(head("Git","Consultas de solo lectura. No se hacen commits, pulls ni pushes desde esta consola."),box);gitPanel("status")}
 async function gitPanel(kind){const out=$("pre.code");if(!out)return;try{const d=await api("/api/git/"+kind+"?"+new URLSearchParams({project_id:state.projectId||""}));out.textContent=JSON.stringify(d,null,2)}catch(e){out.textContent=e.message}}
