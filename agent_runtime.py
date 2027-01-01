@@ -501,11 +501,11 @@ class AgentRuntime:
         if not isinstance(step, dict):
             raise AgentError("Cada paso debe ser un objeto")
         op = step.get("op")
-        allowed = {"list", "read", "search", "write", "mkdir", "delete", "exec"}
+        allowed = {"list", "read", "search", "write", "mkdir", "delete", "restore", "exec"}
         if not isinstance(op, str) or op not in allowed:
             raise AgentError("Operación no permitida")
         path = step.get("path", ".")
-        if op in {"list", "read", "search", "write", "mkdir", "delete"}:
+        if op in {"list", "read", "search", "write", "mkdir", "delete", "restore"}:
             self.path(path)
         if op == "write":
             if not isinstance(step.get("text"), str) or len(step["text"]) > MAX_TEXT:
@@ -514,6 +514,14 @@ class AgentRuntime:
             if (not isinstance(expected, str)
                     or (expected and not re.fullmatch(r"[0-9a-f]{64}", expected))):
                 raise AgentError("expected_sha256 debe ser una huella SHA-256 hexadecimal válida")
+        if op == "restore":
+            backup_id = step.get("backup_id")
+            expected = step.get("expected_sha256", "")
+            if not isinstance(backup_id, str) or not re.fullmatch(r"[0-9]+-[0-9a-f]{16}-.{1,255}", backup_id):
+                raise AgentError("backup_id no es un identificador de versión válido")
+            if (not isinstance(expected, str)
+                    or (expected and not re.fullmatch(r"[0-9a-f]{64}", expected))):
+                raise AgentError("expected_sha256 debe ser vacío o una huella SHA-256 válida")
         if op == "exec":
             argv = step.get("argv")
             if not isinstance(argv, list) or not argv or len(argv) > 64 or any(not isinstance(x, str) or len(x) > 4096 for x in argv):
@@ -756,7 +764,7 @@ class AgentRuntime:
             return [json.loads(json.dumps(item)) for item in items[:max(1, min(int(limit), 200))]]
 
     def _needs_approval(self, step):
-        return step["op"] in {"write", "mkdir", "delete", "exec"}
+        return step["op"] in {"write", "mkdir", "delete", "restore", "exec"}
 
     def _approval_fingerprint(self, job_id, step_index, step):
         payload = {
@@ -1211,6 +1219,22 @@ class AgentRuntime:
                 except (OSError, UnicodeError, AgentError):
                     continue
             return found
+        if op == "restore":
+            relative = step["path"]
+            target = self.path(relative)
+            parent = target.parent
+            if not parent.is_dir() or parent.is_symlink():
+                raise AgentError("La carpeta de destino debe existir y ser segura")
+            try:
+                restored, metadata = self.backup_history_store.restore_data(
+                    step["backup_id"], str(target.relative_to(self.root).as_posix()))
+            except BackupHistoryError as exc:
+                raise AgentError("No se pudo verificar la versión solicitada: " + str(exc)) from None
+            expected = step.get("expected_sha256", "")
+            existed = self._write_project_file(relative, restored, expected)
+            return {"path": str(target.relative_to(self.root)), "sha256": sha256(restored),
+                    "restored_backup_id": step["backup_id"], "restored_created": metadata["created"],
+                    "previous_file_backed_up": existed}
         if op == "write":
             self.path(step["path"])
             written = step["text"].encode("utf-8")
