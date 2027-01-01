@@ -677,7 +677,7 @@ class ConsoleTests(unittest.TestCase):
         status, _ = self.request("/api/workspace/retention/preview" + query)
         self.assertEqual(status, 409)
         self.bridge.project_fingerprint = hashlib.sha256(
-            str(Path(self.project["path"]).resolve()).encode("utf-8")
+            str(self.project_root.resolve()).encode("utf-8")
         ).hexdigest()
         status, _ = self.request(
             "/api/workspace/retention/preview?project_id=" + self.project["id"]
