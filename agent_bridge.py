@@ -216,6 +216,12 @@ def make_handler(runtime, approval_hash, scheduler=None):
                     limit = int(q.get("limit", ["50"])[0])
                     offset = int(q.get("offset", ["0"])[0])
                     return self.reply(200, runtime.workspace_recovery_catalog(limit, offset))
+                if path.path == "/v1/workspace/retention/preview":
+                    q = parse_qs(path.query)
+                    keep_latest = int(q.get("keep_latest_per_path", ["5"])[0])
+                    older_than = int(q.get("older_than_days", ["30"])[0])
+                    return self.reply(200, runtime.workspace_retention_preview(
+                        keep_latest, older_than))
                 if path.path == "/v1/schedules":
                     if scheduler is None:
                         return self.reply(503, {"error": "scheduler no disponible"})
