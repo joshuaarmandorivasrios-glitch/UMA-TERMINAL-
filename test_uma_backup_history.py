@@ -88,5 +88,31 @@ class BackupHistoryTests(unittest.TestCase):
             self.history.record(name, "main.py", "overwrite", b"old")
 
 
+    def test_restore_data_requires_exact_project_path_and_verified_blob(self):
+        name = "100-0123456789abcdef-file.blob"
+        self.store(name, "src/main.py", b"previous")
+        data, metadata = self.history.restore_data(name, "src/main.py")
+        self.assertEqual(data, b"previous")
+        self.assertEqual(metadata["sha256"], __import__("hashlib").sha256(b"previous").hexdigest())
+        with self.assertRaises(BackupHistoryError):
+            self.history.restore_data(name, "src/other.py")
+        other_root = self.root.parent / "other-project"
+        other_root.mkdir()
+        other = BackupHistory(other_root, self.state)
+        with self.assertRaises(BackupHistoryError):
+            other.restore_data(name, "src/main.py")
+        with self.assertRaises(BackupHistoryError):
+            self.history.restore_data("../" + name, "src/main.py")
+        (self.backups / name).write_bytes(b"tampered")
+        with self.assertRaises(BackupHistoryError):
+            self.history.restore_data(name, "src/main.py")
+
+    def test_restore_data_rejects_legacy_unassociated_backup(self):
+        name = "100-0123456789abcdef-file.blob"
+        self.store(name, None, b"legacy", "legacy")
+        with self.assertRaises(BackupHistoryError):
+            self.history.restore_data(name, "main.py")
+
+
 if __name__ == "__main__":
     unittest.main()
