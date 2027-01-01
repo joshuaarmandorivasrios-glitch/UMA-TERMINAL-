@@ -458,6 +458,29 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(200, value)
                 except (ProjectError, RuntimeError, ValueError):
                     return self._json(400, {"error": "No se pudo consultar el historial de este archivo"})
+            if parsed.path == "/api/workspace/recovery":
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    project_id = query.get("project_id", [None])[0]
+                    limit = int(query.get("limit", ["50"])[0])
+                    offset = int(query.get("offset", ["0"])[0])
+                    if not 1 <= limit <= 100 or not 0 <= offset <= 10000:
+                        return self._json(400, {"error": "Paginación de recuperación no válida"})
+                    if projects is None:
+                        return self._json(503, {"error": "Registro de proyectos no disponible"})
+                    projects.refresh()
+                    project = projects.get(project_id)
+                    health = bridge.get("/health")
+                    project_fingerprint = __import__("hashlib").sha256(
+                        str(Path(project["path"]).expanduser().resolve()).encode("utf-8")
+                    ).hexdigest()
+                    if health.get("project_fingerprint") != project_fingerprint:
+                        return self._json(409, {"error": "Agent Bridge está vinculado a otro proyecto"})
+                    value = bridge.get("/v1/workspace/recovery?" + urllib.parse.urlencode(
+                        {"limit": limit, "offset": offset}))
+                    return self._json(200, value)
+                except (ProjectError, RuntimeError, ValueError):
+                    return self._json(400, {"error": "No se pudo consultar el catálogo de recuperación"})
             if parsed.path.startswith("/api/git/"):
                 if projects is None:
                     return self._json(503, {"error": "Registro de proyectos no disponible"})
