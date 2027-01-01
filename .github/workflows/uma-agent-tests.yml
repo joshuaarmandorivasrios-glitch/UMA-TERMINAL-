@@ -49,7 +49,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile Python modules
-        run: python -m py_compile core.py server.py admin.py agent_runtime.py agent_bridge.py agentctl.py uma_console.py uma_doctor.py test_uma_doctor.py uma_terminal.py uma_projects.py uma_git.py uma_agents.py uma_diagnostics.py test_agent_runtime.py test_agent_bridge.py test_uma_agents.py test_uma_diagnostics.py test_uma_git.py test_uma_console.py test_uma_terminal.py test_uma_projects.py relay/uma_relay.py relay_node.py test_relay_node.py uma_backup.py test_uma_backup.py uma_platform.py test_uma_platform.py uma_audit.py test_uma_audit.py uma_mcp.py test_uma_mcp.py uma_scheduler.py test_uma_scheduler.py uma_packages.py test_uma_packages.py uma_linux_env.py test_uma_linux_env.py uma_run.py test_uma_run.py uma_devtools.py test_uma_devtools.py uma_telemetry.py test_uma_telemetry.py uma_tool_inventory.py test_uma_tool_inventory.py android/app/src/main/python/uma_android_runtime.py
+        run: python -m py_compile core.py server.py admin.py agent_runtime.py agent_bridge.py agentctl.py uma_console.py uma_doctor.py test_uma_doctor.py uma_terminal.py uma_projects.py uma_git.py uma_agents.py uma_diagnostics.py test_agent_runtime.py test_agent_bridge.py test_uma_agents.py test_uma_diagnostics.py test_uma_git.py test_uma_console.py test_uma_terminal.py test_uma_projects.py relay/uma_relay.py relay_node.py test_relay_node.py uma_backup.py test_uma_backup.py uma_platform.py test_uma_platform.py uma_audit.py test_uma_audit.py uma_backup_history.py test_uma_backup_history.py uma_mcp.py test_uma_mcp.py uma_scheduler.py test_uma_scheduler.py uma_packages.py test_uma_packages.py uma_linux_env.py test_uma_linux_env.py uma_run.py test_uma_run.py uma_devtools.py test_uma_devtools.py uma_telemetry.py test_uma_telemetry.py uma_tool_inventory.py test_uma_tool_inventory.py android/app/src/main/python/uma_android_runtime.py
       - name: Run development toolchain tests
         run: python test_uma_devtools.py
       - name: Run local host telemetry tests
@@ -94,6 +94,8 @@ jobs:
         run: python test_uma_audit.py
       - name: Run safe backup restoration tests
         run: python test_uma_backup.py
+      - name: Run indexed workspace backup history tests
+        run: python test_uma_backup_history.py
       - name: Run local MCP adapter tests
         run: python test_uma_mcp.py
       - name: Run local scheduler tests
