@@ -135,6 +135,28 @@ class BackupHistoryTests(unittest.TestCase):
         second = self.history.catalog(limit=2, offset=2)
         self.assertEqual(second["versions"][0]["path"], "src/keep.py")
 
+    def test_storage_health_reports_orphans_missing_and_unsafe_entries(self):
+        missing_name = "100-0123456789abcdef-missing.blob"
+        self.store(missing_name, "src/file.py", b"indexed")
+        (self.backups / missing_name).unlink()
+        orphan = self.backups / "200-0123456789abcdef-orphan.blob"
+        orphan.write_bytes(b"unindexed")
+        os.chmod(orphan, 0o600)
+        outside = self.root.parent / "outside-secret"
+        outside.write_bytes(b"do not read")
+        link = self.backups / "300-0123456789abcdef-link.blob"
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable")
+        health = self.history.catalog()["storage_health"]
+        self.assertEqual(health["missing_or_nonregular_indexed"], 1)
+        self.assertEqual(health["orphan_regular_files"], 1)
+        self.assertEqual(health["orphan_bytes"], len(b"unindexed"))
+        self.assertEqual(health["unsafe_entries"], 1)
+        self.assertEqual(health["cleanup"], "manual_review_only")
+        self.assertEqual(outside.read_bytes(), b"do not read")
+
     def test_catalog_is_project_scoped_bounded_and_includes_legacy_as_unassociated(self):
         self.store("100-0123456789abcdef-file.blob", None, b"legacy", "legacy")
         catalog = self.history.catalog(limit=10, offset=0)
