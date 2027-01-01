@@ -48,10 +48,10 @@
 - POSIX uses `fcntl.flock`; Windows uses `msvcrt.locking`.
 - Apply descriptor permission changes only when `os.fchmod` is callable; do not call a missing platform API.
 
-- [ ] Add a test that acquires the process lock when `os.fchmod` is unavailable.
-- [ ] Verify the test fails against the current implementation.
-- [ ] Implement the guarded permission adjustment without weakening POSIX mode 0600.
-- [ ] Run the complete backup-history test module.
+- [x] Add a test that acquires the process lock when `os.fchmod` is unavailable.
+- [x] Verify the test fails against the current implementation.
+- [x] Implement the guarded permission adjustment without weakening POSIX mode 0600.
+- [x] Run the complete backup-history test module (Python 3.9/3.11/3.14 CI).
 
 ### Task 2: Deterministic retention preview
 
@@ -64,10 +64,10 @@
 
 The result contains policy settings, dry-run/deletion flags, candidate and protected counts, candidate byte totals, bounded candidate metadata, and exclusion counts. It returns no blob bytes and does not mutate the index or storage.
 
-- [ ] Add tests for newest-N preservation, age threshold, SHA verification, legacy exclusion, missing/corrupt exclusion, project isolation, bounded output and invalid inputs.
-- [ ] Verify new tests fail before implementation.
-- [ ] Implement the preview using one locked index snapshot and SHA-256 checks.
-- [ ] Run the complete Python test suite.
+- [x] Add tests for newest-N preservation, age threshold, SHA verification, legacy exclusion, missing/corrupt exclusion, project isolation, bounded output and invalid inputs.
+- [x] Verify new tests fail before implementation.
+- [x] Implement the preview using one locked index snapshot and SHA-256 checks.
+- [x] Run the complete Python test suite (Agent Bridge matrix Python 3.9/3.11/3.14).
 
 ### Task 3: Local API and MCP read-only exposure
 
@@ -84,10 +84,10 @@ The result contains policy settings, dry-run/deletion flags, candidate and prote
 - Console: `GET /api/workspace/retention/preview?project_id=...`.
 - MCP: `uma_workspace_retention_preview` (read-only).
 
-- [ ] Add authenticated/bounded route tests and project fingerprint mismatch tests.
-- [ ] Add MCP schema and validation tests.
-- [ ] Implement the route chain without adding any POST/delete/approval endpoint.
-- [ ] Run all Python tests.
+- [x] Add authenticated/bounded route tests and project fingerprint mismatch tests.
+- [x] Add MCP schema and validation tests.
+- [x] Implement the route chain without adding any POST/delete/approval endpoint.
+- [x] Run all Python tests.
 
 ### Task 4: Operations Studio retention view
 
@@ -96,11 +96,11 @@ The result contains policy settings, dry-run/deletion flags, candidate and prote
 - Modify: `apps/web/src/styles.css`
 - Tests/build: existing Operations Studio workflow.
 
-- [ ] Add a read-only preview action with explicit policy controls and summary.
-- [ ] Show protected versions, candidate count/bytes and excluded corrupt/missing/legacy counts.
-- [ ] Show a persistent notice that no cleanup is executed and no delete control exists.
-- [ ] Ensure project changes clear stale preview state.
-- [ ] Run TypeScript/Vite checks.
+- [x] Add a read-only preview action with explicit policy controls and summary.
+- [x] Show protected versions, candidate count/bytes and excluded corrupt/missing/legacy counts.
+- [x] Show a persistent notice that no cleanup is executed and no delete control exists.
+- [x] Ensure project changes clear stale preview state.
+- [x] Run TypeScript/Vite checks (Operations Studio Checks #355).
 
 ### Task 5: Documentation, review and CI
 
@@ -110,8 +110,8 @@ The result contains policy settings, dry-run/deletion flags, candidate and prote
 - Modify: `KNOWN_LIMITATIONS.md`
 - Modify: this plan with final evidence.
 
-- [ ] Document exact retention semantics and explicitly state that deletion is disabled.
-- [ ] Correct stale CI references using only verified workflow run IDs and head SHAs.
-- [ ] Run Agent Bridge Tests across supported Python versions, Operations Studio checks and Android Debug APK build.
-- [ ] Review the full branch diff; leave `main` untouched.
-- [ ] Report the verified cumulative progress score and graph. Physical Samsung validation remains separate until the user installs and tests the APK.
+- [x] Document exact retention semantics and explicitly state that deletion is disabled.
+- [x] Correct stale CI references using verified Agent Bridge #612 and Operations Studio #355.
+- [ ] Run Android Debug APK build and emulator PTY smoke test (run #127 in progress; Agent Bridge and Operations Studio checks passed).
+- [x] Review the branch divergence and keep `main` untouched; no merge/rebase/cherry-pick.
+- [ ] Report the verified cumulative progress score and graph after Android build/smoke status is known. Physical Samsung validation remains separate until the user installs and tests the APK.
