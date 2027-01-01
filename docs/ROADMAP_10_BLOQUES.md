@@ -181,3 +181,28 @@ Los módulos de proyectos, Git, agentes, trabajos, diagnósticos, auditoría, ba
 - Se añadieron pruebas para coincidencias UTF-8 anidadas, exclusión de archivos protegidos y rechazo de consultas vacías, demasiado largas o con NUL.
 - Operations Studio Checks #339 aprobó compilación Vite/TypeScript y validaciones JS/Python/shell para la interfaz del editor y búsqueda.
 - Agent Tests #553/#554 y Android APK #61/#62 están en cola o ejecución para la versión completa del backend. No declarar la búsqueda aceptada hasta que pasen.
+
+
+## Actualización de Workspace — creación segura — 01-01-2027
+
+Esta actualización complementa los pendientes históricos anteriores: la creación controlada de elementos ya está implementada en la rama.
+
+- API `POST /api/workspace/create`: permite solicitar un archivo UTF-8 de hasta 256 KiB o una carpeta dentro de una raíz de proyecto registrada.
+- La ruta padre debe existir y ser accesible; se rechazan nombres ocultos, rutas con separadores, nombres reservados/protegidos y elementos existentes.
+- Se comprueba que el Agent Bridge activo esté vinculado a la huella de la raíz del proyecto seleccionado.
+- La operación se envía como trabajo `write` con `expected_sha256` vacío (archivo nuevo) o `mkdir` (carpeta). No se escribe directamente desde el navegador.
+- La interfaz Workspace expone las acciones **Solicitar archivo** y **Solicitar carpeta**. La solicitud requiere aprobación local desde Termux; después se actualiza el explorador.
+- Se añadieron pruebas de API para archivo, carpeta, colisiones, nombres protegidos, same-origin y vínculo de proyecto.
+- Agent Bridge Tests #557: éxito en Python 3.9, 3.11 y 3.14, commit `cf5937bd9dc477c4ba65e813e54ecd457ccc4ebd`.
+- Operations Studio Checks #342: éxito, commit `0a677620cc79ee8d11b31f1d2ad778821158ee41`.
+- Android APK #65: APK construido y verificado; smoke test de PTY en emulador aún estaba ejecutándose en la última consulta. Esta ejecución usa el commit `cf5937bd9dc477c4ba65e813e54ecd457ccc4ebd`, anterior al último ajuste de interfaz de creación; no equivale a validación en Samsung real.
+- La documentación detallada está en `docs/WORKSPACE_CREATION_01.md`.
+
+### Puertas que siguen abiertas
+
+1. Esperar el resultado final del smoke test Android #65 y generar/verificar un APK que incluya el último cambio de interfaz si el flujo de CI no lo ha hecho.
+2. Instalar y validar en Samsung real: arranque, creación aprobada de archivo/carpeta, rechazo de colisiones, edición/guardado aprobado, búsqueda y persistencia.
+3. Completar restauración de versiones/backups desde el Workspace con selección y aprobación explícitas.
+4. Ejecutar auditoría integrada de los bloques 1–3 antes de marcar Workspace como aceptado.
+
+La existencia de módulos Git, agentes, motor de trabajos, auditoría, backups, MCP y scheduler tampoco significa que todos estén listos para uso general: cada uno conserva sus propias pruebas y puertas de aceptación.
