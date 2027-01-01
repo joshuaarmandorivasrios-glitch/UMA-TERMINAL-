@@ -318,5 +318,36 @@ class TerminalManagerTests(unittest.TestCase):
         finally:
             manager.close_all()
 
+    def test_resize_updates_real_pty_dimensions_and_clamps_bounds(self):
+        import fcntl
+        import struct
+        import termios
+
+        session = self.manager.create(title="Redimensionamiento")
+        self.manager.resize(session["id"], 200, 500)
+        fd = self.manager.sessions[session["id"]]["fd"]
+        dimensions = fcntl.ioctl(fd, termios.TIOCGWINSZ, struct.pack("HHHH", 0, 0, 0, 0))
+        rows, cols, _, _ = struct.unpack("HHHH", dimensions)
+        self.assertEqual((rows, cols), (100, 240))
+
+    def test_terminal_commands_and_output_are_not_persisted_in_session_metadata(self):
+        session = self.manager.create(title="Privacidad")
+        marker = "UMA_PRIVATE_TERMINAL_CONTENT_7F3A91"
+        self.manager.write(session["id"], "echo " + marker + "\\r")
+        output = b""
+        cursor = 0
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            result = self.manager.read(session["id"], cursor)
+            output += base64.b64decode(result["data"])
+            cursor = result["offset"]
+            if marker.encode("ascii") in output:
+                break
+            time.sleep(0.05)
+        self.assertIn(marker.encode("ascii"), output)
+        metadata = (self.state / "sessions.json").read_text(encoding="utf-8")
+        self.assertNotIn(marker, metadata)
+        self.assertNotIn("echo " + marker, metadata)
+
 if __name__ == "__main__":
     unittest.main()
