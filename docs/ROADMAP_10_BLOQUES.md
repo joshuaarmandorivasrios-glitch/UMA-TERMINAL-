@@ -281,6 +281,11 @@ Validación del commit de código 961a4d55f036b244d5bca133ed127556821cf56d:
 ## Auditoría de divergencia GitHub — 01-01-2027
 
 - `main`: `557e3a8b5fa9e8ff5f540cee16fbbb84ae401675`; rama de trabajo: `feat/uma-complete-dev-terminal-v1`.
-- Comparación: 875 commits por delante y 8 por detrás; no se ha hecho merge, rebase ni cherry-pick.
+- Comparación: 900 commits por delante y 8 por detrás; no se ha hecho merge, rebase ni cherry-pick.
 - Cuatro commits de `main` revierten/eliminan `TerminalView.tsx`, `MainActivity.kt`, `uma_pty.c` y el workflow Android. Los otros cuatro aportan ajustes de NDK/CMake, declaraciones POSIX PTY, límite de sesiones y cierre de procesos.
 - La rama de trabajo conserva los componentes nativos y los ajustes funcionales en versiones más completas. Por seguridad se mantiene `main` intacta y se continúa solo en la rama de trabajo.
+
+
+## Indicador acumulado
+
+La cobertura estimada de la hoja de ruta se registra en `docs/UMA_PROGRESS_SCORE.md`. El corte actual es 57.5% (antes de este bloque: 57.0%); se incrementa solo cuando un bloque entrega hitos integrados y verificados. No representa aceptación final ni sustituye la prueba física en Samsung.
