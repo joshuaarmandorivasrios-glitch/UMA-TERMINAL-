@@ -7,7 +7,7 @@ La consola web es una superficie de administración local de UMA, no una maqueta
 ## Módulos actuales
 
 - **Resumen:** salud separada de la interfaz, API local y Agent Bridge.
-- **Workspace:** explorador de proyectos registrados, filtro por nombre en la carpeta actual, lectura UTF-8 y editor de archivos permitidos.
+- **Workspace:** explorador de proyectos registrados, filtro por nombre, búsqueda recursiva de texto UTF-8 con límites de recorrido/tamaño y editor de archivos permitidos.
 - **Edición protegida:** compara el contenido original y la propuesta; al solicitar guardado envía el SHA-256 leído inicialmente para detectar cambios concurrentes. La API solo crea un trabajo en Agent Bridge; la escritura queda pendiente de aprobación local desde Termux. La interfaz no afirma que el archivo se guardó hasta que se apruebe y ejecute el trabajo.
 - **Terminal:** sesiones PTY locales reales para el operador, con entrada/salida, pestañas y control de sesiones.
 - **Proyectos:** consulta y selección de proyectos registrados por el operador. El alta y la baja siguen reservadas al CLI local.
@@ -33,7 +33,7 @@ La vista de desarrollo se abre en `http://127.0.0.1:5173` y la API local en `htt
 
 - Agent Bridge es opcional para usar la terminal PTY local; las vistas de agentes/trabajos y el guardado del Workspace necesitan que esté activo.
 - La consola no presenta datos de demostración como si fueran telemetría real.
-- El editor solo trabaja con archivos UTF-8 permitidos de hasta 256 KiB; excluye secretos, carpetas protegidas, enlaces simbólicos y binarios.
+- El editor y la búsqueda solo trabajan con archivos UTF-8 permitidos de hasta 256 KiB; excluyen secretos, carpetas protegidas, enlaces simbólicos y binarios. La búsqueda limita directorios, archivos, bytes leídos y resultados.
 - La solicitud de guardado verifica el SHA-256 actual y rechaza el guardado si el archivo cambió desde su lectura.
 - El navegador no aprueba ni ejecuta la escritura: la aprobación humana se realiza desde Termux. No hay creación ni borrado de archivos desde el editor.
 - La terminal corre con los permisos del proceso UMA; no es un sandbox.
