@@ -458,6 +458,29 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(200, value)
                 except (ProjectError, RuntimeError, ValueError):
                     return self._json(400, {"error": "No se pudo consultar el historial de este archivo"})
+            if parsed.path == "/api/workspace/retention/preview":
+                try:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    project_id = query.get("project_id", [None])[0]
+                    keep_latest = int(query.get("keep_latest_per_path", ["5"])[0])
+                    older_than = int(query.get("older_than_days", ["30"])[0])
+                    if not 1 <= keep_latest <= 100 or not 1 <= older_than <= 3650:
+                        return self._json(400, {"error": "Política de retención no válida"})
+                    if projects is None:
+                        return self._json(503, {"error": "Registro de proyectos no disponible"})
+                    projects.refresh()
+                    project = projects.get(project_id)
+                    health = bridge.get("/health")
+                    project_fingerprint = __import__("hashlib").sha256(
+                        str(Path(project["path"]).expanduser().resolve()).encode("utf-8")
+                    ).hexdigest()
+                    if health.get("project_fingerprint") != project_fingerprint:
+                        return self._json(409, {"error": "Agent Bridge está vinculado a otro proyecto"})
+                    value = bridge.get("/v1/workspace/retention/preview?" + urllib.parse.urlencode(
+                        {"keep_latest_per_path": keep_latest, "older_than_days": older_than}))
+                    return self._json(200, value)
+                except (ProjectError, RuntimeError, ValueError):
+                    return self._json(400, {"error": "No se pudo calcular la vista previa de retención"})
             if parsed.path == "/api/workspace/recovery":
                 try:
                     query = urllib.parse.parse_qs(parsed.query)
