@@ -62,3 +62,10 @@
 La API local `/api/telemetry` y Operations Studio muestran una instantánea de bajo riesgo con plataforma, arquitectura, versión de Python, núcleos lógicos, carga promedio cuando el host la ofrece, memoria disponible cuando puede leerse desde el sistema y espacio libre/total del volumen HOME. La captura no recopila lista de procesos, nombres de usuario, rutas de proyectos ni contenido de archivos y funciona aunque Agent Bridge esté apagado.
 
 Límites: no representa porcentaje instantáneo de uso de CPU, temperatura, batería, GPU ni sensores específicos del fabricante. En Android, los valores dependen de lo que el proceso de la aplicación pueda leer; los campos no disponibles se muestran como tales. La telemetría no sustituye los permisos ni el diagnóstico del sistema operativo.
+
+
+## Restauración de versiones del Workspace (candidato 2027-01-01)
+
+La rama ya incluye historial verificable y restauración como trabajo que requiere aprobación local. La consola solo solicita el trabajo; el runtime valida proyecto, ruta, blob, integridad y SHA-256 del archivo actual, y respalda el contenido actual antes de reemplazarlo. Los archivos eliminados pueden recrearse desde una versión indexada cuando la carpeta padre sigue existiendo.
+
+Pendiente de aceptación: finalizar el smoke test Android del commit candidato 64fe8a10b5a58ee0a710de6dc73ba0416013b3c6 y probar el APK en el Samsung físico. Todavía no existe una vista global para localizar/restaurar archivos eliminados, ni una política automática de retención/limpieza de blobs. El historial de versiones no debe confundirse con un sistema completo de snapshots del proyecto.
