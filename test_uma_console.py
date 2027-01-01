@@ -192,6 +192,14 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("real project", json.loads(raw)["content"])
 
+    def test_workspace_history_api_checks_project_binding_and_returns_read_only_data(self):
+        status, raw = self.request("/api/workspace/history?project_id=" + self.project["id"] + "&path=main.py")
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        self.assertEqual(json.loads(raw)["versions"], [])
+        self.bridge.get = lambda path: {"project_fingerprint": "wrong"} if path == "/health" else {}
+        status, _ = self.request("/api/workspace/history?project_id=" + self.project["id"] + "&path=main.py")
+        self.assertEqual(status, 409)
+
     def test_workspace_write_creates_exact_approval_job_without_writing_in_browser(self):
         headers = {"Origin": self.url, "Content-Type": "application/json"}
         digest = hashlib.sha256(b"print('real project')").hexdigest()
