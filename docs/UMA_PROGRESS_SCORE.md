@@ -10,7 +10,7 @@
 - Cada bloque recibe una estimación de cobertura de 0 a 100 según funciones implementadas, integración entre componentes, pruebas/documentación y aceptación en su plataforma objetivo.
 - El promedio simple de los diez bloques produce el indicador global.
 - No se sube la cifra por commits, líneas de código o funciones solo planificadas. Un incremento exige un hito integrado que pase sus pruebas.
-- La aceptación física en Samsung y las plataformas no probadas mantienen el bloque parcialmente abierto.
+- Agent Bridge Tests #612 y Operations Studio Checks #355 pasaron. La aceptación física en Samsung y las plataformas no probadas mantienen el bloque parcialmente abierto.
 - La meta no es forzar números: si un bloque no aporta un hito verificable, no se etiqueta como bloque integrado.
 
 ## Estado de cobertura por bloque
@@ -38,7 +38,7 @@ Antes de esta integración, el bloque 7 se estimaba en 55%; ahora queda en 60% p
 
 ## Puertas pendientes
 
-- Build APK y smoke test de emulador del candidato actual.
+- APK Android #127: build y upload completados; artefacto de 21,689,196 bytes, SHA-256 `0d56123f75d082a7965bb4f742aba6886439edd195810c58e7b17ac953d16252`. El smoke test PTY del emulador sigue en ejecución.
 - Instalación y validación física en Samsung.
 - Cierre de las limitaciones de cada bloque antes de declarar UMA terminada.
 - La rama `main` permanece intacta; no se ha fusionado ni desplegado una release.
