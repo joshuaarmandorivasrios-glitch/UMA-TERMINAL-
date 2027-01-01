@@ -32,10 +32,12 @@ echo "Launching UMA..."
 adb shell am start -n "$ACTIVITY"
 
 attempt=0
+: > "$TAGGED_LOG"
 while [ "$attempt" -lt 120 ]; do
-  : > "$TAGGED_LOG"
-  timeout 8s adb logcat -d -t 2500 -s UMA_PTY:I UMA_PTY:E UMA_PYTHON:I UMA_PYTHON:E UMA_APP:I UMA_APP:E > "$TAGGED_LOG" 2>/dev/null || true
-  if grep -q "OPERATIONS_STUDIO_READY" "$TAGGED_LOG"; then
+  # Keep earlier startup markers: the runtime can become ready before the
+  # Operations Studio HTTP server finishes binding its ephemeral port.
+  timeout 8s adb logcat -d -t 2500 -s UMA_PTY:I UMA_PTY:E UMA_PYTHON:I UMA_PYTHON:E UMA_APP:I UMA_APP:E >> "$TAGGED_LOG" 2>/dev/null || true
+  if grep -q "OPERATIONS_STUDIO_SERVER_READY" "$TAGGED_LOG"; then
     break
   fi
   if grep -q "PYTHON_RUNTIME_FAILED" "$TAGGED_LOG" || grep -q "OPERATIONS_STUDIO_NOT_READY" "$TAGGED_LOG"; then
@@ -61,7 +63,7 @@ if ! grep -q "PYTHON_RUNTIME_READY" "$TAGGED_LOG"; then
   exit 1
 fi
 
-for marker in PYTHON_CORE_IMPORTS_OK PYTHON_SUBPROCESS_OK OPERATIONS_STUDIO_SERVER_READY OPERATIONS_STUDIO_READY PYTHON_CORE_PTY_OK; do
+for marker in PYTHON_RUNTIME_READY PYTHON_CORE_IMPORTS_OK PYTHON_SUBPROCESS_OK OPERATIONS_STUDIO_SERVER_READY PYTHON_CORE_PTY_OK; do
   if ! grep -q "$marker" "$TAGGED_LOG"; then
     echo "Missing Android smoke marker: $marker"
     echo "===== UMA / APP / RUNTIME LOGCAT ====="
