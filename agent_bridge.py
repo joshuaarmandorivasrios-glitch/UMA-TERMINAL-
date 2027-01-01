@@ -211,6 +211,11 @@ def make_handler(runtime, approval_hash, scheduler=None):
                         raise AgentError("Falta la ruta del archivo")
                     limit = int(q.get("limit", ["20"])[0])
                     return self.reply(200, runtime.workspace_backup_history(relative, limit))
+                if path.path == "/v1/workspace/recovery":
+                    q = parse_qs(path.query)
+                    limit = int(q.get("limit", ["50"])[0])
+                    offset = int(q.get("offset", ["0"])[0])
+                    return self.reply(200, runtime.workspace_recovery_catalog(limit, offset))
                 if path.path == "/v1/schedules":
                     if scheduler is None:
                         return self.reply(503, {"error": "scheduler no disponible"})
