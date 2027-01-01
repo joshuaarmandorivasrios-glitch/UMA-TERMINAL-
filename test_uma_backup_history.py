@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from uma_backup_history import BackupHistory, BackupHistoryError
@@ -189,6 +190,64 @@ class BackupHistoryTests(unittest.TestCase):
         if os.name == "posix":
             self.assertEqual(lock.stat().st_mode & 0o777, 0o600)
 
+
+    def test_process_lock_works_without_fchmod(self):
+        with patch.object(os, "fchmod", None, create=True):
+            with self.history._process_lock():
+                pass
+
+    def test_retention_preview_preserves_latest_and_excludes_unsafe_versions(self):
+        names = [
+            "100-0000000000000001-a.blob",
+            "101-0000000000000002-a.blob",
+            "102-0000000000000003-a.blob",
+            "103-0000000000000004-a.blob",
+            "104-0000000000000005-a.blob",
+            "105-0000000000000006-a.blob",
+        ]
+        with patch("uma_backup_history.time.time", side_effect=[10, 20, 30, 40, 50, 60, 70, 80]):
+            for index, name in enumerate(names):
+                self.store(name, "src/a.py", ("version-%d" % index).encode())
+            self.store("106-0000000000000007-b.blob", "src/b.py", b"single")
+            self.store("107-0000000000000008-legacy.blob", None, b"legacy", "legacy")
+        (self.backups / names[0]).write_bytes(b"tampered")
+        (self.backups / names[1]).unlink()
+        before = sorted(item.name for item in self.backups.iterdir())
+
+        preview = self.history.retention_preview(
+            keep_latest_per_path=2, older_than_days=30, now=100 * 86400
+        )
+
+        after = sorted(item.name for item in self.backups.iterdir())
+        self.assertEqual(before, after)
+        self.assertTrue(preview["dry_run"])
+        self.assertFalse(preview["deletion_enabled"])
+        self.assertEqual(preview["candidate_count"], 2)
+        self.assertEqual(preview["protected_count"], 3)
+        self.assertEqual(preview["excluded"]["integrity_failed"], 1)
+        self.assertEqual(preview["excluded"]["missing_or_nonregular"], 1)
+        self.assertEqual(preview["excluded"]["legacy_or_unassociated"], 1)
+        self.assertEqual({item["path"] for item in preview["candidates"]}, {"src/a.py"})
+        self.assertEqual({item["id"] for item in preview["candidates"]},
+                         set(names[2:4]))
+
+    def test_retention_preview_is_project_scoped_and_validates_policy(self):
+        self.store("100-0000000000000001-file.blob", "main.py", b"old")
+        other_root = self.root.parent / "other-project"
+        other_root.mkdir()
+        other = BackupHistory(other_root, self.state)
+        preview = other.retention_preview(now=100 * 86400)
+        self.assertEqual(preview["candidate_count"], 0)
+        for kwargs in (
+            {"keep_latest_per_path": 0},
+            {"keep_latest_per_path": 101},
+            {"older_than_days": 0},
+            {"older_than_days": 3651},
+            {"now": -1},
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(BackupHistoryError):
+                    self.history.retention_preview(**kwargs)
 
 
 if __name__ == "__main__":
