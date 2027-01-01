@@ -267,3 +267,20 @@ Validación del commit de código 961a4d55f036b244d5bca133ed127556821cf56d:
 - Operations Studio Checks #351: éxito.
 - Android Debug APK #108: APK generado y artefacto subido; smoke test PTY del emulador aún en ejecución al actualizar este documento.
 - Prueba en Samsung físico pendiente. Ningún bloque se declara aceptado solo por CI.
+
+
+## Gobierno de retención de backups — implementación en validación — 01-01-2027
+
+- El bloqueo de historial entre procesos mantiene `fcntl.flock` en POSIX y `msvcrt.locking` en Windows. El ajuste de permisos usa `os.fchmod` solo cuando la plataforma lo ofrece; se valida el descriptor contra `lstat` para rechazar symlinks/cambios de archivo.
+- Se añadió una vista previa determinista y de solo lectura: conserva las últimas 5 versiones por ruta y evalúa copias con más de 30 días por defecto. Los parámetros son configurables y acotados.
+- Solo aparecen como candidatas las copias asociadas al proyecto/ruta, antiguas y verificadas por SHA-256. Las últimas versiones se protegen incluso si son antiguas o están dañadas; las copias legacy/no asociadas, ausentes, no regulares y corruptas quedan excluidas.
+- API: `GET /v1/workspace/retention/preview` y `GET /api/workspace/retention/preview`; MCP: `uma_workspace_retention_preview`. Operations Studio presenta candidatas, bytes, versiones protegidas y exclusiones.
+- No se borran, mueven ni modifican backups. No existe endpoint de borrado, no se activa limpieza automática y el navegador/MCP no puede aprobar ni ejecutar retención.
+- Se añadió plan de implementación y pruebas a `docs/superpowers/plans/2027-01-01-uma-backup-retention-governance.md`. La validación CI del candidato `286420640334a275c98564a1ffe355fc49ef1ba5` está en curso; no declarar este bloque aceptado hasta confirmar las tres versiones Python y el build Android.
+
+## Auditoría de divergencia GitHub — 01-01-2027
+
+- `main`: `557e3a8b5fa9e8ff5f540cee16fbbb84ae401675`; rama de trabajo: `feat/uma-complete-dev-terminal-v1`.
+- Comparación: 875 commits por delante y 8 por detrás; no se ha hecho merge, rebase ni cherry-pick.
+- Cuatro commits de `main` revierten/eliminan `TerminalView.tsx`, `MainActivity.kt`, `uma_pty.c` y el workflow Android. Los otros cuatro aportan ajustes de NDK/CMake, declaraciones POSIX PTY, límite de sesiones y cierre de procesos.
+- La rama de trabajo conserva los componentes nativos y los ajustes funcionales en versiones más completas. Por seguridad se mantiene `main` intacta y se continúa solo en la rama de trabajo.
