@@ -78,11 +78,23 @@ async function openWorkspaceEditor(path){
   const preview=node("div","stack"),status=node("p","muted small","Los cambios todavía no se han enviado.");
   const actions=node("div","toolbar"),previewBtn=button("Comparar cambios",()=>{
    const before=f.content.split("\n"),after=editor.value.split("\n");
-   const removed=before.filter((line,i)=>line!==after[i]).length,added=after.filter((line,i)=>line!==before[i]).length;
    preview.replaceChildren();
-   const summary=node("p","muted small","Comparación por línea: "+removed+" líneas distintas en el original y "+added+" en el texto editado. Revisa ambos contenidos antes de solicitar el guardado.");
-   const columns=node("div","split"),old=node("pre","code"),next=node("pre","code");
-   old.textContent=f.content;next.textContent=editor.value;columns.append(card("Original",old),card("Propuesta",next));preview.append(summary,columns);
+   if(before.length>1200||after.length>1200){
+    preview.append(node("p","muted small","El archivo supera el límite de comparación detallada (1.200 líneas). Revisa el original y la propuesta por separado."));
+    const columns=node("div","split"),old=node("pre","code"),next=node("pre","code");
+    old.textContent=f.content;next.textContent=editor.value;columns.append(card("Original",old),card("Propuesta",next));preview.append(columns);return;
+   }
+   const n=before.length,m=after.length,width=m+1,dp=new Uint16Array((n+1)*width);
+   for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i*width+j]=before[i]===after[j]?dp[(i+1)*width+j+1]+1:Math.max(dp[(i+1)*width+j],dp[i*width+j+1]);
+   const diff=[];let i=0,j=0,added=0,removed=0;
+   while(i<n||j<m){
+    if(i<n&&j<m&&before[i]===after[j]){diff.push("  "+before[i]);i++;j++}
+    else if(j<m&&(i===n||dp[i*width+j+1]>=dp[(i+1)*width+j])){diff.push("+ "+after[j]);added++;j++}
+    else{diff.push("- "+before[i]);removed++;i++}
+   }
+   const summary=node("p","muted small","+"+added+" líneas añadidas · −"+removed+" líneas eliminadas · comparación LCS");
+   const output=node("pre","code");output.textContent=diff.join("\n");output.style.whiteSpace="pre-wrap";output.style.maxHeight="420px";output.style.overflow="auto";
+   preview.append(summary,output);
   });
   const save=button("Solicitar guardado",async()=>{
    if(editor.value===f.content){toast("No hay cambios que guardar");return}
