@@ -35,6 +35,7 @@ type LiveEvent = { time: number | null; job_id: string; type: string; detail: { 
 type WorkspaceEntry = { name: string; type: "file" | "directory"; size: number | null; modified: number | null; readable: boolean };
 type Project = { id: string; name: string; location: string; created: number; active: boolean };
 type WorkspaceFile = { path: string; content: string; size: number; sha256: string };
+type WorkspaceVersion = { id: string; path: string; operation: "overwrite" | "delete"; created: number; size: number; sha256: string; integrity: "ok" | "failed" };
 type HostTelemetry = { platform: string; architecture: string; cpu_count: number | null; load_average: number[] | null; memory: { total_bytes: number | null; available_bytes: number | null }; disk_home: { total_bytes: number | null; free_bytes: number | null }; uptime_seconds: number | null; sampled_at: number; source: string };
 
 export default function App() {
@@ -66,6 +67,9 @@ export default function App() {
   const [pendingWorkspaceProjectId, setPendingWorkspaceProjectId] = useState("");
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
+  const [workspaceHistory, setWorkspaceHistory] = useState<WorkspaceVersion[]>([]);
+  const [workspaceHistoryLoading, setWorkspaceHistoryLoading] = useState(false);
+  const [workspaceHistoryError, setWorkspaceHistoryError] = useState("");
   const [editorTab, setEditorTab] = useState<"code" | "preview">("code");
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -289,6 +293,8 @@ export default function App() {
       setWorkspaceDirty(false);
       setWorkspaceSaveMessage("");
       setWorkspaceError("");
+      setWorkspaceHistory([]);
+      setWorkspaceHistoryError("");
       return () => { active = false; };
     }
     setWorkspaceLoading(true);
@@ -317,6 +323,8 @@ export default function App() {
     const data = await response.json().catch(() => ({})) as WorkspaceFile & {error?:string};
     if (!response.ok) throw new Error(data.error || "No se pudo leer el archivo.");
     setWorkspaceFile(data);
+    setWorkspaceHistory([]);
+    setWorkspaceHistoryError("");
     setWorkspaceDraft(data.content);
     setWorkspaceDirty(false);
     setWorkspaceSaveMessage("");
@@ -336,6 +344,24 @@ export default function App() {
       setWorkspaceError(error instanceof Error ? error.message : "Error al leer el archivo.");
     } finally {
       setWorkspaceLoading(false);
+    }
+  }
+
+  async function loadWorkspaceHistory(relative: string) {
+    if (!activeProjectId) throw new Error("No hay un proyecto activo.");
+    setWorkspaceHistoryLoading(true);
+    setWorkspaceHistoryError("");
+    try {
+      const query = "?project_id=" + encodeURIComponent(activeProjectId) + "&path=" + encodeURIComponent(relative) + "&limit=20";
+      const response = await fetch("/api/workspace/history" + query, { cache: "no-store" });
+      const data = await response.json().catch(() => ({})) as { versions?: WorkspaceVersion[]; error?: string };
+      if (!response.ok) throw new Error(data.error || "No se pudo consultar el historial.");
+      setWorkspaceHistory(Array.isArray(data.versions) ? data.versions : []);
+    } catch (error) {
+      setWorkspaceHistory([]);
+      setWorkspaceHistoryError(error instanceof Error ? error.message : "No se pudo consultar el historial.");
+    } finally {
+      setWorkspaceHistoryLoading(false);
     }
   }
 
@@ -527,7 +553,7 @@ export default function App() {
               <div className="editor-area">
                 <div className="editor-tabs"><div className="editor-tab"><FileCode2 size={13}/>{workspaceFile?.path ?? "Sin archivo seleccionado"}<span>{workspaceDirty ? "MODIFICADO" : "EDICIÓN CONTROLADA"}</span></div><div className="editor-switch"><button className={editorTab === "code" ? "active" : ""} onClick={() => setEditorTab("code")}>Código</button><button className={editorTab === "preview" ? "active" : ""} onClick={() => setEditorTab("preview")}>Detalles</button></div></div>
                 {workspaceError && <div className="workspace-error">{workspaceError}</div>}
-                {editorTab === "code" ? <div className="code-view editor-code-view"><div className="line-numbers">{(workspaceDraft || "").split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><textarea className="workspace-editor" value={workspaceDraft} onChange={(event) => { setWorkspaceDraft(event.target.value); setWorkspaceDirty(true); }} disabled={!workspaceFile || !!pendingWorkspaceJobId} spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-label="Editor de archivo del proyecto"/></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{workspaceFile?.path ?? "Sin archivo seleccionado"}</h3><p>{workspaceFile ? "Archivo de texto del proyecto. El guardado se envía como trabajo con aprobación humana y verificación SHA-256." : "Selecciona un archivo de un proyecto registrado para visualizarlo."}</p><div><span>Tamaño original</span><b>{workspaceFile ? workspaceFile.size + " bytes" : "—"}</b></div><div><span>SHA-256 original</span><b>{workspaceFile ? workspaceFile.sha256.slice(0,16) + "…" : "—"}</b></div><div><span>Acceso</span><b>Lectura + guardado aprobado</b></div></div>}
+                {editorTab === "code" ? <div className="code-view editor-code-view"><div className="line-numbers">{(workspaceDraft || "").split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><textarea className="workspace-editor" value={workspaceDraft} onChange={(event) => { setWorkspaceDraft(event.target.value); setWorkspaceDirty(true); }} disabled={!workspaceFile || !!pendingWorkspaceJobId} spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-label="Editor de archivo del proyecto"/></div> : <div className="file-details"><div className="file-detail-icon"><FileCode2 size={26}/></div><h3>{workspaceFile?.path ?? "Sin archivo seleccionado"}</h3><p>{workspaceFile ? "Archivo de texto del proyecto. El guardado se envía como trabajo con aprobación humana y verificación SHA-256." : "Selecciona un archivo de un proyecto registrado para visualizarlo."}</p><div><span>Tamaño original</span><b>{workspaceFile ? workspaceFile.size + " bytes" : "—"}</b></div><div><span>SHA-256 original</span><b>{workspaceFile ? workspaceFile.sha256.slice(0,16) + "…" : "—"}</b></div><div><span>Acceso</span><b>Lectura + guardado aprobado</b></div>{workspaceFile && <div className="workspace-history"><button className="text-btn" onClick={() => void loadWorkspaceHistory(workspaceFile.path)} disabled={workspaceHistoryLoading || !!pendingWorkspaceJobId}><Clock3 size={14}/> {workspaceHistoryLoading ? "Consultando historial…" : "Ver historial de versiones"}</button>{workspaceHistoryError && <p className="workspace-error">{workspaceHistoryError}</p>}{workspaceHistory.length > 0 && <div className="workspace-history-list"><p>Copias verificadas · solo consulta, restauración aún no habilitada</p>{workspaceHistory.map((version) => <div className="workspace-history-item" key={version.id}><span><b>{version.operation === "delete" ? "Antes de eliminar" : "Antes de sobrescribir"}</b><small>{new Date(version.created * 1000).toLocaleString("es-HN")} · {version.size} bytes</small></span><span title={version.sha256}>{version.integrity === "ok" ? "SHA verificado" : "Integridad fallida"} · {version.sha256.slice(0,10)}…</span></div>)}</div>}{!workspaceHistoryLoading && !workspaceHistoryError && workspaceHistory.length === 0 && <small>Sin copias registradas para esta ruta, o todavía no se ha consultado.</small>}</div>}</div>}
                 <div className="editor-status"><span><GitBranch size={12}/> {activeProject ? activeProject.name : "SIN PROYECTO"}</span><span>UTF-8</span><span>LF</span><span>{workspaceDirty ? "MODIFICADO" : workspaceFile ? "ARCHIVO REAL" : "SIN ARCHIVO"}</span></div>
                 <div className="workspace-save-bar">
                   <span>{workspaceSaveMessage || (workspaceDirty ? "Hay cambios locales sin guardar." : "Los cambios se guardan solo después de aprobación local.")}</span>
