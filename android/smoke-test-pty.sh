@@ -3,18 +3,43 @@ set -eu
 
 APP_ID="com.uma.mobile.debug"
 ACTIVITY="$APP_ID/com.uma.mobile.MainActivity"
+APK="android/app/build/outputs/apk/debug/app-debug.apk"
 TAGGED_LOG="/tmp/uma-pty-smoke.log"
 FULL_LOG="/tmp/uma-full-logcat.log"
 CRASH_LOG="/tmp/uma-crash-logcat.log"
 
-echo "Waiting for Android device and completed boot..."
+echo "Waiting for Android device..."
 adb wait-for-device
+
 boot_attempt=0
+while [ "$boot_attempt" -lt 180 ]; do
+  boot_state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+  if [ "$boot_state" = "1" ]; then
+    break
+  fi
+  boot_attempt=$((boot_attempt + 1))
+  sleep 2
+done
+if [ "$boot_state" != "1" ]; then
+  echo "Android emulator did not complete boot."
+  adb devices -l || true
+  exit 1
+fi
+echo "Android emulator boot completed."
+
+test -s "$APK"
+adb install -r "$APK"
+adb logcat -c
 : > "$TAGGED_LOG"
 : > "$FULL_LOG"
+: > "$CRASH_LOG"
+
+echo "Launching UMA..."
+adb shell am force-stop "$APP_ID" || true
+adb shell am start -W -n "$ACTIVITY"
+
+attempt=0
 while [ "$attempt" -lt 90 ]; do
-  # Read the complete recent log buffer first, then extract UMA markers.
-  # Filtering inside logcat previously returned an empty stream on the slow emulator.
   timeout 15s adb logcat -d -v brief -t 4000 > "$FULL_LOG" 2>/dev/null || true
   grep -E "UMA_PTY|UMA_PYTHON|UMA_APP" "$FULL_LOG" > "$TAGGED_LOG" || true
 
@@ -47,17 +72,14 @@ cat "$CRASH_LOG"
 
 if ! grep -q "PYTHON_RUNTIME_READY" "$TAGGED_LOG"; then
   echo "UMA Python runtime did not report readiness."
-  echo "===== UMA / APP / RUNTIME LOGCAT ====="
   grep -Ei "UMA_|com\\.uma\\.mobile|AndroidRuntime|FATAL EXCEPTION|Fatal signal|ANR in|OutOfMemory" "$FULL_LOG" | tail -n 300 || true
-  echo "===== ANDROID ACTIVITY STATE ====="
-  timeout 10s adb shell dumpsys activity activities | tail -n 120 || true
+  adb shell dumpsys activity activities | tail -n 120 || true
   exit 1
 fi
 
 for marker in PYTHON_RUNTIME_READY PYTHON_CORE_IMPORTS_OK PYTHON_SUBPROCESS_OK OPERATIONS_STUDIO_SERVER_READY PYTHON_CORE_PTY_OK; do
   if ! grep -q "$marker" "$TAGGED_LOG"; then
     echo "Missing Android smoke marker: $marker"
-    echo "===== UMA / APP / RUNTIME LOGCAT ====="
     grep -Ei "UMA_|com\\.uma\\.mobile|AndroidRuntime|FATAL EXCEPTION|Fatal signal|ANR in|OutOfMemory" "$FULL_LOG" | tail -n 300 || true
     exit 1
   fi
