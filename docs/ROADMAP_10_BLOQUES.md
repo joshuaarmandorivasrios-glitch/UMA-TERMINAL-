@@ -263,7 +263,7 @@ El catálogo se expone como GET /v1/workspace/recovery y GET /api/workspace/reco
 El inventario de almacenamiento informa copias indexadas, blobs faltantes/no regulares, archivos huérfanos y entradas no regulares, sin seguir enlaces simbólicos. No borra ni modifica nada. La limpieza automática permanece desactivada hasta definir retención, preservación de últimas versiones, previsualización de candidatos, confirmación local y auditoría de cada eliminación.
 
 Validación del commit de código 961a4d55f036b244d5bca133ed127556821cf56d:
-- Agent Bridge Tests #582: éxito en Python 3.9, 3.11 y 3.14.
-- Operations Studio Checks #350: éxito.
-- Android Debug APK #91: APK generado y artefacto subido; smoke test PTY del emulador aún en ejecución al actualizar este documento.
+- Agent Bridge Tests #596: éxito en Python 3.9, 3.11 y 3.14.
+- Operations Studio Checks #351: éxito.
+- Android Debug APK #108: APK generado y artefacto subido; smoke test PTY del emulador aún en ejecución al actualizar este documento.
 - Prueba en Samsung físico pendiente. Ningún bloque se declara aceptado solo por CI.
