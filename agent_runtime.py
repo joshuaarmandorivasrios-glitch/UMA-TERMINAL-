@@ -497,6 +497,12 @@ class AgentRuntime:
         except (AgentError, BackupHistoryError, ValueError):
             raise AgentError("No se pudo consultar el historial seguro de ese archivo") from None
 
+    def workspace_recovery_catalog(self, limit=50, offset=0):
+        try:
+            return self.backup_history_store.catalog(limit, offset)
+        except BackupHistoryError:
+            raise AgentError("No se pudo consultar el catálogo seguro de recuperación") from None
+
     def _validate_step(self, step):
         if not isinstance(step, dict):
             raise AgentError("Cada paso debe ser un objeto")
