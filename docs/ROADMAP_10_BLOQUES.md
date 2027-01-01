@@ -206,3 +206,8 @@ Esta actualización complementa los pendientes históricos anteriores: la creaci
 4. Ejecutar auditoría integrada de los bloques 1–3 antes de marcar Workspace como aceptado.
 
 La existencia de módulos Git, agentes, motor de trabajos, auditoría, backups, MCP y scheduler tampoco significa que todos estén listos para uso general: cada uno conserva sus propias pruebas y puertas de aceptación.
+
+
+## Expansión integral — 01-01-2027
+
+Se incorpora `docs/UMA_ADVANCED_TERMINAL_BLOCK.md` como especificación integrada para ampliar UMA más allá de una terminal básica: recuperación segura del Workspace, centro de herramientas, Git, agentes/trabajos, seguridad, MCP, runtime Android independiente y preparación de escritorio. El documento conserva las puertas de aceptación existentes y no declara bloques terminados. Se mantiene como entrega posterior la actualización del plugin privado existente **UMA Companion** v0.1.1 (ID `plugins_6b35cbb243948191a1dac70932c60331`); no se creará otro plugin. La actualización dependerá de estabilizar y validar primero la API/MCP y el emparejamiento seguro.
