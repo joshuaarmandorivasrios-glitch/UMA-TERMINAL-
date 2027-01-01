@@ -310,6 +310,16 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(catalog["versions"][0]["current_state"], "deleted")
         self.assertEqual(catalog["versions"][0]["integrity"], "ok")
 
+    def test_workspace_retention_preview_is_read_only_and_bounded(self):
+        self.runtime._store_backup("one.py", b"version one", "src/one.py", "overwrite")
+        preview = self.runtime.workspace_retention_preview(keep_latest_per_path=1, older_than_days=1)
+        self.assertTrue(preview["dry_run"])
+        self.assertFalse(preview["deletion_enabled"])
+        self.assertEqual(preview["candidate_count"], 0)
+        self.assertEqual(preview["protected_count"], 1)
+        with self.assertRaises(AgentError):
+            self.runtime.workspace_retention_preview(keep_latest_per_path=0)
+
     def test_backup_history_rejects_unsafe_path_and_bad_limit(self):
         with self.assertRaises(AgentError):
             self.runtime.workspace_backup_history("../outside")
