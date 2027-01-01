@@ -209,6 +209,58 @@ class BackupHistory:
                 raise BackupHistoryError("La copia está dañada o no supera la verificación SHA-256")
             return data, dict(row)
 
+    def _storage_health(self, entries):
+        """Inspect backup directory metadata without following links or deleting anything."""
+        registered = {row["blob"] for row in entries}
+        current = [row for row in entries if row["project"] == self.project_fingerprint]
+        present = set()
+        orphan_count = orphan_bytes = unsafe_count = scanned = 0
+        truncated = False
+        flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            directory_fd = os.open(self.backups, flags)
+        except FileNotFoundError:
+            directory_fd = None
+        except OSError:
+            raise BackupHistoryError("No se pudo inspeccionar el almacén de backups de forma segura") from None
+        if directory_fd is not None:
+            try:
+                with os.scandir(directory_fd) as iterator:
+                    for entry in iterator:
+                        scanned += 1
+                        if scanned > MAX_INDEX_ENTRIES * 2:
+                            truncated = True
+                            break
+                        try:
+                            info = entry.stat(follow_symlinks=False)
+                        except OSError:
+                            unsafe_count += 1
+                            continue
+                        if not stat.S_ISREG(info.st_mode):
+                            unsafe_count += 1
+                            continue
+                        if entry.name in registered:
+                            present.add(entry.name)
+                        else:
+                            orphan_count += 1
+                            orphan_bytes += max(0, info.st_size)
+            finally:
+                os.close(directory_fd)
+        missing = len(registered - present)
+        return {
+            "storage_available": directory_fd is not None,
+            "indexed_blobs_all_projects": len(registered),
+            "indexed_blobs_current_project": len({row["blob"] for row in current}),
+            "missing_or_nonregular_indexed": missing,
+            "orphan_regular_files": orphan_count,
+            "orphan_bytes": orphan_bytes,
+            "unsafe_entries": unsafe_count,
+            "scanned_entries": min(scanned, MAX_INDEX_ENTRIES * 2),
+            "scan_truncated": truncated,
+            "current_project_indexed_bytes": sum(row["size"] for row in current),
+            "cleanup": "manual_review_only",
+        }
+
     def catalog(self, limit=50, offset=0):
         """Return a bounded, integrity-checked catalog for this project, including deleted paths."""
         if type(limit) is not int or not 1 <= limit <= 100:
@@ -253,7 +305,8 @@ class BackupHistory:
                 "next_offset": offset + len(selected) if offset + len(selected) < total else None,
                 "page_count": len(versions),
                 "page_stats": {"verified": verified, "damaged": damaged,
-                               "legacy_or_unassociated": legacy, "bytes": total_bytes}}
+                               "legacy_or_unassociated": legacy, "bytes": total_bytes},
+                "storage_health": self._storage_health(self._load())}
 
     def history(self, relative_path, limit=20):
         path = self._safe_relative(relative_path)
