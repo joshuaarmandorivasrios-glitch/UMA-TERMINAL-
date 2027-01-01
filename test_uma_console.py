@@ -213,6 +213,69 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual((self.project_root / "main.py").read_text(encoding="utf-8"),
                          "print('real project')")
 
+    def test_workspace_create_file_queues_approved_empty_file_without_writing(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        status, raw = self.request(
+            "/api/workspace/create", "POST", headers,
+            {"project_id": self.project["id"], "parent": ".", "name": "nuevo.py",
+             "kind": "file", "text": "print('nuevo')"}
+        )
+        self.assertEqual(status, 202, raw.decode("utf-8"))
+        result = json.loads(raw)
+        self.assertTrue(result["approval_required"])
+        self.assertEqual(result["path"], "nuevo.py")
+        self.assertEqual(len(self.bridge.submissions), 1)
+        step = self.bridge.submissions[0]["steps"][0]
+        self.assertEqual(step, {"op": "write", "path": "nuevo.py",
+                                "text": "print('nuevo')", "expected_sha256": ""})
+        self.assertFalse((self.project_root / "nuevo.py").exists())
+
+    def test_workspace_create_directory_queues_approved_mkdir(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        status, raw = self.request(
+            "/api/workspace/create", "POST", headers,
+            {"project_id": self.project["id"], "parent": ".", "name": "nueva-carpeta",
+             "kind": "directory"}
+        )
+        self.assertEqual(status, 202, raw.decode("utf-8"))
+        step = self.bridge.submissions[0]["steps"][0]
+        self.assertEqual(step, {"op": "mkdir", "path": "nueva-carpeta"})
+        self.assertFalse((self.project_root / "nueva-carpeta").exists())
+
+    def test_workspace_create_rejects_existing_and_protected_names(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        for name in ("main.py", ".env", "id_rsa", "private.pem", "../escape"):
+            with self.subTest(name=name):
+                status, _ = self.request(
+                    "/api/workspace/create", "POST", headers,
+                    {"project_id": self.project["id"], "parent": ".", "name": name,
+                     "kind": "file", "text": ""}
+                )
+                self.assertEqual(status, 400 if name != "main.py" else 409)
+        self.assertEqual(self.bridge.submissions, [])
+
+    def test_workspace_create_requires_same_origin(self):
+        status, _ = self.request(
+            "/api/workspace/create", "POST", {"Content-Type": "application/json"},
+            {"project_id": self.project["id"], "parent": ".", "name": "x.txt",
+             "kind": "file", "text": ""}
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(self.bridge.submissions, [])
+
+    def test_workspace_create_rejects_wrong_agent_project_binding(self):
+        other_root = self.root / "other-create-project"
+        other_root.mkdir()
+        other = self.projects.add("Otro para crear", str(other_root))
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        status, _ = self.request(
+            "/api/workspace/create", "POST", headers,
+            {"project_id": other["id"], "parent": ".", "name": "x.txt",
+             "kind": "file", "text": ""}
+        )
+        self.assertEqual(status, 409)
+        self.assertEqual(self.bridge.submissions, [])
+
     def test_workspace_write_rejects_stale_file_digest(self):
         headers = {"Origin": self.url, "Content-Type": "application/json"}
         status, raw = self.request(
