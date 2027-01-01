@@ -124,6 +124,19 @@ class BridgeTests(unittest.TestCase):
         status, _ = self.request("GET", "/v1/workspace/recovery?limit=101")
         self.assertEqual(status, 400)
 
+    def test_workspace_retention_preview_endpoint_is_authenticated_and_bounded(self):
+        self.runtime._store_backup("old.py", b"old", "old.py", "overwrite")
+        status, preview = self.request(
+            "GET", "/v1/workspace/retention/preview?keep_latest_per_path=1&older_than_days=30")
+        self.assertEqual(status, 200)
+        self.assertTrue(preview["dry_run"])
+        self.assertFalse(preview["deletion_enabled"])
+        status, _ = self.request("GET", "/v1/workspace/retention/preview", agent=False)
+        self.assertEqual(status, 401)
+        status, _ = self.request(
+            "GET", "/v1/workspace/retention/preview?keep_latest_per_path=101")
+        self.assertEqual(status, 400)
+
     def test_workspace_history_endpoint_is_authenticated_and_bounded(self):
         (self.root / "history.txt").write_text("old", encoding="utf-8")
         digest = hashlib.sha256(b"old").hexdigest()
