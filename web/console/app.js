@@ -45,13 +45,28 @@ function projects(){
  list.append(card("Proyecto activo",sel));
  list.append(node("p","muted small","Los proyectos se registran desde el CLI local. La consola solo accede a las raíces autorizadas."));
  const fileBox=node("div","card");fileBox.append(node("h2","","Explorador de archivos"));
- const search=node("input","");search.type="search";search.placeholder="Filtrar archivos de esta carpeta…";search.setAttribute("aria-label","Filtrar archivos de la carpeta");
+ const search=node("input","");search.type="search";search.id="workspaceSearch";search.placeholder="Filtrar nombres o buscar contenido…";search.setAttribute("aria-label","Buscar nombres o contenido de archivos");
  const crumb=node("div","crumb",state.dir),entries=node("div","list");entries.id="entries";
- const tools=node("div","toolbar");tools.append(button("Actualizar",()=>loadFiles()),search);
+ const tools=node("div","toolbar");tools.append(button("Actualizar",()=>loadFiles()),search,button("Buscar contenido",searchWorkspace));
  fileBox.append(tools,crumb,entries);files.append(fileBox);box.append(list,files);
  main.replaceChildren(head("Workspace","Explora y edita archivos de proyectos registrados. Las escrituras requieren aprobación local."),box);
  search.addEventListener("input",()=>{const term=search.value.trim().toLocaleLowerCase();entries.querySelectorAll("[data-file-name]").forEach(row=>{row.hidden=!row.dataset.fileName.toLocaleLowerCase().includes(term)})});
  loadFiles();
+}
+async function searchWorkspace(){
+ const term=$("#workspaceSearch")?.value.trim();if(!term)return toast("Escribe qué texto quieres buscar",true);
+ const host=$("#entries");if(!host)return;
+ host.replaceChildren(node("div","muted","Buscando en archivos permitidos…"));
+ try{
+  const q=new URLSearchParams({project_id:state.projectId||"",path:state.dir,q:term}),d=await api("/api/workspace/search?"+q);
+  host.replaceChildren();
+  (d.results||[]).forEach(hit=>{
+   const row=node("div","file");row.append(node("span","","⌕"),node("span","file-name",hit.path+":"+hit.line),node("span","muted small",hit.preview));
+   row.addEventListener("click",()=>openWorkspaceEditor(hit.path));host.append(row)
+  });
+  if(!d.results?.length)host.append(empty("No se encontraron coincidencias."));
+  host.append(node("p","muted small","Archivos revisados: "+d.scanned_files+" · Datos leídos: "+d.scanned_bytes+" bytes"+(d.truncated?" · Búsqueda limitada; refina el texto o la carpeta.":"")));
+ }catch(e){host.replaceChildren(empty(e.message))}
 }
 async function openWorkspaceEditor(path){
  const host=$("#entries");if(!host)return;
