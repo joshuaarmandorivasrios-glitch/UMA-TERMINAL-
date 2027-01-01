@@ -80,6 +80,23 @@ class ProjectRegistryTests(unittest.TestCase):
         with self.assertRaises(ProjectError):
             self.registry.workspace_read(project["id"], "escape.txt")
 
+    def test_workspace_search_finds_nested_utf8_text_and_skips_protected_files(self):
+        project = self.registry.add("Proyecto Alfa", str(self.root))
+        (self.root / "src" / "main.py").write_text("saludo = 'Buenos días'\\nprint('UMA')\\n", encoding="utf-8")
+        result = self.registry.workspace_search(project["id"], "buenos días")
+        self.assertEqual(len(result["results"]), 1)
+        self.assertEqual(result["results"][0]["path"], "src/main.py")
+        self.assertEqual(result["results"][0]["line"], 1)
+        self.assertNotIn(".env", [item["path"] for item in result["results"]])
+        self.assertFalse(result["truncated"])
+
+    def test_workspace_search_rejects_empty_or_oversized_queries(self):
+        project = self.registry.add("Proyecto Alfa", str(self.root))
+        for query in ("", "   ", "x" * 201, "bad\\0query"):
+            with self.subTest(query=query[:20]):
+                with self.assertRaises(ProjectError):
+                    self.registry.workspace_search(project["id"], query)
+
     def test_remove_active_project_selects_next(self):
         first = self.registry.add("Proyecto Alfa", str(self.root))
         second_root = self.base / "project-b"
