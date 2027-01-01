@@ -111,6 +111,17 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(root, self.root.resolve())
         self.assertNotEqual(agent_path, approval_path)
 
+    def test_workspace_recovery_catalog_endpoint_is_authenticated(self):
+        self.runtime._store_backup("deleted.py", b"old", "deleted.py", "delete")
+        status, catalog = self.request("GET", "/v1/workspace/recovery?limit=10&offset=0")
+        self.assertEqual(status, 200)
+        self.assertEqual(catalog["count"], 1)
+        self.assertEqual(catalog["versions"][0]["current_state"], "deleted")
+        status, _ = self.request("GET", "/v1/workspace/recovery", agent=False)
+        self.assertEqual(status, 401)
+        status, _ = self.request("GET", "/v1/workspace/recovery?limit=101")
+        self.assertEqual(status, 400)
+
     def test_workspace_history_endpoint_is_authenticated_and_bounded(self):
         (self.root / "history.txt").write_text("old", encoding="utf-8")
         digest = hashlib.sha256(b"old").hexdigest()
