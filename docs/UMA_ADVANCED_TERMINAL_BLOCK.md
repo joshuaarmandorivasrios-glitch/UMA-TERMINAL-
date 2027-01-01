@@ -158,3 +158,14 @@ El historial por archivo ahora se complementa con un catálogo paginado del proy
 El almacén incluye un inventario de salud que detecta blobs registrados ausentes/no regulares, archivos huérfanos y entradas no regulares sin seguir symlinks. La consola muestra esos indicadores. Es un diagnóstico de solo lectura: no existe limpieza automática ni borrado de blobs. Antes de habilitar retención/pruning debe existir una política explícita, previsualización exacta de candidatos, protección de últimas versiones y confirmación local auditada.
 
 CI en commit 961a4d55f036b244d5bca133ed127556821cf56d: Agent Bridge Tests #596 pasó en Python 3.9/3.11/3.14; Operations Studio Checks #351 pasó. Android Debug APK #108 generó y subió el APK; smoke test del emulador pendiente. Validación Samsung física pendiente.
+
+
+## Gobierno de retención de backups — 2027-01-01
+
+El historial entre procesos usa bloqueo POSIX/Windows y valida que el archivo de bloqueo sea regular y no haya sido sustituido por un enlace. El ajuste de permisos se condiciona a que exista `os.fchmod`; Windows conserva la ACL heredada del directorio privado del estado.
+
+Se implementó una simulación de retención por proyecto. Por defecto conserva las últimas cinco versiones por ruta y examina copias con más de treinta días. Solo propone copias asociadas, antiguas y verificadas por SHA-256; las últimas versiones, legacy, corruptas, ausentes o no regulares quedan protegidas/excluidas. La vista devuelve metadatos mínimos, conteos y bytes, con límite de 200 elementos.
+
+La vista previa está disponible por Agent Runtime, Agent Bridge autenticado, API same-origin de la consola, MCP de solo lectura y Operations Studio. No hay operación de borrado: ningún backup se elimina, mueve o modifica. La limpieza seguirá desactivada hasta diseñar y validar por separado una operación local aprobada y auditada.
+
+La validación del candidato `286420640334a275c98564a1ffe355fc49ef1ba5` está en curso. La aceptación final sigue requiriendo CI verde y prueba en el Samsung físico.
