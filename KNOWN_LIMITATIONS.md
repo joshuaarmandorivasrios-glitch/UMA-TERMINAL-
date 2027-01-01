@@ -75,4 +75,4 @@ Pendiente de aceptación: finalizar el smoke test Android del commit candidato 6
 
 La API global de recuperación muestra copias de rutas eliminadas, pero solo ofrece restauración cuando la asociación proyecto/ruta y SHA-256 son válidos y el destino es seguro. El inventario de almacenamiento identifica blobs faltantes/no regulares, archivos huérfanos y entradas inseguras. No se eliminan archivos automáticamente. La retención y limpieza aprobada todavía no están implementadas.
 
-La matriz Agent Bridge #582 pasó en Python 3.9/3.11/3.14 y Operations Studio Checks #350 pasó. Android Debug APK #91 generó y subió el artefacto, pero el smoke test PTY de emulador estaba en curso; Samsung físico aún pendiente.
+La matriz Agent Bridge #582 pasó en Python 3.9/3.11/3.14 y Operations Studio Checks #351 pasó. Android Debug APK #108 generó y subió el artefacto, pero el smoke test PTY de emulador estaba en curso; Samsung físico aún pendiente.
