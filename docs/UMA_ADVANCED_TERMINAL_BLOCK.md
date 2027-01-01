@@ -149,3 +149,12 @@ La restauración ya no está solo en diseño: se implementó en la rama como ope
 El hash esperado evita sobrescribir una versión que cambió después de abrir el editor. Si el destino aún existe, su contenido actual se respalda antes del reemplazo; si fue eliminado, puede recrearse solo cuando la carpeta padre existe y el hash esperado está vacío. La interfaz solo ofrece copias con integridad verificada y refresca el editor después de completar el trabajo.
 
 Pruebas añadidas para identidad del proyecto/ruta, blobs alterados, backups legacy, aprobación obligatoria, conflictos de SHA-256 y recuperación de archivos eliminados. Estado CI: Operations Studio Checks #347 pasó; Agent Bridge Tests #579 y Android Debug APK #88 están en validación. Aún falta prueba en el Samsung físico y no se declara cerrado el bloque Workspace.
+
+
+## Catálogo global de recuperación y salud de backups — 01-01-2027
+
+El historial por archivo ahora se complementa con un catálogo paginado del proyecto. Permite localizar versiones de rutas eliminadas, distinguir copias legacy/no asociadas y detectar destinos no disponibles. El catálogo se encuentra ligado a la huella del proyecto, valida integridad SHA-256 y se expone por Agent Bridge, API local y MCP de solo lectura.
+
+El almacén incluye un inventario de salud que detecta blobs registrados ausentes/no regulares, archivos huérfanos y entradas no regulares sin seguir symlinks. La consola muestra esos indicadores. Es un diagnóstico de solo lectura: no existe limpieza automática ni borrado de blobs. Antes de habilitar retención/pruning debe existir una política explícita, previsualización exacta de candidatos, protección de últimas versiones y confirmación local auditada.
+
+CI en commit 961a4d55f036b244d5bca133ed127556821cf56d: Agent Bridge Tests #582 pasó en Python 3.9/3.11/3.14; Operations Studio Checks #350 pasó. Android Debug APK #91 generó y subió el APK; smoke test del emulador pendiente. Validación Samsung física pendiente.
