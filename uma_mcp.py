@@ -83,7 +83,9 @@ def call_tool(name, arguments, bridge_call):
     elif name == "uma_workspace_history":
         path = arguments.get("path")
         limit = arguments.get("limit", 20)
-        if not isinstance(path, str) or not path or len(path) > 1024:
+        if (not isinstance(path, str) or not path or len(path) > 1024
+                or path.startswith("/") or chr(92) in path or chr(0) in path
+                or any(part == ".." for part in path.split("/"))):
             raise ValueError("path no válido")
         if type(limit) is not int or not 1 <= limit <= 50:
             raise ValueError("limit debe estar entre 1 y 50")
