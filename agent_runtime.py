@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from uma_audit import AuditError, HashChainAuditLog
+from uma_backup_history import BackupHistory, BackupHistoryError
 
 MAX_TEXT = 1_000_000
 MAX_WORKSPACE_READ_BYTES = 262144
@@ -149,6 +150,7 @@ class AgentRuntime:
             raise ValueError("Configura un token aleatorio de al menos 24 caracteres")
         self.token_hash = hashlib.sha256(token.encode()).digest()
         self.backups = self.state / "agent-backups"
+        self.backup_history_store = BackupHistory(self.root, self.state)
         self.jobs_file = self.state / "agent-jobs.json"
         self.events_file = self.state / "agent-events.jsonl"
         self.audit = HashChainAuditLog(self.state / "agent-audit.jsonl")
@@ -447,9 +449,9 @@ class AgentRuntime:
             if current is not None:
                 os.close(current)
 
-    def _store_backup(self, name, data):
+    def _store_backup(self, name, data, relative_path=None, operation="legacy"):
         backup_fd = self._secure_state_dir_fd("agent-backups", create=True)
-        backup_name = str(time.time_ns()) + "-" + secrets.token_hex(8) + "-" + Path(name).name
+        backup_name = str(time.time_ns()) + "-" + secrets.token_hex(8) + ".blob"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
         fd = None
         created = False
@@ -464,7 +466,13 @@ class AgentRuntime:
                     raise AgentError("No se pudo completar el respaldo del archivo")
                 view = view[written:]
             os.fsync(fd)
+            os.close(fd)
+            fd = None
             os.fsync(backup_fd)
+            try:
+                self.backup_history_store.record(backup_name, relative_path, operation, bytes(data))
+            except BackupHistoryError as exc:
+                raise AgentError("No se pudieron registrar los metadatos del respaldo: " + str(exc)) from None
             created = False
             return self.backups / backup_name
         except AgentError:
@@ -480,6 +488,14 @@ class AgentRuntime:
                 except OSError:
                     pass
             os.close(backup_fd)
+
+    def workspace_backup_history(self, relative_path, limit=20):
+        try:
+            target = self.path(relative_path)
+            normalized = target.relative_to(self.root).as_posix()
+            return self.backup_history_store.history(normalized, limit)
+        except (AgentError, BackupHistoryError, ValueError):
+            raise AgentError("No se pudo consultar el historial seguro de ese archivo") from None
 
     def _validate_step(self, step):
         if not isinstance(step, dict):
@@ -1093,7 +1109,7 @@ class AgentRuntime:
                 digest = sha256(previous)
                 if not expected or not hmac.compare_digest(digest, expected):
                     raise AgentError("El archivo cambió; vuelve a leerlo antes de sobrescribir")
-                self._store_backup(name, previous)
+                self._store_backup(name, previous, str(Path(relative).as_posix()), "overwrite")
             elif expected:
                 raise AgentError("El archivo no existe; retira expected_sha256")
             temp_fd = os.open(temp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent_fd)
@@ -1142,7 +1158,7 @@ class AgentRuntime:
                 previous = self._read_fd_limited(fd, MAX_MUTABLE_FILE_BYTES)
             finally:
                 os.close(fd)
-            backup = self._store_backup(name, previous)
+            backup = self._store_backup(name, previous, str(Path(relative).as_posix()), "delete")
             os.unlink(tombstone, dir_fd=parent_fd)
             moved = False
             os.fsync(parent_fd)
