@@ -301,6 +301,7 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertTrue(all(row["integrity"] == "ok" for row in history["versions"]))
 
     def test_workspace_recovery_catalog_lists_deleted_paths(self):
+        (self.root / "src").mkdir()
         backup = self.runtime._store_backup("deleted.py", b"before deletion", "src/deleted.py", "delete")
         catalog = self.runtime.workspace_recovery_catalog(limit=10, offset=0)
         self.assertEqual(catalog["count"], 1)
