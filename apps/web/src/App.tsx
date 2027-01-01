@@ -397,6 +397,14 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    setWorkspaceRecovery([]);
+    setWorkspaceRecoveryCount(0);
+    setWorkspaceRecoveryNext(null);
+    setWorkspaceRecoveryError("");
+    if (activeProjectId) void loadWorkspaceRecovery(0);
+  }, [activeProjectId]);
+
   async function requestCatalogRestore(version: WorkspaceRecoveryEntry) {
     if (!version.path || version.integrity !== "ok" || pendingWorkspaceJobId || workspaceDirty || !activeProjectId) return;
     if (version.current_state === "unavailable" || version.current_state === "unassociated") return;
