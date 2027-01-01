@@ -503,6 +503,13 @@ class AgentRuntime:
         except BackupHistoryError:
             raise AgentError("No se pudo consultar el catálogo seguro de recuperación") from None
 
+    def workspace_retention_preview(self, keep_latest_per_path=5, older_than_days=30):
+        try:
+            return self.backup_history_store.retention_preview(
+                keep_latest_per_path, older_than_days)
+        except BackupHistoryError:
+            raise AgentError("No se pudo calcular la vista previa segura de retención") from None
+
     def _validate_step(self, step):
         if not isinstance(step, dict):
             raise AgentError("Cada paso debe ser un objeto")
