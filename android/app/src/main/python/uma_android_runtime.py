@@ -15,7 +15,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer
 
 CORE_MODULES = (
-    "uma_audit", "agent_runtime", "uma_backup", "uma_projects", "uma_git",
+    "uma_audit", "uma_backup_history", "agent_runtime", "uma_backup", "uma_projects", "uma_git",
     "uma_agents", "uma_diagnostics", "uma_platform", "uma_scheduler",
     "uma_packages", "uma_linux_env", "uma_run", "uma_devtools",
     "uma_telemetry", "uma_tool_inventory", "uma_terminal",
