@@ -39,6 +39,7 @@ import android.util.Base64
 class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var webView: WebView
+    @Volatile private var webViewDisposed = false
     private lateinit var status: TextView
     private lateinit var workspace: File
     private val writerExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -223,6 +224,52 @@ class MainActivity : Activity() {
                         }
                     }
                     return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView,
+                    detail: android.webkit.RenderProcessGoneDetail
+                ): Boolean {
+                    Log.e(
+                        "UMA_APP",
+                        "WEBVIEW_RENDER_PROCESS_GONE handled=true didCrash=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()}"
+                    )
+                    terminalReady = false
+                    val handles = synchronized(this@MainActivity) {
+                        ptyGeneration += 1
+                        shellActive = false
+                        val current = Pair(ptyFd, shellPid)
+                        ptyFd = -1
+                        shellPid = -1
+                        current
+                    }
+                    if (handles.first >= 0 || handles.second > 0) {
+                        try {
+                            NativePty.nativeClose(handles.first, handles.second)
+                        } catch (error: Exception) {
+                            Log.w("UMA_PTY", "PTY_CLOSE_AFTER_WEBVIEW_EXIT_FAILED", error)
+                        }
+                    }
+                    val parent = view.parent as? ViewGroup
+                    parent?.removeView(view)
+                    view.destroy()
+                    webViewDisposed = true
+                    parent?.addView(
+                        TextView(this@MainActivity).apply {
+                            text = "La vista de UMA se reinició por un fallo del motor WebView. El núcleo local permanece protegido; reinicia la interfaz para volver a conectarte."
+                            textSize = 14f
+                            setTextColor(0xFFCBD5E1.toInt())
+                            setPadding(dp(20), dp(24), dp(20), dp(24))
+                            setBackgroundColor(0xFF071116.toInt())
+                        },
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            0,
+                            1f
+                        )
+                    )
+                    status.text = if (pythonServicesStarted) "NÚCLEO ACTIVO · VISTA RECUPERADA" else "VISTA WEBVIEW CERRADA"
+                    return true
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
@@ -495,7 +542,7 @@ class MainActivity : Activity() {
         stopPythonRuntime()
         terminalReady = false
         writerExecutor.shutdownNow()
-        if (::webView.isInitialized) webView.destroy()
+        if (::webView.isInitialized && !webViewDisposed) webView.destroy()
         super.onDestroy()
     }
 }
