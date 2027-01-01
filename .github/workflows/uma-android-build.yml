@@ -1,4 +1,5 @@
 name: UMA Android Debug APK
+# Smoke-test script is installed and launched by android/smoke-test-pty.sh.
 on:
   workflow_dispatch:
   push:
