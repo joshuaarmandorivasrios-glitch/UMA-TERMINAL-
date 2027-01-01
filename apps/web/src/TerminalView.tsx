@@ -45,6 +45,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
   const activeIdRef = useRef("");
   const cursorRef = useRef<Record<string, number>>({});
   const buffersRef = useRef<Record<string, string>>({});
+  const decodersRef = useRef<Record<string, TextDecoder>>({});
   const bootPromiseRef = useRef<Promise<Session[]> | null>(null);
 
   const active = useMemo(() => sessions.find((item) => item.id === activeId) || null, [sessions, activeId]);
@@ -78,6 +79,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
       const next = await api("/api/terminal/sessions", "POST", { rows, cols, project_id: projectId }) as Session;
       buffersRef.current[next.id] = initialOutput;
       cursorRef.current[next.id] = 0;
+      decodersRef.current[next.id] = new TextDecoder();
       setSessions((current) => [next, ...current.filter((item) => item.id !== next.id)].slice(0, 20));
       setActiveId(next.id);
       setConnected(true);
@@ -194,6 +196,7 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
         if (item.status === "running" && buffersRef.current[item.id] === undefined) {
           buffersRef.current[item.id] = "";
           cursorRef.current[item.id] = 0;
+          decodersRef.current[item.id] = new TextDecoder();
         }
       });
       setError("");
@@ -229,20 +232,31 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
         const cursor = cursorRef.current[active.id] || 0;
         const data = await api("/api/terminal/read?id=" + encodeURIComponent(active.id) + "&after=" + cursor);
         if (!alive) return;
+        let decoder = decodersRef.current[active.id] || new TextDecoder();
         if (data.truncated) {
           const notice = "\r\n[UMA] La salida anterior se limitó para proteger la memoria.\r\n";
           buffersRef.current[active.id] = notice;
           termRef.current?.write(notice);
+          decoder = new TextDecoder();
+          decodersRef.current[active.id] = decoder;
         }
         if (data.data) {
           const binary = atob(data.data);
           const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-          const decoded = new TextDecoder().decode(bytes);
-          buffersRef.current[active.id] = ((buffersRef.current[active.id] || "") + decoded).slice(-MAX_SESSION_BUFFER);
-          termRef.current?.write(decoded);
+          const decoded = decoder.decode(bytes, { stream: data.status === "running" });
+          if (decoded) {
+            buffersRef.current[active.id] = ((buffersRef.current[active.id] || "") + decoded).slice(-MAX_SESSION_BUFFER);
+            termRef.current?.write(decoded);
+          }
         }
         cursorRef.current[active.id] = data.offset;
         if (data.status !== "running") {
+          const tail = decoder.decode();
+          if (tail) {
+            buffersRef.current[active.id] = ((buffersRef.current[active.id] || "") + tail).slice(-MAX_SESSION_BUFFER);
+            termRef.current?.write(tail);
+          }
+          delete decodersRef.current[active.id];
           setSessions((current) => current.map((item) => item.id === active.id ? { ...item, status: data.status } : item));
           setConnected(false);
         }
@@ -299,6 +313,9 @@ export default function TerminalView({ onExit, projectId }: { onExit: () => void
       } else {
         await api("/api/terminal/delete", "POST", { id: session.id });
         const remaining = sessions.filter((item) => item.id !== session.id);
+        delete buffersRef.current[session.id];
+        delete cursorRef.current[session.id];
+        delete decodersRef.current[session.id];
         setSessions(remaining);
         if (activeId === session.id) {
           const next = remaining.find((item) => item.status === "running") || remaining[0];
