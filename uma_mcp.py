@@ -47,6 +47,11 @@ def tool_catalog():
                          "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100},
                                         "offset": {"type": "integer", "minimum": 0, "maximum": 10000}},
                          "additionalProperties": False}},
+        {"name": "uma_workspace_retention_preview", "description": "Previsualizar candidatos de retención de backups del proyecto; solo lectura, nunca elimina copias.",
+         "inputSchema": {"type": "object",
+                         "properties": {"keep_latest_per_path": {"type": "integer", "minimum": 1, "maximum": 100},
+                                        "older_than_days": {"type": "integer", "minimum": 1, "maximum": 3650}},
+                         "additionalProperties": False}},
         {"name": "uma_submit_job", "description": "Proponer un trabajo UMA. Escrituras, borrados y ejecución quedan esperando aprobación humana local.",
          "inputSchema": {"type": "object", "required": ["title", "steps"],
                          "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 200},
@@ -104,6 +109,15 @@ def call_tool(name, arguments, bridge_call):
             raise ValueError("offset fuera de rango")
         result = bridge_call("GET", "/v1/workspace/recovery?" + urllib.parse.urlencode(
             {"limit": limit, "offset": offset}))
+    elif name == "uma_workspace_retention_preview":
+        keep_latest = arguments.get("keep_latest_per_path", 5)
+        older_than = arguments.get("older_than_days", 30)
+        if type(keep_latest) is not int or not 1 <= keep_latest <= 100:
+            raise ValueError("keep_latest_per_path debe estar entre 1 y 100")
+        if type(older_than) is not int or not 1 <= older_than <= 3650:
+            raise ValueError("older_than_days debe estar entre 1 y 3650")
+        result = bridge_call("GET", "/v1/workspace/retention/preview?" + urllib.parse.urlencode(
+            {"keep_latest_per_path": keep_latest, "older_than_days": older_than}))
     elif name == "uma_submit_job":
         title, steps = arguments.get("title"), arguments.get("steps")
         if not isinstance(title, str) or not title.strip() or len(title) > 200:
