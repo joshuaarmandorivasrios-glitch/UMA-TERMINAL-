@@ -499,7 +499,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             parsed = urllib.parse.urlsplit(self.path)
             cancel_match = re.fullmatch(r"/api/jobs/([a-f0-9]{24})/cancel", parsed.path)
             if (parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active"
-                    or parsed.path == "/api/diagnostics/report" or parsed.path == "/api/workspace/write"
+                    or parsed.path == "/api/diagnostics/report" or parsed.path in ("/api/workspace/write", "/api/workspace/create")
                     or cancel_match):
                 origin = self.headers.get("Origin", "")
                 host = self.headers.get("Host", "")
@@ -513,7 +513,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     return self._json(403, {"error": "origen local requerido"})
                 try:
                     size = int(self.headers.get("Content-Length", "0"))
-                    max_body = 1600000 if parsed.path == "/api/workspace/write" else 20000
+                    max_body = 300000 if parsed.path == "/api/workspace/create" else (1600000 if parsed.path == "/api/workspace/write" else 20000)
                     if size <= 0 or size > max_body:
                         raise ValueError("cuerpo no válido")
                     data = json.loads(self.rfile.read(size).decode("utf-8"))
@@ -574,6 +574,67 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                             "job_id": job_id, "status": str(job.get("status")),
                             "approval_required": True,
                             "message": "Solicitud creada. Debes aprobar la escritura desde Termux."
+                        })
+                    if parsed.path == "/api/workspace/create":
+                        if projects is None:
+                            return self._json(503, {"error": "Registro de proyectos no disponible"})
+                        project_id = data.get("project_id")
+                        parent = data.get("parent", ".")
+                        name = data.get("name")
+                        kind = data.get("kind")
+                        content = data.get("text", "")
+                        if (not isinstance(project_id, str) or not isinstance(parent, str)
+                                or not isinstance(name, str) or not isinstance(kind, str)
+                                or kind not in ("file", "directory") or not name
+                                or name != name.strip() or len(name) > 255
+                                or name in (".", "..") or name.startswith(".")
+                                or "/" in name or "\\" in name or "\0" in name
+                                or any(ord(ch) < 32 for ch in name)):
+                            return self._json(400, {"error": "Nombre o tipo de elemento no válido"})
+                        lowered = name.lower()
+                        if lowered.endswith((".pem", ".key", ".p12", ".pfx")) or lowered in ("credentials", "id_rsa", "id_ed25519"):
+                            return self._json(400, {"error": "No se permite crear nombres de archivos protegidos"})
+                        if kind == "file":
+                            if not isinstance(content, str) or len(content.encode("utf-8")) > 262144:
+                                return self._json(413, {"error": "El archivo supera el límite de 256 KiB"})
+                        elif content not in ("", None):
+                            return self._json(400, {"error": "Una carpeta no admite contenido"})
+                        try:
+                            projects.refresh()
+                            project = projects.get(project_id)
+                            listing = projects.workspace_list(project_id, parent)
+                        except ProjectError:
+                            return self._json(400, {"error": "La carpeta de destino no es válida"})
+                        if any(item.get("name") == name for item in listing.get("entries", [])):
+                            return self._json(409, {"error": "Ya existe un elemento con ese nombre"})
+                        relative = str(Path(parent) / name) if parent not in ("", ".") else name
+                        try:
+                            health = bridge.get("/health")
+                        except RuntimeError:
+                            return self._json(503, {"error": "Agent Bridge no disponible; no se creó ninguna solicitud"})
+                        project_fingerprint = __import__("hashlib").sha256(
+                            str(Path(project["path"]).expanduser().resolve()).encode("utf-8")
+                        ).hexdigest()
+                        if health.get("project_fingerprint") != project_fingerprint:
+                            return self._json(409, {"error": "Agent Bridge está vinculado a otro proyecto. Inícialo con la raíz correcta."})
+                        step = ({"op": "write", "path": relative, "text": content, "expected_sha256": ""}
+                                if kind == "file" else {"op": "mkdir", "path": relative})
+                        try:
+                            submitted = bridge.post("/v1/jobs", {
+                                "title": ("Crear archivo " if kind == "file" else "Crear carpeta ") + relative[:120],
+                                "steps": [step]
+                            })
+                        except RuntimeError:
+                            return self._json(503, {"error": "No se pudo crear la solicitud de creación"})
+                        job = submitted.get("job", {})
+                        job_id = job.get("id")
+                        if (not isinstance(job_id, str) or len(job_id) != 24
+                                or job.get("status") not in ("queued", "approval_required")):
+                            return self._json(502, {"error": "El motor no confirmó la solicitud; revisa la cola local"})
+                        return self._json(202, {
+                            "job_id": job_id, "status": str(job.get("status")),
+                            "approval_required": True, "kind": kind, "path": relative,
+                            "message": "Solicitud creada. Debes aprobar la operación desde Termux."
                         })
                     if parsed.path == "/api/diagnostics/report":
                         try:
