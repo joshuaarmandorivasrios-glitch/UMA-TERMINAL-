@@ -119,30 +119,37 @@ Rama de trabajo actual: feat/uma-complete-dev-terminal-v1. La rama main permanec
 **Validación CI:** GitHub Actions pasó en el commit `072460d10503fea4f402ed6971a58aba680b936d`: matriz Python 3.9/3.11/3.14 (run 231) y build TypeScript/Vite (run 219), ambos exitosos. **Pendiente:** sincronización y prueba manual en Android/Termux/Brave; no declarar aceptación final hasta esa validación.
 
 
-## Estado verificado al 31-12-2026
+## Estado verificado al 01-01-2027
 
-- La consola web local y la terminal PTY están implementadas; la build web y la matriz completa CI están aprobadas.
-- Agent Bridge Tests run 52997013179: success en Python 3.9, 3.11 y 3.14.
-- Web Console Build run 52979284877: success.
-- El runtime local no depende de Vercel ni de GitHub; GitHub es repositorio y CI opcional.
-- La validación manual del dispositivo Android/Termux/Brave continúa pendiente.
-- El complemento privado UMA Companion sigue siendo Skills-only; faltan herramientas reales y conexión autorizada.
-- No hay proyecto Android nativo, archivos Gradle ni APK en la rama. El empaquetado queda pendiente.
-- No se ha hecho merge a main ni despliegue.
+### Bloques 1 y 2 — Terminal y gestor de sesiones
 
-### Actualización de capacidades — Project Runner y auditoría
+- El núcleo de terminal está implementado en `uma_terminal.py` con PTY POSIX real, entrada/salida, redimensionamiento, lectura continua, parada del grupo de procesos y cierre de todas las sesiones al detener el servicio.
+- Límites actuales: seis sesiones activas por defecto, máximo configurable de ocho, entrada de hasta 16 KiB y buffer de salida de 256 KiB por sesión.
+- La consola React utiliza xterm.js y FitAddon, ajusta el tamaño al contenedor/orientación, conserva el buffer visible por sesión durante la vista y ofrece pestañas, crear, renombrar, detener, cerrar y borrar registros.
+- Los metadatos mínimos se guardan en `~/.uma/terminal/sessions.json` con directorio privado, archivo `0600`, escritura atómica y rechazo de enlaces simbólicos. No se guardan comandos, salida ni variables de entorno.
+- Al recuperar metadatos de sesiones que seguían marcadas como activas tras una interrupción, se muestran como `interrupted`; no se reconstruyen procesos que ya no existen.
+- La API de terminal es independiente del Agent Bridge. La shell interactiva pertenece al operador y no se comparte con agentes.
+- Se añadieron pruebas reales de redimensionamiento PTY y privacidad del historial de metadatos. La compilación Android ahora también se dispara cuando cambia cualquier módulo Python raíz o el runtime Python empaquetado.
+- El flujo Android #49 (commit `b01dd0eb8cf50d1e19a5da871e9093192a6a2e23`) terminó correctamente: APK generado, runtime Python 3.14, imports del núcleo, subprocess, PTY Python y servidor Operations Studio listos en emulador.
+- Los cambios posteriores están en el commit `df415a84dea095cd4fa2c40435f712ab7a625c02`. En el momento de esta actualización, Agent Tests #544 y Android APK #51 están ejecutándose.
 
-- Se añadió uma_run.py y los comandos bash uma.sh inspect ID, tasks ID, run ID TAREA y exec ID -- PROGRAMA ARG....
-- El Project Runner detecta tareas comunes de Node.js (npm/pnpm/Yarn/Bun), Python, Go, Rust, Maven, Gradle, CMake, Swift, Composer y Make.
-- La detección no ejecuta código ni instala paquetes; ejecutar una tarea requiere elegirla explícitamente. Los procesos usan argv y shell=False, con timeout para run.
-- La restauración de respaldos usa una instantánea verificada, staging privado, descriptores relativos y cambio atómico con rollback.
-- La auditoría serializa escrituras entre instancias mediante bloqueo de archivo privado; los backups del runtime se guardan mediante descriptor.
-- La suite completa pasó en Python 3.9, 3.11 y 3.14 (run 52997013179).
+### Plataforma Android
 
-### Puertas aún abiertas
+- Existe una aplicación Android nativa Gradle/Kotlin con runtime Python 3.14 integrado mediante Chaquopy, Operations Studio empaquetado, API local loopback y token efímero.
+- La inicialización Android ejecuta una prueba de entrada/salida con el TerminalManager Python y cierra la sesión de prueba.
+- También existe un backend PTY JNI de recuperación para la vista local empaquetada. El smoke test #49 valida el PTY Python integrado; no debe interpretarse como prueba completa de todas las rutas JNI ni como validación en hardware Samsung.
+- La app no depende de Termux para ejecutar el runtime empaquetado. Termux continúa siendo un entorno temporal de desarrollo y sincronización.
 
-- Suite local completa y validación manual en el Samsung Android/Brave.
-- Segundo diagnóstico general después de la prueba física del dispositivo.
-- Proyecto Android nativo, runtime integrado y APK; el plan de independencia de Termux está documentado en docs/ANDROID_RUNTIME_PLAN.md.
-- Actualización del plugin privado existente UMA Companion (v0.1.0, ID plugins_6b35cbb243948191a1dac70932c60331) para exponer herramientas reales, después de estabilizar y validar el núcleo.
-- Diseño definitivo y logo, después de que el usuario revise la experiencia funcional.
+### Puertas de aceptación pendientes
+
+- Instalar y probar el APK en el Samsung real: arranque, teclado, xterm, entrada/salida interactiva, cambio de orientación, redimensionamiento, varias sesiones, detener/cerrar, reinicio y comportamiento sin conexión.
+- Verificar la experiencia web en Brave Android y corregir cualquier fallo visual o de interacción encontrado.
+- Ejecutar y revisar los resultados finales de Agent Tests #544 y Android APK #51.
+- Completar una auditoría integrada de seguridad, límites de memoria/procesos, ciclo de vida Android y recuperación antes de declarar aceptados los bloques 1 y 2.
+- Ejecutar el segundo diagnóstico general del núcleo antes de instalar o conectar tecnologías y proveedores externos.
+- Mantener UMA Companion como integración opcional; no exponer herramientas reales hasta terminar la auditoría y el emparejamiento autorizado.
+- No se ha hecho merge a `main`, no se ha desplegado una versión final y el diseño/logo definitivo siguen pendientes de revisión con el usuario.
+
+### Estado de los demás bloques
+
+Los módulos de proyectos, Git, agentes, trabajos, diagnósticos, auditoría, backups, scheduler, paquetes, entornos Linux, MCP y Project Runner ya existen en la rama en distintos niveles de implementación. Su presencia en el repositorio no equivale a aceptación final: cada bloque debe superar sus pruebas, revisión de seguridad y validación en el dispositivo/plataforma que corresponda.
