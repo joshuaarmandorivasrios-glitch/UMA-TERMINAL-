@@ -84,4 +84,4 @@ La matriz Agent Bridge #582 pasó en Python 3.9/3.11/3.14 y Operations Studio Ch
 - La vista previa de retención tiene valores predeterminados de 5 versiones protegidas por ruta y antigüedad mínima de 30 días. Solo ofrece candidatos íntegros, asociados y antiguos.
 - Las copias legacy, sin asociación, ausentes, no regulares o con SHA incorrecto no se ofrecen para limpieza.
 - La API y MCP son de solo lectura. No existe código de eliminación conectado a esta vista.
-- CI para el candidato `286420640334a275c98564a1ffe355fc49ef1ba5` está en validación. Prueba física en Samsung pendiente.
+- Agent Bridge Tests #612 (`53214693872`) pasó en Python 3.9/3.11/3.14 y Operations Studio Checks #355 (`53214919984`) pasó. Android Debug APK #127 (`53214920008`) sigue en ejecución para build/smoke test; prueba física en Samsung pendiente.
