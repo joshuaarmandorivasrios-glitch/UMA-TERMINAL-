@@ -196,6 +196,17 @@ class TerminalManagerTests(unittest.TestCase):
         with self.assertRaises(TerminalError):
             self.manager.close("a" * 32)
 
+    def test_rename_persisted_session_after_manager_restart(self):
+        session = self.manager.create(title="Antes")
+        sid = session["id"]
+        self.manager.stop(sid)
+        restored = TerminalManager(Path(self.tmp.name), state_dir=self.state)
+        renamed = restored.rename(sid, "Después del reinicio")
+        self.assertEqual(renamed["title"], "Después del reinicio")
+        self.assertEqual(renamed["status"], "exited")
+        self.assertEqual(restored.list_sessions()["sessions"][0]["title"], "Después del reinicio")
+        restored.close_all()
+
     def test_delete_permanently_removes_session_and_history(self):
         session = self.manager.create(title="Eliminar")
         sid = session["id"]
