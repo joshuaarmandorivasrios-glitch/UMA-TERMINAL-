@@ -210,7 +210,7 @@ class BackupHistoryTests(unittest.TestCase):
                 self.store(name, "src/a.py", ("version-%d" % index).encode())
             self.store("106-0000000000000007-b.blob", "src/b.py", b"single")
             self.store("107-0000000000000008-legacy.blob", None, b"legacy", "legacy")
-        (self.backups / names[0]).write_bytes(b"tampered")
+        (self.backups / names[0]).write_bytes(b"tampered!")
         (self.backups / names[1]).unlink()
         before = sorted(item.name for item in self.backups.iterdir())
 
