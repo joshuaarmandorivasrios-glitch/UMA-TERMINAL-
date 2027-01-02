@@ -70,4 +70,4 @@ Se integró `uma_package_resolver.py` y su suite `test_uma_package_resolver.py`.
 - No evalúa restricciones de versión, condiciones de arquitectura/perfil, dependencias instaladas ni resolución real de paquetes binarios. Las alternativas se eligen por primera disponibilidad de metadatos, no por preferencia de versión.
 - API local protegida por origen: `POST /api/packages/resolve`; exige gestor detectado. UI integrada en Operations Studio.
 - Red deshabilitada, ejecución deshabilitada, solo consulta de caché; no actualiza índices ni instala/elimina.
-- CI de esta nueva capa: pendiente de completar matriz Python y smoke test Android. Un run intermedio detectó errores del parser en campos Debian; se corrigieron y se añadió cobertura adicional antes de volver a validar.
+- CI: Agent Bridge Tests pasó en Python 3.9/3.11/3.14 (run `53239792187`). El build web ya pasó (run `53239398287`). El APK Android se compiló y subió; el smoke test PTY del emulador continúa en ejecución (run `53239792178`). Un run intermedio detectó errores del parser Debian; se corrigieron y la matriz completa pasó después.
