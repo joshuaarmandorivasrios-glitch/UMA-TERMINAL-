@@ -1,4 +1,5 @@
 name: UMA Operations Studio Checks
+# Revalidate responsive package audit panel and local API integration.
 on:
   workflow_dispatch:
   push:
