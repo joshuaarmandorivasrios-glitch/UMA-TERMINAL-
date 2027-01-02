@@ -24,7 +24,7 @@
 | 5. Agentes | 45% | Registro y adaptadores separados; autenticación/sesiones reales con proveedores aún no cerradas. |
 | 6. Motor de trabajos | 65% | Cola, límites, aprobaciones, cancelación/reanudación y eventos; falta validación física integrada. |
 | 7. Seguridad y backups | 60% | Auditoría, backups verificables, restauración aprobada, salud de almacenamiento, bloqueo portable y vista previa de retención; limpieza real sigue deshabilitada. |
-| 8. MCP e integraciones | 54% | MCP local, inventario versionado, perfiles, compatibilidad de gestores y planificador local dry-run con API/UI; falta cliente MCP oficial, emparejamiento remoto seguro y ejecución de paquetes aprobada. |
+| 8. MCP e integraciones | 55% | MCP local, inventario versionado, perfiles, compatibilidad de gestores y planificador local dry-run con API/UI; falta cliente MCP oficial, emparejamiento remoto seguro y ejecución de paquetes aprobada. |
 | 9. Automatizaciones | 45% | Scheduler local y motor de trabajos; falta completar UI, disparadores y notificaciones. |
 | 10. Plataforma final | 38% | APK Android preview más reciente compilado, artefacto subido y smoke test PTY de emulador aprobado; falta aceptación física en Samsung y escritorio Linux/Windows. |
 
@@ -109,3 +109,12 @@ El smoke test PTY del APK `53243908743` finalizó SUCCESS; por ello el bloque 10
 - Operations Studio Checks run `53246680410`: **SUCCESS**.
 - Android Debug APK run `53246970356`: APK compilado, verificado y artefacto subido (21,732,310 bytes); smoke test PTY del emulador sigue en ejecución al corte.
 - El bloque de evaluación de versiones no se contabiliza todavía; el indicador permanece en **58.7%** hasta que termine la prueba Android. Aceptación física Samsung pendiente.
+
+
+## Validación CI de evaluación de restricciones de versión — 01-01-2027
+
+- Agent Bridge Tests run `53246970412`: **SUCCESS** en Python 3.9, 3.11 y 3.14.
+- Operations Studio Checks run `53246680410`: **SUCCESS**.
+- Android Debug APK run `53246970356`: **SUCCESS**; APK compilado, verificado y artefacto subido (21,732,310 bytes). El paso **Smoke-test native PTY on Android emulator** terminó **SUCCESS**.
+- Con las tres puertas CI aprobadas, el bloque 8 pasa de 54% a **55%**. El indicador global pasa de 58.7% a **58.8%**: (80 + 75 + 70 + 55 + 45 + 65 + 60 + 55 + 45 + 38) / 10 = 58.8%.
+- Esta evidencia es de CI/emulador. La instalación y aceptación física en Samsung SM-G781U siguen pendientes; no se declara terminado el bloque ni UMA.
