@@ -174,8 +174,6 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str, *, host_ar
         candidates = _parse_debian_stanzas(raw)
         fields = next((item for item in candidates
                        if item.get("package", "").lower() == requested.lower()), None)
-        if fields is None and candidates:
-            fields = candidates[0]
         if not fields:
             return {"status": "unparsed", "name": requested, "dependencies": [],
                     "optional_dependencies": [], "conflicts": [], "warnings": ["No se reconoció un bloque de metadatos Debian."]}

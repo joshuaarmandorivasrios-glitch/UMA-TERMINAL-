@@ -25,6 +25,11 @@ Conflicts: old-app
         self.assertEqual(result["optional_dependencies"][0][0]["name"], "git")
         self.assertEqual(result["conflicts"][0]["name"], "old-app")
 
+    def test_debian_metadata_must_match_requested_package_exactly(self):
+        result = parse_package_metadata("apt", "Package: unrelated-prefix\\nVersion: 1\\n", "unrelated")
+        self.assertEqual(result["status"], "unparsed")
+        self.assertTrue(any("No se reconoció" in item for item in result["warnings"]))
+
     def test_parses_pacman_fields(self):
         raw = """Repository : extra
 Name : app

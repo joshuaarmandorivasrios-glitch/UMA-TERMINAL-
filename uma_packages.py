@@ -9,6 +9,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform as _platform
+import re
 import shutil
 import subprocess
 import sys
@@ -33,26 +35,34 @@ class Manager:
 
 
 def _candidates():
+    """Return only managers belonging to the detected host family."""
     if os.name == "nt":
         return [
             ("winget", "winget", "windows", ("install", "--id", "{name}", "--exact"), ("uninstall", "--id", "{name}", "--exact"), ("search", "{name}"), ("source", "update"), ("upgrade", "--all"), ("list",)),
             ("choco", "choco", "windows", ("install", "{name}", "-y"), ("uninstall", "{name}", "-y"), ("search", "{name}"), ("upgrade", "all", "-y"), ("upgrade", "all", "-y"), ("list", "--local-only")),
             ("scoop", "scoop", "windows", ("install", "{name}"), ("uninstall", "{name}"), ("search", "{name}"), ("update",), ("update", "*"), ("list",)),
         ]
-    if "com.termux" in os.environ.get("PREFIX", "") or os.environ.get("TERMUX_VERSION"):
+    prefix = os.environ.get("PREFIX", "").lower()
+    if "com.termux" in prefix or os.environ.get("TERMUX_VERSION"):
         return [
             ("pkg", "pkg", "termux", ("install", "{name}"), ("uninstall", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("list-installed",)),
         ]
+    host = _platform.system().lower()
+    if host == "darwin":
+        return [
+            ("brew", "brew", "macos-linux", ("install", "{name}"), ("uninstall", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("list", "--versions")),
+        ]
+    if host != "linux":
+        return []
     return [
         ("apt", "apt", "debian", ("install", "{name}"), ("remove", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("list", "--installed")),
         ("dnf", "dnf", "fedora", ("install", "{name}"), ("remove", "{name}"), ("search", "{name}"), ("check-update",), ("upgrade",), ("list", "installed")),
         ("yum", "yum", "rhel", ("install", "{name}"), ("remove", "{name}"), ("search", "{name}"), ("makecache",), ("update",), ("list", "installed")),
-        ("pacman", "pacman", "arch", ("-S", "--needed", "{name}"), ("-R", "{name}"), ("-Ss", "{name}"), ("-Sy",), ("-Syu",), ("-Q")),
+        ("pacman", "pacman", "arch", ("-S", "--needed", "{name}"), ("-R", "{name}"), ("-Ss", "{name}"), ("-Sy",), ("-Syu",), ("-Q",)),
         ("zypper", "zypper", "suse", ("install", "{name}"), ("remove", "{name}"), ("search", "{name}"), ("refresh",), ("update",), ("packages", "--installed-only")),
-        ("apk", "apk", "alpine", ("add", "{name}"), ("del", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("info")),
+        ("apk", "apk", "alpine", ("add", "{name}"), ("del", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("info",)),
         ("brew", "brew", "macos-linux", ("install", "{name}"), ("uninstall", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("list", "--versions")),
     ]
-
 
 def detect_managers():
     found = []
@@ -64,12 +74,12 @@ def detect_managers():
 
 
 def _valid_name(name):
-    if not isinstance(name, str) or not name or len(name) > 160:
-        raise PackageError("Nombre de paquete vacío o demasiado largo")
-    if any(ch in name for ch in ("\x00", "\n", "\r")):
-        raise PackageError("Nombre de paquete no válido")
+    """Validate a package atom before it becomes a CLI argument."""
+    if (not isinstance(name, str) or not name or len(name) > 160
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9+_.:@-]{0,159}", name)
+            or ".." in name):
+        raise PackageError("Identificador de paquete no válido; no se permiten opciones ni rutas")
     return name
-
 
 def build_command(manager, action, package=None, *, confirmed=False):
     if action not in {"install", "remove", "search", "update", "upgrade", "list"}:
@@ -90,14 +100,20 @@ def build_command(manager, action, package=None, *, confirmed=False):
     return [manager.executable, *args]
 
 
-def run_command(argv, *, check=False):
-    if not argv or not isinstance(argv, (list, tuple)) or not all(isinstance(x, str) for x in argv):
+def run_command(argv, *, check=False, timeout=900):
+    if not argv or not isinstance(argv, (list, tuple)) or not all(isinstance(x, str) and x for x in argv):
         raise PackageError("Comando inválido")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0 or timeout > 3600:
+        raise PackageError("Tiempo máximo de ejecución fuera del límite permitido")
     try:
-        return subprocess.run(list(argv), check=check, shell=False)
+        return subprocess.run(
+            list(argv), check=check, shell=False, stdin=subprocess.DEVNULL,
+            timeout=float(timeout),
+        )
     except FileNotFoundError:
         raise PackageError("El gestor dejó de estar disponible") from None
-
+    except subprocess.TimeoutExpired:
+        raise PackageError("La operación superó el tiempo máximo; revisa el estado del gestor antes de reintentar") from None
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Gestores de paquetes nativos compatibles con UMA")

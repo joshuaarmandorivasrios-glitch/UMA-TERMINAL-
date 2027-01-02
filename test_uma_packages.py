@@ -21,6 +21,43 @@ class PackageManagerTests(unittest.TestCase):
             found = packages.detect_managers()
         self.assertEqual([m.id for m in found], ["winget"])
 
+    def test_macos_detection_does_not_offer_linux_package_managers(self):
+        with mock.patch.object(packages.os, "name", "posix"), \\
+             mock.patch.object(packages._platform, "system", return_value="Darwin"), \\
+             mock.patch.dict(packages.os.environ, {}, clear=True), \\
+             mock.patch.object(packages.shutil, "which", side_effect=lambda name: "/opt/homebrew/bin/brew" if name == "brew" else "/usr/bin/apt" if name == "apt" else None):
+            found = packages.detect_managers()
+        self.assertEqual([m.id for m in found], ["brew"])
+
+    def test_unknown_host_does_not_assume_linux_managers(self):
+        with mock.patch.object(packages.os, "name", "posix"), \\
+             mock.patch.object(packages._platform, "system", return_value="FreeBSD"), \\
+             mock.patch.dict(packages.os.environ, {}, clear=True), \\
+             mock.patch.object(packages.shutil, "which", return_value="/usr/bin/apt"):
+            self.assertEqual(packages.detect_managers(), [])
+
+    def test_rejects_option_paths_and_argument_injection(self):
+        manager = packages.Manager("pkg", "pkg", "termux", ("install", "{name}"),
+                                   ("uninstall", "{name}"), ("search", "{name}"),
+                                   ("update",), ("upgrade",), ("list-installed",))
+        for value in ("--help", "../python", "python;id", "python\\\\whoami", ""):
+            with self.subTest(value=value):
+                with self.assertRaises(packages.PackageError):
+                    packages.build_command(manager, "install", value)
+
+    def test_run_command_uses_timeout_and_closed_stdin(self):
+        with mock.patch.object(packages.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            packages.run_command(["pkg", "search", "python"], timeout=15)
+        self.assertEqual(run.call_args.kwargs["timeout"], 15.0)
+        self.assertEqual(run.call_args.kwargs["stdin"], packages.subprocess.DEVNULL)
+        self.assertFalse(run.call_args.kwargs["shell"])
+
+    def test_run_command_timeout_becomes_safe_package_error(self):
+        with mock.patch.object(packages.subprocess, "run",
+                               side_effect=packages.subprocess.TimeoutExpired("pkg", 1)):
+            with self.assertRaises(packages.PackageError):
+                packages.run_command(["pkg", "install", "python"], timeout=1)
+
     def test_command_uses_argv_without_shell(self):
         manager = packages.Manager("pkg", "/usr/bin/pkg", "termux",
                                    ("install", "{name}"), ("uninstall", "{name}"),

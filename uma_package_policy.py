@@ -44,13 +44,13 @@ _MANAGER_SYSTEMS = {
 
 def normalize_architecture(value: str | None) -> str:
     """Normalize common architecture labels without guessing unknown values."""
-    raw = (value or "").strip().lower()
+    raw = value.strip().lower() if isinstance(value, str) else ""
     return _ARCH_ALIASES.get(raw, raw)
 
 
 def normalize_system(system: str | None, platform_id: str | None = None) -> str:
     """Return android/linux/macos/windows/unknown from explicit host facts."""
-    raw = (system or "").strip().lower()
+    raw = system.strip().lower() if isinstance(system, str) else ""
     if raw in {"windows", "windows_nt", "win32"}:
         return "windows"
     if raw in {"darwin", "mac", "macos"}:
@@ -65,6 +65,8 @@ def normalize_system(system: str | None, platform_id: str | None = None) -> str:
 def assess_manager(manager_id: str, *, system: str, architecture: str,
                    platform_id: str | None = None) -> dict:
     """Assess host compatibility for one detected manager, without running it."""
+    manager_id = manager_id if isinstance(manager_id, str) else ""
+    platform_id = platform_id.strip().lower() if isinstance(platform_id, str) else None
     normalized_system = normalize_system(system, platform_id)
     normalized_arch = normalize_architecture(architecture)
     supported_systems = _MANAGER_SYSTEMS.get(manager_id, set())

@@ -62,6 +62,21 @@ class PackageMetadataTests(unittest.TestCase):
         self.assertLessEqual(len(result["output"].encode("utf-8")), 80 * 500 + 79)
         self.assertTrue(result["truncated"])
 
+    @mock.patch.object(metadata.shutil, "which", return_value="/usr/bin/apt-cache")
+    @mock.patch.object(metadata.subprocess, "run")
+    def test_nonzero_exit_is_error_not_package_not_found(self, run, which):
+        run.return_value = subprocess.CompletedProcess([], 100, b"", b"temporary repository failure")
+        result = metadata.query_package_metadata("apt", "python")
+        self.assertEqual(result["status"], "error")
+        self.assertTrue(result["stderr_present"])
+        self.assertFalse(result["network_access"])
+
+    def test_invalid_manager_and_boolean_timeout_are_rejected(self):
+        with self.assertRaises(metadata.PackageMetadataError):
+            metadata.query_package_metadata(None, "python")
+        with self.assertRaises(metadata.PackageMetadataError):
+            metadata.query_package_metadata("apt", "python", timeout=True)
+
     def test_timeout_limit_cannot_be_overridden(self):
         with self.assertRaises(metadata.PackageMetadataError):
             metadata.query_package_metadata("apt", "python", timeout=30)

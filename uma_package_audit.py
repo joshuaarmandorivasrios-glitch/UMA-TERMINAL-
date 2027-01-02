@@ -5,6 +5,7 @@ No instala, elimina, actualiza, refresca índices ni accede a la red.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -46,7 +47,8 @@ def query_installed_package(manager_id: str, package: str, *, timeout: float = _
     """Return installed/missing/unknown without changing the host."""
     if not isinstance(package, str) or not _PACKAGE.fullmatch(package) or ".." in package:
         raise PackageAuditError("Identificador de paquete no válido")
-    if not isinstance(timeout, (int, float)) or timeout <= 0 or timeout > 3:
+    if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+            or timeout <= 0 or timeout > 3):
         raise PackageAuditError("Tiempo de consulta fuera del límite permitido")
     argv = _command(manager_id, package)
     if argv is None:
@@ -60,7 +62,7 @@ def query_installed_package(manager_id: str, package: str, *, timeout: float = _
         result = subprocess.run(
             [executable, *argv[1:]], shell=False, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=float(timeout),
-            check=False,
+            env={**os.environ, "LC_ALL": "C", "LANG": "C"}, check=False,
         )
     except subprocess.TimeoutExpired:
         return {"status": "unknown", "package": package, "version": None,
