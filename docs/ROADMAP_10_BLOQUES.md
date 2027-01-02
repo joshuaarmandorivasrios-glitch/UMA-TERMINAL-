@@ -373,3 +373,12 @@ Se completa la conexión entre grafo de dependencias, estado instalado del host 
 
 
 La auditoría de dependencias instaladas quedó validada en CI: Agent Bridge run `53243908763` (Python 3.9/3.11/3.14), Operations Studio run `53243531226` y Android run `53243908743` con smoke test PTY exitoso en emulador. Indicador global actualizado a 58.8%; bloque 8 a 54%. Samsung físico pendiente.
+
+
+## Evaluación de restricciones de versión — en validación
+
+- Nuevo módulo `uma_version_constraints.py`: comparación Debian y RPM-like con evaluación explícita de operadores.
+- El resolvedor contrasta la versión candidata disponible en caché y evita alternativas que resulten incompatibles.
+- La auditoría compara la versión realmente instalada con la restricción de cada arista del grafo; separa incumplimientos y casos desconocidos.
+- Las expresiones o gestores sin comparador confiable no se marcan como satisfechos.
+- Pruebas dedicadas y matriz CI ampliada; pendiente confirmar los nuevos workflows antes de contabilizar avance.
