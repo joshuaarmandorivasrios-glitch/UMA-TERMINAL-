@@ -24,6 +24,14 @@ Los perfiles disponibles son:
 
 `doctor` informa las herramientas detectadas y sus versiones. `check` devuelve código 0 cuando están presentes todas las herramientas obligatorias y 1 cuando faltan. `plan` compara las ausencias con nombres de paquetes conocidos para el gestor detectado y muestra comandos sugeridos.
 
+
+## Inventario en Operations Studio
+
+La sección **Herramientas** consume `GET /api/tools` de la consola loopback. El esquema v2 informa categorías, ejecutable (solo nombre, nunca ruta absoluta), versión sanitizada, estado de consulta y preparación de los perfiles `nova`, `python`, `web`, `native` y `full`. Para cada perfil muestra dependencias obligatorias y opcionales ausentes.
+
+Los sondeos de versión se limitan al catálogo estático, usan argumentos fijos y `shell=False`, timeout de 0.5 segundos por herramienta y un máximo de cuatro procesos de consulta simultáneos. El endpoint no invoca instalación, eliminación, actualización ni elevación. Una herramienta detectada cuya versión no pudo consultarse se mantiene como instalada con estado `version_unavailable`.
+
+
 ## Seguridad y límites
 
 - Los diagnósticos consultan rutas y versiones con argumentos separados, sin shell.
