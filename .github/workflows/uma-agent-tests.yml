@@ -1,4 +1,5 @@
 name: UMA Agent Bridge Tests
+# Includes conservative Debian/RPM-like package version constraint evaluation.
 
 on:
   workflow_dispatch:
