@@ -44,3 +44,16 @@ La consola consulta `uma_package_policy.py` para clasificar los gestores detecta
 ## Plan de operación revisable
 
 El panel Herramientas puede generar una vista previa de instalación o eliminación con `POST /api/packages/plan`. Esta operación valida gestor, host, ejecutable e identificador y calcula una huella estable. No ejecuta el gestor ni confirma la disponibilidad del paquete en el repositorio. La ejecución permanece deshabilitada. Consulta `docs/PACKAGE_COMPATIBILITY_POLICY.md` para los límites.
+
+
+## Consulta de metadatos desde índices locales — 02-01-2027
+
+Se añadió `uma_package_metadata.py` y la API local `GET /api/packages/metadata?manager=...&package=...&detail=0|1`.
+
+- Adaptadores de consulta local: Termux/pkg y apt mediante `apt-cache`; pacman mediante su base sync local; dnf con `--cacheonly`; apk mediante su índice local; zypper con `--no-refresh`.
+- No se ejecuta `update`, `refresh`, `upgrade`, descarga ni instalación. Gestores sin un adaptador local verificado responden `unsupported`; no se intenta consultar Internet.
+- El identificador de paquete se valida con una expresión conservadora; los argumentos son fijos, `shell=False`, entrada estándar cerrada y timeout máximo de 5 segundos (2.5 por defecto).
+- La salida se limita a 48 KiB, 80 líneas y 500 caracteres por línea. El texto del repositorio se trata como dato no confiable.
+- Los estados `found`, `not_found`, `unavailable`, `unsupported`, `timeout` y `error` no se confunden entre sí.
+- Esta capa consulta texto de metadatos disponible en caché; todavía no normaliza versiones/dependencias en un grafo ni demuestra que los índices estén actualizados. El planificador de instalación sigue permanentemente en dry-run.
+- La API requiere que el gestor esté detectado en el host local. La consola conserva la protección loopback/token local ya existente.
