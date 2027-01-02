@@ -24,9 +24,9 @@
 | 5. Agentes | 45% | Registro y adaptadores separados; autenticación/sesiones reales con proveedores aún no cerradas. |
 | 6. Motor de trabajos | 65% | Cola, límites, aprobaciones, cancelación/reanudación y eventos; falta validación física integrada. |
 | 7. Seguridad y backups | 60% | Auditoría, backups verificables, restauración aprobada, salud de almacenamiento, bloqueo portable y vista previa de retención; limpieza real sigue deshabilitada. |
-| 8. MCP e integraciones | 52% | MCP local, inventario versionado, perfiles, compatibilidad de gestores y planificador local dry-run con API/UI; falta cliente MCP oficial, emparejamiento remoto seguro y ejecución de paquetes aprobada. |
+| 8. MCP e integraciones | 54% | MCP local, inventario versionado, perfiles, compatibilidad de gestores y planificador local dry-run con API/UI; falta cliente MCP oficial, emparejamiento remoto seguro y ejecución de paquetes aprobada. |
 | 9. Automatizaciones | 45% | Scheduler local y motor de trabajos; falta completar UI, disparadores y notificaciones. |
-| 10. Plataforma final | 37% | APK Android preview más reciente compilado, artefacto subido y smoke test PTY de emulador aprobado; falta aceptación física en Samsung y escritorio Linux/Windows. |
+| 10. Plataforma final | 38% | APK Android preview más reciente compilado, artefacto subido y smoke test PTY de emulador aprobado; falta aceptación física en Samsung y escritorio Linux/Windows. |
 
 ## Cálculo del bloque integrado
 
@@ -96,3 +96,8 @@ Se integraron módulo de auditoría, consultas exactas por gestor, detección de
 ## Evaluación de restricciones de versión — validación en curso — 02-01-2027
 
 Se integró comparador Debian/RPM-like, selección de alternativas por versión candidata, auditoría de versión instalada, resultados en Operations Studio y pruebas dedicadas. El progreso general se mantiene en **58.7%** hasta que la matriz Python y el build web de esta integración terminen correctamente. La aceptación física en Samsung sigue pendiente.
+
+
+### Ajuste de cobertura tras el smoke test Android — 02-01-2027
+
+El smoke test PTY del APK `53243908743` finalizó SUCCESS; por ello el bloque 10 pasa de 37% a 38%. La auditoría de dependencias instaladas quedó conectada al grafo, estado local, API y UI con matriz Python y build web aprobados; el bloque 8 pasa de 52% a 54%. La media aritmética de los diez bloques es **58.7%**. La aceptación física en Samsung sigue pendiente.
