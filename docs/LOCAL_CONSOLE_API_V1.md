@@ -66,7 +66,7 @@ CI debe compilar TypeScript/Vite y ejecutar pruebas de consola, terminal, runtim
 
 ### Análisis de dependencias de paquetes
 
-`POST /api/packages/resolve` recibe `{"manager":"apt","package":"python3"}`. El resolvedor solo consulta metadatos locales, con topes fijos de nodos, consultas y profundidad. Devuelve nodos, relaciones, pendientes, ciclos y conflictos declarados. No evalúa restricciones de versión ni confirma el estado instalado. El endpoint exige Origin loopback válido y un gestor detectado. Su salida es informativa; no se conecta a ningún ejecutor.
+`POST /api/packages/resolve` recibe `{"manager":"apt","package":"python3"}`. El resolvedor solo consulta metadatos locales, con topes fijos de nodos, consultas y profundidad. Devuelve nodos, relaciones, pendientes, ciclos y conflictos declarados. Evalúa restricciones de versión compatibles contra la versión candidata de la caché; los formatos no compatibles quedan desconocidos. No confirma el estado instalado. El endpoint exige Origin loopback válido y un gestor detectado. Su salida es informativa; no se conecta a ningún ejecutor.
 
 
 ### Auditoría de dependencias instaladas
