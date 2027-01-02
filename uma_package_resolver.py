@@ -16,7 +16,8 @@ from uma_version_constraints import evaluate_version_constraint
 _PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.-]{0,159}$")
 _DEBIAN_ATOM = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9+.-]*)(?::[A-Za-z0-9-]+)?"
-    r"(?:\s*\((<<|<=|=|>=|>>|<|>)\s*([^)]+)\))?$"
+    r"(?:\\s+\\[([^\\]]+)\\])?(?:\\s+<([^>]+)>)?"
+    r"(?:\\s*\\((<<|<=|=|>=|>>|<|>)\\s*([^)]+)\\))?$"
 )
 _SIMPLE_ATOM = re.compile(r"^([A-Za-z0-9][A-Za-z0-9+_.-]*)(?:(<=|>=|=|<|>)?(.+))?$")
 _MAX_NODES = 16
@@ -140,7 +141,7 @@ def _dependency_groups(value: str, *, debian: bool, whitespace: bool = False, ho
         alternatives_raw = _split_top_level(chunk, "|")
         alternatives = []
         for raw_atom in alternatives_raw:
-            parsed = _atom(raw_atom, debian=debian, host_architecture=host_architecture)
+            parsed = _atom(raw_atom, debian=debian, host_host_architecture=host_architecture)
             if parsed and parsed.get("architecture_status") != "excluded":
                 alternatives.append(parsed)
             else:
@@ -162,7 +163,7 @@ def _first_field(fields: dict, key: str, default=None):
     return values[0] if values else default
 
 
-def parse_package_metadata(manager_id: str, raw: str, requested: str, *, architecture: str | None = None) -> dict:
+def parse_package_metadata(manager_id: str, raw: str, requested: str, *, host_architecture: str | None = None) -> dict:
     """Normalize only well-known fields; unknown syntax is reported, never guessed."""
     if not isinstance(raw, str) or len(raw) > 48 * 1024:
         raise PackageResolutionError("Metadatos fuera del límite permitido")
@@ -207,12 +208,12 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str, *, archite
 
     name = (_first_field(fields, "package") or _first_field(fields, "name", requested)).strip()
     version = _first_field(fields, "version")
-    architecture = _first_field(fields, "architecture")
+    package_architecture = _first_field(fields, "architecture")
     dependencies, optional, conflicts, warnings = [], [], [], []
     for key in dependency_fields:
         for value in _field_values(fields, key):
             groups, issues = _dependency_groups(value, debian=debian,
-                                                whitespace=(manager_id == "pacman"), host_architecture=architecture or platform.machine())
+                                                whitespace=(manager_id == "pacman"), host_architecture=host_architecture or platform.machine())
             dependencies.extend(groups)
             warnings.extend(issues)
     for key in optional_fields:
@@ -231,7 +232,7 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str, *, archite
             warnings.extend(issues)
     return {
         "status": "parsed", "name": name, "version": version,
-        "architecture": architecture, "dependencies": dependencies,
+        "architecture": package_architecture, "dependencies": dependencies,
         "optional_dependencies": optional, "conflicts": conflicts,
         "warnings": warnings,
     }
