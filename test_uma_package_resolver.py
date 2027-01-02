@@ -26,7 +26,7 @@ Conflicts: old-app
         self.assertEqual(result["conflicts"][0]["name"], "old-app")
 
     def test_debian_metadata_must_match_requested_package_exactly(self):
-        result = parse_package_metadata("apt", "Package: unrelated-prefix" + "\\n" + "Version: 1" + "\\n", "unrelated")
+        result = parse_package_metadata("apt", "Package: unrelated-prefix" + "\n" + "Version: 1" + "\n", "unrelated")
         self.assertEqual(result["status"], "unparsed")
         self.assertTrue(any("No se reconoció" in item for item in result["warnings"]))
 
@@ -69,9 +69,9 @@ Conflicts : old-app
         self.assertEqual(result["dependencies"][0][0]["architecture_status"], "satisfied")
 
     def test_architecture_condition_excludes_other_architecture(self):
+        raw = "\n".join(("Package: app", "Depends: libc6 [any !arm64]")) + "\n"
         result = parse_package_metadata(
-            "apt", "Package: app\nDepends: libc6 [amd64]\n", "app",
-            host_architecture="aarch64")
+            "apt", raw, "app", host_architecture="aarch64")
         self.assertEqual(result["dependencies"], [])
 
     def test_negative_architecture_condition_overrides_any(self):

@@ -30,9 +30,9 @@ class PackageManagerTests(unittest.TestCase):
         self.assertEqual([m.id for m in found], ["brew"])
 
     def test_android_without_termux_does_not_offer_linux_managers(self):
-        with mock.patch.object(packages.os, "name", "posix"), \\
-             mock.patch.object(packages._platform, "system", return_value="Linux"), \\
-             mock.patch.dict(packages.os.environ, {"ANDROID_ROOT": "/system"}, clear=True), \\
+        with mock.patch.object(packages.os, "name", "posix"), \
+             mock.patch.object(packages._platform, "system", return_value="Linux"), \
+             mock.patch.dict(packages.os.environ, {"ANDROID_ROOT": "/system"}, clear=True), \
              mock.patch.object(packages.shutil, "which", return_value="/usr/bin/apt"):
             self.assertEqual(packages.detect_managers(), [])
 
