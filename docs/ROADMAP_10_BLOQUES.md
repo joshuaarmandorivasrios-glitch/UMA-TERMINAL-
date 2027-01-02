@@ -329,3 +329,18 @@ El run `53229477669` no demuestra un fallo funcional del PTY: el log del job mue
 - Operations Studio Checks run `53236288187`: SUCCESS; TypeScript y Vite compilan con el panel nuevo.
 - Android Debug APK run `53236288099`: pendiente al último corte; no se cuenta como validado hasta que compile y ejecute el smoke test PTY.
 - La rama mantiene `main` sin cambios; el merge/rebase de los ocho commits divergentes no forma parte de esta integración.
+
+
+## Capa de metadatos locales de paquetes — 02-01-2027
+
+Se integró una primera capa de consulta de índices de paquetes existentes, conectada al backend local y a Operations Studio.
+
+- Módulo: `uma_package_metadata.py`.
+- API: `GET /api/packages/metadata?manager=...&package=...&detail=0|1`.
+- UI: búsqueda de metadatos desde el panel de herramientas y opción de información detallada.
+- Adaptadores con comportamiento local/cache-only: Termux/pkg y apt (`apt-cache`), pacman, dnf (`--cacheonly`), apk y zypper (`--no-refresh`).
+- Los gestores sin adaptador explícito responden `unsupported`; no se intenta una alternativa de red.
+- Identificadores validados, argumentos fijos, `shell=False`, stdin cerrado, timeout acotado y salida limitada.
+- Pruebas nuevas: `test_uma_package_metadata.py` y cobertura API en `test_uma_console.py`; el workflow ejecuta expresamente la nueva suite.
+- Estado CI: matriz Agent Bridge Tests en Python 3.9/3.11/3.14 aprobada; Operations Studio Checks aprobada. APK Android actualizado aún en build/validación de emulador al redactar esta nota.
+- Límites: la salida de metadatos se muestra como texto no confiable; todavía no se normaliza a un esquema común de versiones/dependencias ni se calcula un grafo. No se refrescan índices. El planificador de instalación continúa en dry-run y la ejecución de paquetes permanece deshabilitada.
