@@ -76,7 +76,11 @@ def collect_tool_inventory(
     installed_by_id = {}
 
     for tool_id, tool in TOOLS.items():
-        detected = next((resolve(candidate) for candidate in tool.candidates if resolve(candidate)), None)
+        detected = None
+        for candidate in tool.candidates:
+            detected = resolve(candidate)
+            if detected:
+                break
         try:
             details = inspector(tool_id, which=resolve, timeout=1.5) if detected else {
                 "id": tool_id, "installed": False, "executable": None, "version": None,
