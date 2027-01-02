@@ -449,6 +449,8 @@ class ConsoleTests(unittest.TestCase):
         self.assertIsInstance(payload["managers"], list)
         self.assertFalse(payload["probe_policy"]["shell"])
         self.assertTrue(payload["probe_policy"]["catalog_only"])
+        self.assertLessEqual(payload["probe_policy"]["timeout_seconds"], 0.5)
+        self.assertLessEqual(payload["probe_policy"]["max_parallel_probes"], 4)
         self.assertTrue(all("version" in item and "category" in item for item in payload["tools"]))
         encoded = raw.decode("utf-8")
         self.assertNotIn("/usr/bin/", encoded)
