@@ -768,5 +768,25 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertEqual(self.bridge.submissions, [])
 
+    def test_package_metadata_api_uses_detected_manager_and_local_query(self):
+        manager = Manager("apt", "/usr/bin/apt", "debian",
+                          ("install", "{name}"), ("remove", "{name}"),
+                          ("search", "{name}"), ("update",), ("upgrade",), ("list",))
+        payload = {"schema_version": 1, "manager": "apt", "query": "python",
+                   "status": "found", "cache_only": True, "network_access": False,
+                   "records": ["python3 - interpreter"]}
+        with patch("uma_console.detect_managers", return_value=[manager]), \
+             patch("uma_console.query_package_metadata", return_value=payload) as query:
+            status, raw = self.request("/api/packages/metadata?manager=apt&package=python")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["status"], "found")
+        query.assert_called_once_with("apt", "python", detail=False)
+
+    def test_package_metadata_api_rejects_undetected_manager(self):
+        with patch("uma_console.detect_managers", return_value=[]):
+            status, raw = self.request("/api/packages/metadata?manager=apt&package=python")
+        self.assertEqual(status, 400)
+        self.assertIn("no está detectado", json.loads(raw)["error"])
+
 if __name__ == "__main__":
     unittest.main()
