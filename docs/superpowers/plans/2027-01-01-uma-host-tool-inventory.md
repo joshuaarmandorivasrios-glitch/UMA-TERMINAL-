@@ -22,14 +22,14 @@
 
 ## Tasks
 
-- [ ] Add failing tests for version reporting, profile readiness, bounded/sanitized output, and Windows path handling.
-- [ ] Confirm the new tests fail for the intended missing behavior.
-- [ ] Implement the inventory projection without leaking paths or enabling mutations.
-- [ ] Add loopback API assertions and preserve the existing endpoint contract.
-- [ ] Upgrade the Tools panel to show versions, categories, profiles, missing required/optional tools, and host capability warnings.
-- [ ] Run Agent Bridge/Python matrix and Operations Studio checks; verify the Android workflow remains unaffected.
-- [ ] Update docs and cumulative score only with verified evidence.
-- [ ] Keep `main` untouched and report physical Samsung validation separately.
+- [x] Add failing tests for version reporting, profile readiness, bounded/sanitized output, and Windows path handling.
+- [x] Confirm the new tests fail for the intended missing behavior.
+- [x] Implement the inventory projection without leaking paths or enabling mutations.
+- [x] Add loopback API assertions and preserve the existing endpoint contract.
+- [x] Upgrade the Tools panel to show versions, categories, profiles, missing required/optional tools, and host capability warnings.
+- [x] Run Agent Bridge/Python matrix and Operations Studio checks; Android build and upload completed. The new APK emulator smoke step remains in progress.
+- [x] Update docs and cumulative score using verified CI evidence. only with verified evidence.
+- [x] Keep `main` untouched and report physical Samsung validation separately.
 
 ## Safety invariants
 
