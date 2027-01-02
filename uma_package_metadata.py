@@ -20,6 +20,7 @@ _ADAPTERS = {
     "apt": ("apt-cache", "search", "show"),
     "pacman": ("pacman", "-Ss", "-Si"),
     "dnf": ("dnf", "repoquery --cacheonly --available --info", "repoquery --cacheonly --available --info"),
+    "yum": ("yum", "--cacheonly info", "--cacheonly info"),
     "apk": ("apk", "search -v", "search -v"),
     "zypper": ("zypper", "--no-refresh search --details", "--no-refresh search --details"),
 }
