@@ -3,6 +3,7 @@ import unittest
 from unittest import mock
 
 import uma_packages as packages
+from uma_package_plan import plan_package_operation
 from uma_package_policy import assess_detected_managers, assess_manager, normalize_architecture
 
 
@@ -83,6 +84,82 @@ class PackageManagerTests(unittest.TestCase):
                          ["/usr/bin/apt", "upgrade", "-y"])
         self.assertEqual(packages.build_command(manager, "list"),
                          ["/usr/bin/apt", "list", "--installed"])
+
+
+
+class PackagePlanTests(unittest.TestCase):
+    def setUp(self):
+        self.manager = packages.Manager(
+            "pkg", "/data/data/com.termux/files/usr/bin/pkg", "termux",
+            ("install", "{name}"), ("uninstall", "{name}"), ("search", "{name}"),
+            ("update",), ("upgrade",), ("list-installed",),
+        )
+
+    @mock.patch("uma_package_plan._executable_available", return_value=True)
+    def test_plan_is_dry_run_and_never_enables_execution(self, available):
+        plan = plan_package_operation(
+            self.manager, "install", "python", system="Linux",
+            architecture="aarch64", platform_id="android-termux",
+        )
+        self.assertEqual(plan["status"], "review_required")
+        self.assertTrue(plan["dry_run"])
+        self.assertFalse(plan["execution_enabled"])
+        self.assertTrue(plan["approval_required"])
+        self.assertEqual(plan["command_argv"], ["pkg", "install", "python"])
+        self.assertEqual(plan["repository_validation"], "not_performed")
+        self.assertEqual(plan["postflight"]["status"], "not_run")
+        self.assertFalse(plan["rollback"]["supported"])
+
+    @mock.patch("uma_package_plan._executable_available", return_value=False)
+    def test_missing_executable_blocks_plan(self, available):
+        plan = plan_package_operation(
+            self.manager, "install", "python", system="Linux",
+            architecture="aarch64", platform_id="android-termux",
+        )
+        self.assertEqual(plan["status"], "blocked")
+        self.assertEqual(plan["command_argv"], [])
+
+    @mock.patch("uma_package_plan._executable_available", return_value=True)
+    def test_incompatible_host_blocks_plan(self, available):
+        plan = plan_package_operation(
+            self.manager, "install", "python", system="Windows",
+            architecture="x86_64", platform_id="windows",
+        )
+        self.assertEqual(plan["status"], "blocked")
+        self.assertEqual(plan["command_argv"], [])
+
+    def test_package_option_injection_and_paths_are_rejected(self):
+        for name in ("--no-confirm", "../python", "python;whoami", "python\\nwhoami", ""):
+            with self.subTest(name=name):
+                with self.assertRaises(packages.PackageError):
+                    plan_package_operation(
+                        self.manager, "install", name, system="Linux",
+                        architecture="aarch64", platform_id="android-termux",
+                    )
+
+    def test_unsupported_actions_are_rejected(self):
+        with self.assertRaises(packages.PackageError):
+            plan_package_operation(
+                self.manager, "upgrade", "", system="Linux",
+                architecture="aarch64", platform_id="android-termux",
+            )
+
+    @mock.patch("uma_package_plan._executable_available", return_value=True)
+    def test_plan_fingerprint_is_stable_and_changes_with_package(self, available):
+        first = plan_package_operation(
+            self.manager, "install", "python", system="Linux",
+            architecture="aarch64", platform_id="android-termux",
+        )
+        again = plan_package_operation(
+            self.manager, "install", "python", system="Linux",
+            architecture="aarch64", platform_id="android-termux",
+        )
+        other = plan_package_operation(
+            self.manager, "install", "git", system="Linux",
+            architecture="aarch64", platform_id="android-termux",
+        )
+        self.assertEqual(first["fingerprint"], again["fingerprint"])
+        self.assertNotEqual(first["fingerprint"], other["fingerprint"])
 
 
 class PackagePolicyTests(unittest.TestCase):
