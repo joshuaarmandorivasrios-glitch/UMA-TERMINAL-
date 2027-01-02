@@ -46,7 +46,7 @@ Conflicts With : old-app
         self.assertEqual(parse_package_metadata("apt", "garbage", "x")["status"], "unparsed")
 
     def test_architecture_conditional_dependencies_are_not_guessed(self):
-        result = parse_package_metadata("apt", "Package: app\\nDepends: libc6 [amd64]\\n", "app")
+        result = parse_package_metadata("apt", "Package: app\nDepends: libc6 [amd64]\n", "app")
         self.assertEqual(result["dependencies"], [])
         self.assertTrue(any("no interpretada" in item for item in result["warnings"]))
 
