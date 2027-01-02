@@ -368,7 +368,7 @@ Se completa la conexión entre grafo de dependencias, estado instalado del host 
 - API local `POST /api/packages/audit`, validación de gestor detectado y protección de origen loopback.
 - UI añade la acción **Auditar instaladas** y una vista de resultados responsive.
 - La consulta está limitada a 32 paquetes y 1 segundo por comando; no usa red ni modifica el host.
-- Las restricciones de versión siguen sin evaluarse. La auditoría es informativa, no un solucionador de versiones ni un instalador.
+- La auditoría evalúa restricciones de versión Debian/RPM-like cuando el comparador es compatible; casos desconocidos no se presentan como satisfechos. Arquitectura y condiciones de perfil aún no se evalúan. Sigue siendo informativa, no un solucionador integral ni un instalador.
 - Se agregaron pruebas unitarias y ejecución en la matriz Python de GitHub Actions.
 
 
