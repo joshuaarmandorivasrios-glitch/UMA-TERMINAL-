@@ -385,3 +385,6 @@ La auditoría de dependencias instaladas quedó validada en CI: Agent Bridge run
 
 
 **Indicador actualizado:** bloque 8 = 54%, bloque 10 = 38%, promedio general = 58.7%, según `docs/UMA_PROGRESS_SCORE.md`. El smoke test PTY Android del run `53243908743` pasó; aceptación física Samsung pendiente.
+
+
+La matriz Agent Bridge run `53246970412` terminó SUCCESS en Python 3.9/3.11/3.14; Operations Studio run `53246680410` terminó SUCCESS. Android run `53246970356` compiló y subió el APK; el smoke test PTY del emulador sigue en ejecución. No se contabiliza aún este incremento.
