@@ -85,4 +85,4 @@ Se añadió `uma_package_audit.py`, la suite `test_uma_package_audit.py` y el en
 - La auditoría no evalúa restricciones de versión, arquitectura ni condiciones de perfil. Un paquete instalado por nombre no garantiza que satisfaga la versión solicitada.
 - No consulta red, no refresca índices y no instala, elimina ni actualiza paquetes. El endpoint requiere origen local y gestor detectado.
 - La UI presenta instalados, ausentes, desconocidos y conflictos detectados, sin habilitar ejecución.
-- La matriz CI incorpora pruebas dedicadas; la validación Android y el aumento de cobertura quedan condicionados a que terminen correctamente las acciones.
+- La matriz CI incorpora pruebas dedicadas; Agent Bridge run `53243908763`, Operations Studio run `53243531226` y Android run `53243908743` completaron SUCCESS, incluido smoke test PTY en emulador. La prueba física en Samsung sigue pendiente.
