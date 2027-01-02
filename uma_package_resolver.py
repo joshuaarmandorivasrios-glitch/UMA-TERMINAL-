@@ -143,7 +143,7 @@ def _dependency_groups(value: str, *, debian: bool, whitespace: bool = False, ho
         alternatives_raw = _split_top_level(chunk, "|")
         alternatives = []
         for raw_atom in alternatives_raw:
-            parsed = _atom(raw_atom, debian=debian, host_host_architecture=host_architecture)
+            parsed = _atom(raw_atom, debian=debian, host_architecture=host_architecture)
             if parsed:
                 if parsed.get("architecture_status") != "excluded":
                     alternatives.append(parsed)
