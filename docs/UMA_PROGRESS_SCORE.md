@@ -58,7 +58,7 @@ El planificador de operaciones de paquetes ya tiene implementación inicial en e
 
 ## Capa de metadatos locales — validación en curso — 02-01-2027
 
-La consulta de metadatos cache-only ya está integrada en módulo, API, interfaz y workflow de pruebas. Agent Bridge Tests run `53238137188` terminó **SUCCESS** en Python 3.9, 3.11 y 3.14; Operations Studio Checks run `53238253803` terminó **SUCCESS**. El APK Android run `53238253832` todavía está en build/emulador en el momento de esta actualización. Por rigor, el indicador global permanece en **58.4%** hasta confirmar la ejecución Android de esta integración; tampoco equivale a validación física en Samsung.
+La consulta de metadatos cache-only ya está integrada en módulo, API, interfaz y workflow de pruebas. Agent Bridge Tests run `53238137188` terminó **SUCCESS** en Python 3.9, 3.11 y 3.14; Operations Studio Checks run `53238253803` terminó **SUCCESS**. El APK Android run `53238253832` todavía está en build/emulador en el momento de esta actualización. Por rigor, el indicador global permanece en **58.8%** hasta confirmar la ejecución Android de esta integración; tampoco equivale a validación física en Samsung.
 
 
 ## Analizador de dependencias — pendiente de validación — 02-01-2027
@@ -82,3 +82,12 @@ Agent Bridge Tests run `53239792187` completó **SUCCESS** en Python 3.9, 3.11 y
 ## Auditoría de dependencias instaladas — validación en curso — 01-01-2027
 
 Se integraron módulo de auditoría, consultas exactas por gestor, detección de conflictos instalados, endpoint local protegido, panel Operations Studio, documentación y pruebas dedicadas. Agent Bridge Tests run `53243908763` completó **SUCCESS** en Python 3.9, 3.11 y 3.14. Operations Studio Checks run `53243531226` completó **SUCCESS**. Android Debug APK run `53243908743` compiló y verificó el APK, subió el artefacto de 21,726,750 bytes y mantiene el smoke test PTY del emulador en ejecución al corte. El indicador se mantiene en **58.4%** hasta confirmar ese último paso. La aceptación física en Samsung sigue pendiente.
+
+
+## Auditoría de dependencias instaladas — validada en CI — 02-01-2027
+
+- Agent Bridge Tests run `53243908763`: **SUCCESS** en Python 3.9, 3.11 y 3.14.
+- Operations Studio Checks run `53243531226`: **SUCCESS**.
+- Android Debug APK run `53243908743`: **SUCCESS**; compilación, verificación, artefacto y smoke test nativo PTY en emulador completados.
+- El APK de vista previa fue publicado como artefacto CI. Esta prueba es de emulador; la validación física en Samsung SM-G781U sigue pendiente.
+- Se eleva el indicador de 58.4% a **58.8%** y el bloque de integraciones de 52% a 54%. No implica aceptación física ni habilita instalación de paquetes.
