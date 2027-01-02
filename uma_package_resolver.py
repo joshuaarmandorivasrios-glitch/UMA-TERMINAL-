@@ -146,14 +146,14 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str) -> dict:
         optional_fields = ("recommends", "suggests")
         conflict_fields = ("conflicts", "breaks")
         debian = True
-    elif manager_id in ("pacman", "dnf", "zypper", "apk"):
+    elif manager_id in ("pacman", "dnf", "yum", "zypper", "apk"):
         fields = _parse_fields(raw)
         debian = False
         if manager_id == "pacman":
             dependency_fields = ("depends on",)
             optional_fields = ("optional deps",)
             conflict_fields = ("conflicts with", "replaces")
-        elif manager_id == "dnf":
+        elif manager_id in ("dnf", "yum"):
             dependency_fields = ("requires",)
             optional_fields = ("recommends", "suggests")
             conflict_fields = ("conflicts", "obsoletes")
@@ -231,7 +231,7 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
     """Resolve a bounded local-cache graph; no version solver or package executor is implied."""
     if not isinstance(package, str) or not _PACKAGE.fullmatch(package) or ".." in package:
         raise PackageResolutionError("Identificador de paquete no válido")
-    if manager_id not in ("pkg", "apt", "pacman", "dnf", "zypper", "apk"):
+    if manager_id not in ("pkg", "apt", "pacman", "dnf", "yum", "zypper", "apk"):
         raise PackageResolutionError("Gestor no admitido para resolver dependencias")
     lookup = query_fn or query_package_metadata
     cache, nodes, edges, unresolved, warnings = {}, {}, [], [], []
