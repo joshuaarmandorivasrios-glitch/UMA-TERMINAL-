@@ -86,3 +86,13 @@ Se añadió `uma_package_audit.py`, la suite `test_uma_package_audit.py` y el en
 - No consulta red, no refresca índices y no instala, elimina ni actualiza paquetes. El endpoint requiere origen local y gestor detectado.
 - La UI presenta instalados, ausentes, desconocidos y conflictos detectados, sin habilitar ejecución.
 - La matriz CI incorpora pruebas dedicadas; Agent Bridge run `53243908763`, Operations Studio run `53243531226` y Android run `53243908743` completaron SUCCESS, incluido smoke test PTY en emulador. La prueba física en Samsung sigue pendiente.
+
+
+## Evaluación de restricciones de versión — en validación
+
+Se añadió `uma_version_constraints.py` para comparar versiones candidatas de metadatos y versiones instaladas frente a restricciones Debian y RPM-like. El resolvedor descarta alternativas cuyo metadato local confirma una versión incompatible. La auditoría instalada devuelve resultados `satisfied`, `unsatisfied`, `missing` o `unknown`.
+
+- Debian: época, versión upstream, revisión y orden de `~`.
+- RPM-like: segmentos numéricos/alfa, `~` y `^`; aplicado a pacman/dnf/yum/zypper con cobertura de pruebas, no afirmación de equivalencia perfecta para todos los formatos extendidos.
+- apk y gestores sin comparador verificado quedan como `unknown`; no se adivina.
+- Sin instalación, red, actualización de caché ni ejecución de paquetes.
