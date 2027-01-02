@@ -118,3 +118,8 @@ El smoke test PTY del APK `53243908743` finalizó SUCCESS; por ello el bloque 10
 - Android Debug APK run `53246970356`: **SUCCESS**; APK compilado, verificado y artefacto subido (21,732,310 bytes). El paso **Smoke-test native PTY on Android emulator** terminó **SUCCESS**.
 - Con las tres puertas CI aprobadas, el bloque 8 pasa de 54% a **55%**. El indicador global pasa de 58.7% a **58.8%**: (80 + 75 + 70 + 55 + 45 + 65 + 60 + 55 + 45 + 38) / 10 = 58.8%.
 - Esta evidencia es de CI/emulador. La instalación y aceptación física en Samsung SM-G781U siguen pendientes; no se declara terminado el bloque ni UMA.
+
+
+## Siguiente ampliación del resolvedor — 02-01-2027
+
+Se está implementando evaluación de calificadores Debian de arquitectura, comparación de arquitectura declarada del candidato y reporte explícito de condiciones de perfil de compilación desconocidas. Esta ampliación todavía no se contabiliza en el porcentaje. Espera CI completo (matriz Python, web y APK/smoke PTY); la aceptación física en Samsung permanece pendiente.
