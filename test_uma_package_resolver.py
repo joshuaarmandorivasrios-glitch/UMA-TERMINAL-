@@ -41,6 +41,17 @@ Conflicts With : old-app
         self.assertEqual(result["optional_dependencies"][0][0]["name"], "git")
         self.assertEqual(result["conflicts"][0]["name"], "old-app")
 
+    def test_parses_yum_requires_and_conflicts(self):
+        raw = """Name : app
+Version : 2.0
+Requires : liba >= 1
+Conflicts : old-app
+"""
+        result = parse_package_metadata("yum", raw, "app")
+        self.assertEqual(result["status"], "parsed")
+        self.assertEqual(result["dependencies"][0][0]["name"], "liba")
+        self.assertEqual(result["conflicts"][0]["name"], "old-app")
+
     def test_unknown_and_unsupported_formats_are_not_guessed(self):
         self.assertEqual(parse_package_metadata("apk", "x", "x")["status"], "unsupported")
         self.assertEqual(parse_package_metadata("apt", "garbage", "x")["status"], "unparsed")
@@ -91,6 +102,13 @@ class PackageDependencyResolverTests(unittest.TestCase):
         result = resolve_package_dependencies("apt", "app", query_fn=lambda m,p,**k:
             {"status":"found","output":data[p]})
         self.assertTrue(result["cycles"])
+    def test_yum_manager_is_supported_by_resolver(self):
+        result = resolve_package_dependencies("yum", "app", query_fn=lambda m,p,**k:
+            {"status": "found", "output": "Name : app\\nVersion : 1\\n"} if p == "app"
+            else {"status": "not_found", "output": ""})
+        self.assertEqual(result["manager"], "yum")
+        self.assertEqual(result["status"], "complete")
+
     def test_invalid_package_is_rejected(self):
         with self.assertRaises(PackageResolutionError):
             resolve_package_dependencies("apt", "../etc", query_fn=self.lookup)
