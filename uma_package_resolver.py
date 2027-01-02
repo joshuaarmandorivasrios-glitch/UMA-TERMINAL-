@@ -16,8 +16,8 @@ from uma_version_constraints import evaluate_version_constraint
 _PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.-]{0,159}$")
 _DEBIAN_ATOM = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9+.-]*)(?::[A-Za-z0-9-]+)?"
-    r"(?:\\s+\\[([^\\]]+)\\])?(?:\\s+<([^>]+)>)?"
-    r"(?:\\s*\\((<<|<=|=|>=|>>|<|>)\\s*([^)]+)\\))?$"
+    r"(?:\s+\[([^\]]+)\])?(?:\s+<([^>]+)>)?"
+    r"(?:\s*\((<<|<=|=|>=|>>|<|>)\s*([^)]+)\))?$"
 )
 _SIMPLE_ATOM = re.compile(r"^([A-Za-z0-9][A-Za-z0-9+_.-]*)(?:(<=|>=|=|<|>)?(.+))?$")
 _MAX_NODES = 16
@@ -141,7 +141,7 @@ def _dependency_groups(value: str, *, debian: bool, whitespace: bool = False, ho
         alternatives_raw = _split_top_level(chunk, "|")
         alternatives = []
         for raw_atom in alternatives_raw:
-            parsed = _atom(raw_atom, debian=debian, host_architecture=host_architecture)
+            parsed = _atom(raw_atom, debian=debian, host_host_architecture=host_architecture)
             if parsed and parsed.get("architecture_status") != "excluded":
                 alternatives.append(parsed)
             else:
