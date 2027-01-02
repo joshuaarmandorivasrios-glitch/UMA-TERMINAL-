@@ -344,3 +344,16 @@ Se integró una primera capa de consulta de índices de paquetes existentes, con
 - Pruebas nuevas: `test_uma_package_metadata.py` y cobertura API en `test_uma_console.py`; el workflow ejecuta expresamente la nueva suite.
 - Estado CI: matriz Agent Bridge Tests en Python 3.9/3.11/3.14 aprobada; Operations Studio Checks aprobada. APK Android actualizado aún en build/validación de emulador al redactar esta nota.
 - Límites: la salida de metadatos se muestra como texto no confiable; todavía no se normaliza a un esquema común de versiones/dependencias ni se calcula un grafo. No se refrescan índices. El planificador de instalación continúa en dry-run y la ejecución de paquetes permanece deshabilitada.
+
+
+## Resolución local de dependencias — 02-01-2027
+
+Nuevo componente de análisis previo de paquetes:
+
+- `uma_package_resolver.py`: normalización de metadatos, dependencias requeridas/opcionales, alternativas, restricciones, conflictos declarados y grafo dirigido.
+- Recorrido recortado a 16 nodos, 20 consultas y profundidad 6; consultas con timeout individual de 0.8 segundos.
+- Reporta ciclos, dependencias ausentes y expresiones que no puede interpretar. No elige una versión ni evalúa restricciones de versión.
+- `POST /api/packages/resolve` está limitado al origen local y exige un gestor detectado.
+- Operations Studio presenta nodos, relaciones, pendientes, conflictos y ciclos.
+- La capa permanece estrictamente informativa: no red, no refresh, no descarga, no mutación, no ejecución.
+- CI de matriz Python/Android para este corte pendiente de finalización; no aumentar el indicador de progreso hasta pasar las pruebas nuevas y el smoke test del APK.
