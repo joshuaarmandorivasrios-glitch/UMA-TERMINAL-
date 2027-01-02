@@ -91,7 +91,8 @@ def collect_tool_inventory(
         installed = bool(details.get("installed")) if detected else False
         version = _safe_version(details.get("version")) if installed else None
         executable = _safe_basename(details.get("executable") or detected) if installed else None
-        status = "missing" if not installed else ("available" if version else "version_unavailable")
+        version_ok = bool(version) and "versión no consultable" not in version.lower()
+        status = "missing" if not installed else ("available" if version_ok else "version_unavailable")
         installed_by_id[tool_id] = installed
         tools.append({
             "id": tool_id,
