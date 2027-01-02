@@ -298,6 +298,8 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
             "manager": manager_id, "root": package, "nodes": [], "edges": [],
             "unresolved": [{"package": package, "reason": "No hay metadatos locales disponibles."}],
             "cycles": [], "declared_conflicts": [], "queries": queries,
+            "architecture_conditions_evaluated": False,
+            "profile_conditions_evaluated": False,
             "limits": {"max_nodes": _MAX_NODES, "max_queries": _MAX_QUERIES, "max_depth": _MAX_DEPTH},
             "network_access": False, "execution_enabled": False, "dry_run": True,
         }
@@ -407,6 +409,8 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
         "limits": {"max_nodes": _MAX_NODES, "max_queries": _MAX_QUERIES, "max_depth": _MAX_DEPTH},
         "network_access": False, "repository_validation": "local-cache-only",
         "version_constraints_evaluated": all(edge.get("constraint_status") in ("satisfied", "not_required") for edge in edges),
+        "architecture_conditions_evaluated": bool(host_architecture) and manager_id in ("apt", "pkg"),
+        "profile_conditions_evaluated": not any(edge.get("profile_status") == "unknown" for edge in edges),
         "execution_enabled": False, "dry_run": True,
         "note": "Grafo informativo de metadatos locales; las restricciones compatibles se comparan con la versión candidata de caché. La auditoría separada verifica la versión instalada.",
     }
