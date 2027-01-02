@@ -357,3 +357,16 @@ Nuevo componente de análisis previo de paquetes:
 - Operations Studio presenta nodos, relaciones, pendientes, conflictos y ciclos.
 - La capa permanece estrictamente informativa: no red, no refresh, no descarga, no mutación, no ejecución.
 - CI: matriz Python 3.9/3.11/3.14 aprobada (run `53239792187`); build web aprobado (run `53239398287`); APK compilado y artefacto subido. Smoke test PTY del emulador aún en ejecución (run `53239792178`). No aumentar el indicador hasta que finalice.
+
+
+## Integración — auditoría de dependencias instaladas — 01-01-2027
+
+Se completa la conexión entre grafo de dependencias, estado instalado del host y Operations Studio:
+
+- `uma_package_audit.py` consulta el estado de cada paquete del grafo mediante adaptadores locales específicos del gestor.
+- Distingue `installed`, `missing` y `unknown`; consulta además los conflictos declarados y reporta los que están instalados.
+- API local `POST /api/packages/audit`, validación de gestor detectado y protección de origen loopback.
+- UI añade la acción **Auditar instaladas** y una vista de resultados responsive.
+- La consulta está limitada a 32 paquetes y 1 segundo por comando; no usa red ni modifica el host.
+- Las restricciones de versión siguen sin evaluarse. La auditoría es informativa, no un solucionador de versiones ni un instalador.
+- Se agregaron pruebas unitarias y ejecución en la matriz Python de GitHub Actions.
