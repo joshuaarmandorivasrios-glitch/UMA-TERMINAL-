@@ -929,7 +929,7 @@ function ToolsPanel() {
         {profile.missing_optional.length>0&&<div className="tool-optional"><b>Opcionales ausentes:</b> {profile.missing_optional.join(", ")}</div>}
         {profile.ready&&profile.missing_optional.length===0&&<div className="tool-ready"><CheckCircle2 size={13}/> Perfil completo</div>}
       </article>)}</div>
-      <div className="tool-section-head"><div><h3>Herramientas detectadas</h3><p>La versión se consulta con argumentos fijos y tiempo máximo de {inventory.probe_policy.timeout_seconds}s.</p></div><span className="readonly-pill">HOST LOCAL</span></div>
+      <div className="tool-section-head"><div><h3>Herramientas detectadas</h3><p>La versión se consulta con argumentos fijos, timeout de {inventory.probe_policy.timeout_seconds}s y máximo {inventory.probe_policy.max_parallel_probes} sondeos simultáneos.</p></div><span className="readonly-pill">HOST LOCAL</span></div>
       <div className="tool-inventory-list">{inventory.tools.map(tool=><div className="tool-inventory-row" key={tool.id}>
         <div className="tool-inventory-icon"><Command size={15}/></div>
         <div className="tool-inventory-copy"><strong>{tool.id}</strong><span>{categoryLabel(tool.category)}{tool.executable?" · "+tool.executable:""}</span></div>
