@@ -309,7 +309,7 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
         if not result or result.get("status") != "found":
             unresolved.append({"package": current, "reason": "Metadatos no disponibles en la caché local."})
             continue
-        parsed = parse_package_metadata(manager_id, result.get("output", ""), current, architecture=host_architecture)
+        parsed = parse_package_metadata(manager_id, result.get("output", ""), current, host_architecture=host_architecture)
         if parsed["status"] != "parsed":
             unresolved.append({"package": current, "reason": "Formato de metadatos no compatible."})
             warnings.extend(parsed.get("warnings", []))
@@ -339,7 +339,7 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
                 candidate_result = fetch(candidate_name)
                 if candidate_result and candidate_result.get("status") == "found":
                     candidate_metadata = parse_package_metadata(
-                        manager_id, candidate_result.get("output", ""), candidate_name, architecture=host_architecture)
+                        manager_id, candidate_result.get("output", ""), candidate_name, host_architecture=host_architecture)
                     constraint_result = evaluate_version_constraint(
                         manager_id,
                         candidate_metadata.get("version") if candidate_metadata.get("status") == "parsed" else None,
