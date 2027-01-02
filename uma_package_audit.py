@@ -98,17 +98,19 @@ def audit_package_dependencies(manager_id: str, package: str, *,
     except PackageResolutionError as exc:
         raise PackageAuditError(str(exc)) from None
     nodes = graph.get("nodes", [])
-    names = []
+    dependency_names = []
+    conflict_names = []
     for node in nodes:
         name = node.get("name")
-        if isinstance(name, str) and _PACKAGE.fullmatch(name) and name not in names:
-            names.append(name)
-    for node in nodes:
-        for name in node.get("declared_conflicts", []):
-            if isinstance(name, str) and _PACKAGE.fullmatch(name) and name not in names:
-                names.append(name)
+        if isinstance(name, str) and _PACKAGE.fullmatch(name) and name not in dependency_names:
+            dependency_names.append(name)
+        for conflict_name in node.get("declared_conflicts", []):
+            if (isinstance(conflict_name, str) and _PACKAGE.fullmatch(conflict_name)
+                    and conflict_name not in dependency_names and conflict_name not in conflict_names):
+                conflict_names.append(conflict_name)
+    names = (dependency_names + conflict_names)[:_MAX_CHECKS]
     checks, results = 0, []
-    for name in names[:_MAX_CHECKS]:
+    for name in names:
         checks += 1
         try:
             result = query(manager_id, name, timeout=_TIMEOUT)
@@ -123,7 +125,8 @@ def audit_package_dependencies(manager_id: str, package: str, *,
             "reason": str(result.get("reason", ""))[:240],
         })
     by_name = {item["package"]: item for item in results}
-    node_results = [by_name[name] for name in names[:_MAX_CHECKS] if name in by_name]
+    node_results = [by_name[name] for name in dependency_names if name in by_name]
+    conflict_results = [by_name[name] for name in conflict_names if name in by_name]
     missing = [item["package"] for item in node_results if item["status"] == "missing"]
     unknown = [item["package"] for item in node_results if item["status"] == "unknown"]
     conflicts = []
@@ -140,6 +143,7 @@ def audit_package_dependencies(manager_id: str, package: str, *,
         "graph": graph, "installed_packages": node_results,
         "installed_count": sum(item["status"] == "installed" for item in node_results),
         "missing_packages": missing, "unknown_packages": unknown,
+        "conflict_checks": conflict_results,
         "declared_conflicts_installed": conflicts,
         "checks": checks, "limits": {"max_checks": _MAX_CHECKS,
                                      "timeout_seconds": _TIMEOUT},
