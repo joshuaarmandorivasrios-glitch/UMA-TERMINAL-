@@ -184,7 +184,7 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str) -> dict:
             dependencies.extend(groups)
             warnings.extend(issues)
     for key in optional_fields:
-        for value in fields.get(key, []):
+        for value in _field_values(fields, key):
             if manager_id == "pacman":
                 value = value.split(":", 1)[0].strip()
             groups, issues = _dependency_groups(value, debian=debian,
@@ -192,7 +192,7 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str) -> dict:
             optional.extend(groups)
             warnings.extend(issues)
     for key in conflict_fields:
-        for value in fields.get(key, []):
+        for value in _field_values(fields, key):
             groups, issues = _dependency_groups(value, debian=debian,
                                                 whitespace=(manager_id == "pacman"))
             conflicts.extend(atom for group in groups for atom in group)
