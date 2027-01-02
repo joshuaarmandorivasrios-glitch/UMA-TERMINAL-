@@ -112,3 +112,13 @@ La integración de comparación Debian/RPM-like, selección conservadora de alte
 - Sin red, refresco de índices ni operaciones mutantes. La validación del repositorio y la instalación real siguen fuera de alcance.
 - Pruebas nuevas cubren alias de arquitectura, exclusión por arquitectura, perfiles desconocidos y selección de alternativa compatible.
 - Estado: pendiente de matriz Python, build web y APK/smoke PTY; el indicador no aumenta hasta que CI termine.
+
+
+## Evaluación de arquitectura y perfiles — validada en CI — 01-01-2027
+
+- Commit validado: `350e42ff1c1af1b2ce07817494e77905006e97bb`.
+- Agent Bridge Tests run `53254775572`: **SUCCESS** en Python 3.9, 3.11 y 3.14.
+- Android Debug APK run `53254775577`: **SUCCESS**; build de Operations Studio para Android, APK, verificación, subida del artefacto y paso **Smoke-test native PTY on Android emulator** completados.
+- Se verificaron calificadores Debian de arquitectura, alias conocidos, exclusiones por arquitectura y preservación conservadora de perfiles de compilación desconocidos.
+- No hubo un workflow separado Operations Studio Checks para este commit porque el cambio validado fue únicamente del resolvedor; el build Android compiló Operations Studio en el mismo commit. La última validación web independiente disponible corresponde a una revisión anterior.
+- La validación física en Samsung sigue pendiente. La ejecución de paquetes continúa deshabilitada y el planificador permanece en dry-run.
