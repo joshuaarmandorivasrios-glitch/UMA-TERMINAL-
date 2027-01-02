@@ -96,9 +96,9 @@ class PackageDependencyResolverTests(unittest.TestCase):
         self.assertLessEqual(result["queries"], result["limits"]["max_queries"])
     def test_skips_candidate_with_incompatible_cached_version(self):
         data = {
-            "app": "Package: app\\nDepends: liba (>= 1.0) | libb (>= 1.0)\\n",
-            "liba": "Package: liba\\nVersion: 0.9\\n",
-            "libb": "Package: libb\\nVersion: 1.5\\n",
+            "app": "Package: app\nDepends: liba (>= 1.0) | libb (>= 1.0)\n",
+            "liba": "Package: liba\nVersion: 0.9\n",
+            "libb": "Package: libb\nVersion: 1.5\n",
         }
         result = resolve_package_dependencies("apt", "app", query_fn=lambda m,p,**k:
             {"status": "found", "output": data[p]} if p in data
@@ -121,7 +121,7 @@ class PackageDependencyResolverTests(unittest.TestCase):
         self.assertTrue(result["cycles"])
     def test_yum_manager_is_supported_by_resolver(self):
         result = resolve_package_dependencies("yum", "app", query_fn=lambda m,p,**k:
-            {"status": "found", "output": "Name : app\\nVersion : 1\\n"} if p == "app"
+            {"status": "found", "output": "Name : app\nVersion : 1\n"} if p == "app"
             else {"status": "not_found", "output": ""})
         self.assertEqual(result["manager"], "yum")
         self.assertEqual(result["status"], "complete")
