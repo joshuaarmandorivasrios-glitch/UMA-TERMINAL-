@@ -892,6 +892,8 @@ type ManagerCompatibility = {schema_version:number;system:string;architecture:st
 type ToolInventory = {schema_version:number;platform:{platform_id:string;status:string;pty_backend:string|null;windows_conpty_ready?:boolean};architecture:string;python_version:string;runtime_environment:string;tools:ToolItem[];profiles:ToolProfile[];managers:{id:string;family:string}[];manager_compatibility:ManagerCompatibility;mutations_enabled:boolean;source:string;probe_policy:{timeout_seconds:number;max_parallel_probes:number;shell:boolean;catalog_only:boolean}};
 type PackageResolution = {status:string;manager:string;root:string;nodes:{name:string;version?:string|null;architecture?:string|null;depth:number;required_dependency_count:number;optional_dependency_count:number;declared_conflicts:string[]}[];edges:{from:string;to:string;version_constraint?:string|null;constraint_evaluated:boolean}[];unresolved:{package:string;alternatives?:string[];reason:string}[];cycles:string[][];declared_conflicts:{package:string;conflicts_with:string;present_in_graph:boolean}[];warnings:string[];queries:number;limits:{max_nodes:number;max_queries:number;max_depth:number};network_access:boolean;execution_enabled:boolean;note?:string};
 type PackageMetadata = {manager:string;query:string;status:string;cache_only:boolean;network_access:boolean;detail_requested?:boolean;records:string[];reason:string;truncated?:boolean};
+type PackageAudit = {manager:string;root:string;graph_status:string;installed_packages:{package:string;status:"installed"|"missing"|"unknown";version?:string|null;reason:string}[];installed_count:number;missing_packages:string[];unknown_packages:string[];conflict_checks:{package:string;status:"installed"|"missing"|"unknown";version?:string|null;reason:string}[];declared_conflicts_installed:{package:string;conflicts_with:string;conflicting_package_installed:boolean}[];checks:number;limits:{max_checks:number;timeout_seconds:number};network_access:boolean;execution_enabled:boolean;note:string};
+
 type PackagePlan = {plan_id:string;status:"blocked"|"review_required";manager:string;action:string;package:string;command_argv:string[];preflight:{id:string;passed:boolean;detail:string}[];repository_validation:string;repository_verification_required:boolean;approval_required:boolean;execution_enabled:boolean;dry_run:boolean;postflight:{status:string};rollback:{supported:boolean;reason:string};warnings:string[]};
 function ToolsPanel() {
   const [inventory,setInventory] = useState<ToolInventory|null>(null);
@@ -910,6 +912,9 @@ function ToolsPanel() {
   const [packageResolution,setPackageResolution] = useState<PackageResolution|null>(null);
   const [packageResolutionError,setPackageResolutionError] = useState("");
   const [packageResolutionLoading,setPackageResolutionLoading] = useState(false);
+  const [packageAudit,setPackageAudit] = useState<PackageAudit|null>(null);
+  const [packageAuditError,setPackageAuditError] = useState("");
+  const [packageAuditLoading,setPackageAuditLoading] = useState(false);
   const load = async () => {
     setLoading(true);
     try {
@@ -954,6 +959,16 @@ function ToolsPanel() {
       setPackageResolution(data as PackageResolution);
     } catch(reason) { setPackageResolutionError(reason instanceof Error?reason.message:"Error al analizar dependencias."); }
     finally { setPackageResolutionLoading(false); }
+  };
+  const auditInstalledPackages = async () => {
+    setPackageAuditLoading(true); setPackageAuditError(""); setPackageAudit(null);
+    try {
+      const response = await fetch("/api/packages/audit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({manager:selectedManager,package:packageName.trim()})});
+      const data = await response.json();
+      if(!response.ok) throw new Error(data.error || "No se pudo auditar el estado instalado.");
+      setPackageAudit(data as PackageAudit);
+    } catch(reason) { setPackageAuditError(reason instanceof Error?reason.message:"Error al auditar paquetes instalados."); }
+    finally { setPackageAuditLoading(false); }
   };
   const installed = inventory?.tools.filter(item=>item.installed).length ?? 0;
   const readyProfiles = inventory?.profiles.filter(item=>item.ready).length ?? 0;
@@ -1012,9 +1027,20 @@ function ToolsPanel() {
           <label><input type="checkbox" checked={packageMetadataDetail} onChange={event=>setPackageMetadataDetail(event.target.checked)}/> Mostrar información detallada</label>
           <button type="button" onClick={()=>void lookupPackageMetadata()} disabled={packageMetadataLoading||!selectedManager||!packageName.trim()}>{packageMetadataLoading?"Consultando…":"Consultar índice local"}</button>
           <button type="button" onClick={()=>void resolvePackageGraph()} disabled={packageResolutionLoading||!selectedManager||!packageName.trim()}>{packageResolutionLoading?"Analizando…":"Analizar dependencias"}</button>
+          <button type="button" onClick={()=>void auditInstalledPackages()} disabled={packageAuditLoading||!selectedManager||!packageName.trim()}>{packageAuditLoading?"Auditando…":"Auditar instaladas"}</button>
         </div>
         {packageMetadataError&&<div className="workspace-error">{packageMetadataError}</div>}
         {packageResolutionError&&<div className="workspace-error">{packageResolutionError}</div>}
+        {packageAuditError&&<div className="workspace-error">{packageAuditError}</div>}
+        {packageAudit&&<div className="package-audit-result">
+          <div className="tool-profile-head"><strong>ESTADO INSTALADO · {packageAudit.root}</strong><span className={packageAudit.missing_packages.length===0&&packageAudit.unknown_packages.length===0?"status-pill":"offline-label"}>{packageAudit.missing_packages.length===0&&packageAudit.unknown_packages.length===0?"DEPENDENCIAS PRESENTES":"REVISIÓN NECESARIA"}</span></div>
+          <div className="package-resolution-stats"><span>{packageAudit.installed_count} instalados</span><span>{packageAudit.missing_packages.length} ausentes</span><span>{packageAudit.unknown_packages.length} desconocidos</span><span>{packageAudit.checks} consultas</span></div>
+          <div className="package-audit-list">{packageAudit.installed_packages.map(item=><div key={item.package}><strong>{item.package}</strong><span className={item.status==="installed"?"audit-installed":item.status==="missing"?"audit-missing":"audit-unknown"}>{item.status==="installed"?"INSTALADO":item.status==="missing"?"AUSENTE":"DESCONOCIDO"}</span><small>{item.version||item.reason}</small></div>)}</div>
+          {packageAudit.declared_conflicts_installed.length>0&&<div className="package-resolution-warnings"><b>Conflictos declarados instalados</b>{packageAudit.declared_conflicts_installed.map((item,index)=><div key={index}><strong>{item.package} ↔ {item.conflicts_with}</strong></div>)}</div>}
+          {packageAudit.conflict_checks.length>0&&<div className="package-resolution-warnings"><b>Comprobación de paquetes en conflicto</b>{packageAudit.conflict_checks.map(item=><small key={item.package}>{item.package}: {item.status}</small>)}</div>}
+          <div className="notice"><ShieldCheck size={14}/><span>Consulta exacta al gestor local · sin red ni cambios. No se evalúan restricciones de versión. Límite: {packageAudit.limits.max_checks} comprobaciones y {packageAudit.limits.timeout_seconds}s por consulta.</span></div>
+        </div>}
+
         {packageResolution&&<div className="package-resolution-result">
           <div className="tool-profile-head"><strong>GRAFO · {packageResolution.root}</strong><span className={packageResolution.status==="complete"?"status-pill":"offline-label"}>{packageResolution.status==="complete"?"ANÁLISIS COMPLETO":"ANÁLISIS PARCIAL"}</span></div>
           <div className="package-resolution-stats"><span>{packageResolution.nodes.length} paquetes</span><span>{packageResolution.edges.length} relaciones</span><span>{packageResolution.unresolved.length} sin resolver</span><span>{packageResolution.queries} consultas locales</span></div>
