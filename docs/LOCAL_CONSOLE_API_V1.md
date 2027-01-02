@@ -22,6 +22,9 @@ Agent Bridge es independiente. Si se necesitan agentes y trabajos, inícialo des
 |---|---|---|
 | `/api/status` | GET | Salud mínima de Agent Bridge |
 | `/api/tools` | GET | Inventario local versionado y estado de perfiles; solo lectura |
+| `/api/packages/metadata?manager=...&package=...&detail=0|1` | GET | Consulta acotada de metadatos desde índices locales existentes; sin refresh ni red |
+| `/api/packages/resolve` | POST | Grafo local de dependencias; exige origen local y gestor detectado; sin instalaciones ni red |
+| `/api/packages/plan` | POST | Vista previa dry-run de una operación; ejecución deshabilitada |
 | `/api/jobs?limit=12` | GET | Resumen de trabajos |
 | `/api/queue` | GET | Contadores y límites de cola |
 | `/api/events?after=0&limit=30` | GET | Eventos minimizados |
@@ -58,3 +61,8 @@ Las aprobaciones del Agent Runtime permanecen en el CLI local; el token humano n
 ## Validación
 
 CI debe compilar TypeScript/Vite y ejecutar pruebas de consola, terminal, runtime, proyectos, auditoría, respaldos, relay y scheduler. La validación manual en Android/Termux/Brave sigue siendo obligatoria.
+
+
+### Análisis de dependencias de paquetes
+
+`POST /api/packages/resolve` recibe `{"manager":"apt","package":"python3"}`. El resolvedor solo consulta metadatos locales, con topes fijos de nodos, consultas y profundidad. Devuelve nodos, relaciones, pendientes, ciclos y conflictos declarados. No evalúa restricciones de versión ni confirma el estado instalado. El endpoint exige Origin loopback válido y un gestor detectado. Su salida es informativa; no se conecta a ningún ejecutor.
