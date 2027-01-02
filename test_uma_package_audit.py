@@ -18,7 +18,7 @@ class InstalledPackageQueryTests(unittest.TestCase):
         self.assertFalse(run.call_args.kwargs["shell"])
 
     def test_nonzero_exit_means_missing(self):
-        completed = type("Result", (), {"returncode": 1, "stdout": b"", "stderr": b"not found"})()
+        completed = type("Result", (), {"returncode": 1, "stdout": b"", "stderr": b"package not found"})()
         with patch("uma_package_audit.shutil.which", return_value="/usr/bin/dpkg-query"), \
              patch("uma_package_audit.subprocess.run", return_value=completed):
             self.assertEqual(query_installed_package("apt", "missing")["status"], "missing")
