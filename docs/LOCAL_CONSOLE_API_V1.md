@@ -21,6 +21,7 @@ Agent Bridge es independiente. Si se necesitan agentes y trabajos, inícialo des
 | Ruta | Método | Uso |
 |---|---|---|
 | `/api/status` | GET | Salud mínima de Agent Bridge |
+| `/api/tools` | GET | Inventario local versionado y estado de perfiles; solo lectura |
 | `/api/jobs?limit=12` | GET | Resumen de trabajos |
 | `/api/queue` | GET | Contadores y límites de cola |
 | `/api/events?after=0&limit=30` | GET | Eventos minimizados |
