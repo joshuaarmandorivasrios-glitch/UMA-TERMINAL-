@@ -14,7 +14,7 @@ from uma_package_metadata import query_package_metadata, PackageMetadataError
 _PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.-]{0,159}$")
 _DEBIAN_ATOM = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9+.-]*)(?::[A-Za-z0-9-]+)?"
-    r"(?:\s*\\((<<|<=|=|>=|>>|<|>)\s*([^)]+)\\))?$"
+    r"(?:\s*\((<<|<=|=|>=|>>|<|>)\s*([^)]+)\))?$"
 )
 _SIMPLE_ATOM = re.compile(r"^([A-Za-z0-9][A-Za-z0-9+_.-]*)(?:(<=|>=|=|<|>)?(.+))?$")
 _MAX_NODES = 16
@@ -50,7 +50,7 @@ def _atom(value: str, *, debian: bool) -> dict | None:
     item = value.strip()
     # Debian architecture/profile qualifiers affect applicability; retain a warning upstream
     # rather than trying to evaluate host-specific package semantics here.
-    item = re.sub(r"\s*\\[[^]]*\\]", "", item).strip()
+    item = re.sub(r"\s*\[[^]]*\]", "", item).strip()
     item = re.sub(r"\s*<[^>]*>", "", item).strip()
     if debian:
         match = _DEBIAN_ATOM.fullmatch(item)
