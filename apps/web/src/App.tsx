@@ -888,7 +888,8 @@ class ErrorBoundary extends Component<{children:ReactNode},ErrorBoundaryState> {
 
 type ToolItem = {id:string;category:string;installed:boolean;status:"available"|"missing"|"version_unavailable";executable:string|null;version:string|null};
 type ToolProfile = {id:string;description:string;ready:boolean;required_count:number;optional_count:number;missing_required:string[];missing_optional:string[]};
-type ToolInventory = {schema_version:number;platform:{platform_id:string;status:string;pty_backend:string|null;windows_conpty_ready?:boolean};architecture:string;python_version:string;runtime_environment:string;tools:ToolItem[];profiles:ToolProfile[];managers:{id:string;family:string}[];mutations_enabled:boolean;source:string;probe_policy:{timeout_seconds:number;max_parallel_probes:number;shell:boolean;catalog_only:boolean}};
+type ManagerCompatibility = {schema_version:number;system:string;architecture:string;mutations_enabled:boolean;repository_validation:string;managers:{manager:string;system:string;architecture:string;compatible:boolean;system_compatible:boolean;architecture_recognized:boolean;reason:string;package_repository_verified:boolean}[]};
+type ToolInventory = {schema_version:number;platform:{platform_id:string;status:string;pty_backend:string|null;windows_conpty_ready?:boolean};architecture:string;python_version:string;runtime_environment:string;tools:ToolItem[];profiles:ToolProfile[];managers:{id:string;family:string}[];manager_compatibility:ManagerCompatibility;mutations_enabled:boolean;source:string;probe_policy:{timeout_seconds:number;max_parallel_probes:number;shell:boolean;catalog_only:boolean}};
 function ToolsPanel() {
   const [inventory,setInventory] = useState<ToolInventory|null>(null);
   const [loading,setLoading] = useState(true);
@@ -938,7 +939,9 @@ function ToolsPanel() {
       </div>)}</div>
       <div className="tool-section-head"><div><h3>Gestores de paquetes</h3><p>Adaptadores encontrados en el host, sin instalar ni actualizar paquetes.</p></div></div>
       {inventory.managers.length?inventory.managers.map(manager=><div className="security-row" key={manager.id}><Boxes size={16}/><span>{manager.id}</span><b>{manager.family}</b></div>):<div className="empty-state">No se detectaron gestores compatibles.</div>}
-      <div className="notice"><ShieldCheck size={16}/><span>Auditoría de solo lectura: no instala, elimina ni actualiza. Los sondeos usan el catálogo fijo de UMA, sin shell y con límite de tiempo. La disponibilidad en Termux no significa que el binario esté empaquetado en la APK independiente. PTY Windows sigue pendiente de ConPTY.</span></div>
+      <div className="tool-section-head"><div><h3>Compatibilidad del host</h3><p>{inventory.manager_compatibility.system.toUpperCase()} · {inventory.manager_compatibility.architecture} · evaluación local sin cambios.</p></div><span className="readonly-pill">SOLO LECTURA</span></div>
+      {inventory.manager_compatibility.managers.length?inventory.manager_compatibility.managers.map(item=><div className="security-row" key={item.manager}><ShieldCheck size={16}/><span>{item.manager}</span><b>{item.compatible?"HOST COMPATIBLE":"REVISIÓN"}</b><small>{item.reason}</small></div>):<div className="empty-state">No hay gestores para evaluar.</div>}
+      <div className="notice"><ShieldCheck size={16}/><span>Auditoría de solo lectura: no instala, elimina ni actualiza. Los sondeos usan el catálogo fijo de UMA, sin shell y con límite de tiempo. La compatibilidad del host no confirma que cada paquete exista en los repositorios ni que esté verificado para esta arquitectura. La disponibilidad en Termux no significa que el binario esté empaquetado en la APK independiente. PTY Windows sigue pendiente de ConPTY.</span></div>
     </>}
   </section>;
 }
