@@ -69,7 +69,9 @@ def _architecture_condition(tokens: str | None, host_architecture: str | None) -
         return "satisfied"
     if host in negative:
         return "excluded"
-    if positive and all("*" not in item for item in positive):
+    if not positive:
+        return "satisfied"
+    if all("*" not in item for item in positive):
         return "excluded"
     return "unknown"
 
@@ -363,6 +365,10 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
             else:
                 constraint_result = selected.get("_constraint_result") or evaluate_version_constraint(
                     manager_id, None, selected.get("constraint"))
+                if selected.get("profile_status") == "unknown":
+                    warnings.append("Condición de perfil de compilación no evaluada: " + selected["name"])
+                if selected.get("architecture_status") == "unknown":
+                    warnings.append("Condición de arquitectura no evaluada: " + selected["name"])
                 edges.append({"from": current, "to": selected["name"],
                               "version_constraint": selected.get("constraint"),
                               "constraint_evaluated": constraint_result.get("evaluated", False),
