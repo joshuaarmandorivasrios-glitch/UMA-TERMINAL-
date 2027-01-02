@@ -118,6 +118,18 @@ def _dependency_groups(value: str, *, debian: bool, whitespace: bool = False):
     return groups, warnings
 
 
+def _field_values(fields: dict, key: str) -> list[str]:
+    value = fields.get(key)
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _first_field(fields: dict, key: str, default=None):
+    values = _field_values(fields, key)
+    return values[0] if values else default
+
+
 def parse_package_metadata(manager_id: str, raw: str, requested: str) -> dict:
     """Normalize only well-known fields; unknown syntax is reported, never guessed."""
     if not isinstance(raw, str) or len(raw) > 48 * 1024:
@@ -161,12 +173,12 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str) -> dict:
         return {"status": "unsupported", "name": requested, "dependencies": [],
                 "optional_dependencies": [], "conflicts": [], "warnings": ["Gestor sin parser de dependencias verificado."]}
 
-    name = (fields.get("package") or fields.get("name") or [requested])[0].strip()
-    version = (fields.get("version") or [None])[0]
-    architecture = (fields.get("architecture") or [None])[0]
+    name = (_first_field(fields, "package") or _first_field(fields, "name", requested)).strip()
+    version = _first_field(fields, "version")
+    architecture = _first_field(fields, "architecture")
     dependencies, optional, conflicts, warnings = [], [], [], []
     for key in dependency_fields:
-        for value in fields.get(key, []):
+        for value in _field_values(fields, key):
             groups, issues = _dependency_groups(value, debian=debian,
                                                 whitespace=(manager_id == "pacman"))
             dependencies.extend(groups)
