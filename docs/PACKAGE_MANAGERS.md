@@ -71,3 +71,18 @@ Se integró `uma_package_resolver.py` y su suite `test_uma_package_resolver.py`.
 - API local protegida por origen: `POST /api/packages/resolve`; exige gestor detectado. UI integrada en Operations Studio.
 - Red deshabilitada, ejecución deshabilitada, solo consulta de caché; no actualiza índices ni instala/elimina.
 - CI: Agent Bridge Tests pasó en Python 3.9/3.11/3.14 (run `53239792187`). El build web ya pasó (run `53239398287`). El APK Android se compiló y subió; el smoke test PTY del emulador continúa en ejecución (run `53239792178`). Un run intermedio detectó errores del parser Debian; se corrigieron y la matriz completa pasó después.
+
+
+## Auditoría de dependencias instaladas — 01-01-2027
+
+Se añadió `uma_package_audit.py`, la suite `test_uma_package_audit.py` y el endpoint local `POST /api/packages/audit`, integrado en Operations Studio.
+
+- Compara los nodos del grafo de metadatos con consultas exactas al gestor instalado en el host.
+- Adaptadores de estado: dpkg-query para apt/pkg, pacman -Q, rpm para dnf/yum/zypper, apk info y brew list.
+- Clasifica cada dependencia como instalada, ausente o desconocida; no convierte errores/gestores no compatibles en falsos resultados negativos.
+- Comprueba también si los paquetes declarados en conflicto aparecen instalados.
+- Límites fijos: máximo 32 comprobaciones y timeout de 1 segundo por consulta; argumentos de ejecutable fijos, `shell=False`, sin entrada interactiva.
+- La auditoría no evalúa restricciones de versión, arquitectura ni condiciones de perfil. Un paquete instalado por nombre no garantiza que satisfaga la versión solicitada.
+- No consulta red, no refresca índices y no instala, elimina ni actualiza paquetes. El endpoint requiere origen local y gestor detectado.
+- La UI presenta instalados, ausentes, desconocidos y conflictos detectados, sin habilitar ejecución.
+- La matriz CI incorpora pruebas dedicadas; la validación Android y el aumento de cobertura quedan condicionados a que terminen correctamente las acciones.
