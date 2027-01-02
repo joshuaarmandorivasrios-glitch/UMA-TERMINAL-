@@ -80,6 +80,18 @@ class PackageAuditTests(unittest.TestCase):
         self.assertEqual(result["version_constraint_failures"][0]["package"], "lib")
         self.assertTrue(result["version_constraints_evaluated"])
 
+    def test_missing_dependency_version_does_not_claim_constraint_evaluated(self):
+        graph = {"status": "complete", "nodes": [
+            {"name": "app", "declared_conflicts": []},
+            {"name": "lib", "declared_conflicts": []},
+        ], "edges": [{"from": "app", "to": "lib", "version_constraint": ">= 2.0"}]}
+        result = audit_package_dependencies("apt", "app",
+            resolver_fn=lambda m,p: graph,
+            installed_query_fn=lambda m,p,**k: {"status": "missing", "version": None})
+        self.assertEqual(result["version_constraints"][0]["status"], "missing")
+        self.assertFalse(result["version_constraints"][0]["evaluated"])
+        self.assertFalse(result["version_constraints_evaluated"])
+
     def test_unknown_installed_version_does_not_claim_constraint_success(self):
         graph = {"status": "complete", "nodes": [
             {"name": "app", "declared_conflicts": []},
