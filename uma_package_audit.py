@@ -68,9 +68,22 @@ def query_installed_package(manager_id: str, package: str, *, timeout: float = _
         return {"status": "unknown", "package": package, "version": None,
                 "reason": "No se pudo consultar el estado local (" + type(exc).__name__ + ")."}
     raw = result.stdout[:_MAX_OUTPUT].decode("utf-8", "replace").strip()
-    if result.returncode != 0 or not raw:
-        return {"status": "missing", "package": package, "version": None,
-                "reason": "El gestor no reportó el paquete como instalado."}
+    error_text = result.stderr[:_MAX_OUTPUT].decode("utf-8", "replace").lower()
+    if result.returncode != 0:
+        combined = error_text + " " + raw.lower()
+        missing_markers = (
+            "not installed", "no packages found", "package not found",
+            "package was not found", "is not installed", "no such keg",
+            "no such package", "was not found",
+        )
+        if any(marker in combined for marker in missing_markers):
+            return {"status": "missing", "package": package, "version": None,
+                    "reason": "El gestor confirma que el paquete no está instalado."}
+        return {"status": "unknown", "package": package, "version": None,
+                "reason": "El gestor devolvió un error que no permite confirmar si falta el paquete."}
+    if not raw:
+        return {"status": "unknown", "package": package, "version": None,
+                "reason": "El gestor no devolvió datos suficientes para confirmar el estado."}
     first = raw.splitlines()[0][:500]
     fields = first.split("\t")
     if len(fields) >= 2:
