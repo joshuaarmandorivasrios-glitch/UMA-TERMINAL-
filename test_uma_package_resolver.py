@@ -69,15 +69,15 @@ Conflicts : old-app
         self.assertEqual(result["dependencies"][0][0]["architecture_status"], "satisfied")
 
     def test_architecture_condition_excludes_other_architecture(self):
-        raw = "\n".join(("Package: app", "Depends: libc6 [any !arm64]")) + "\n"
         result = parse_package_metadata(
-            "apt", raw, "app", host_architecture="aarch64")
+            "apt", "Package: app\nDepends: libc6 [amd64]\n", "app",
+            host_architecture="aarch64")
         self.assertEqual(result["dependencies"], [])
 
     def test_negative_architecture_condition_overrides_any(self):
+        raw = "\n".join(("Package: app", "Depends: libc6 [any !arm64]")) + "\n"
         result = parse_package_metadata(
-            "apt", "Package: app\\nDepends: libc6 [any !arm64]\\n", "app",
-            host_architecture="aarch64")
+            "apt", raw, "app", host_architecture="aarch64")
         self.assertEqual(result["dependencies"], [])
 
     def test_build_profile_condition_is_preserved_as_unknown(self):
