@@ -59,3 +59,8 @@ El planificador de operaciones de paquetes ya tiene implementación inicial en e
 ## Capa de metadatos locales — validación en curso — 02-01-2027
 
 La consulta de metadatos cache-only ya está integrada en módulo, API, interfaz y workflow de pruebas. Agent Bridge Tests run `53238137188` terminó **SUCCESS** en Python 3.9, 3.11 y 3.14; Operations Studio Checks run `53238253803` terminó **SUCCESS**. El APK Android run `53238253832` todavía está en build/emulador en el momento de esta actualización. Por rigor, el indicador global permanece en **58.4%** hasta confirmar la ejecución Android de esta integración; tampoco equivale a validación física en Samsung.
+
+
+## Analizador de dependencias — pendiente de validación — 02-01-2027
+
+El módulo `uma_package_resolver.py`, las pruebas unitarias, la API local y la vista de Operations Studio están integrados en la rama. La cobertura no sube todavía: una ejecución intermedia de CI detectó fallos de normalización de campos Debian; se corrigieron y se amplió la suite. Se espera la matriz Python y el smoke test Android del último commit. El porcentaje global permanece en **58.4%** hasta que ambas validaciones terminen correctamente.
