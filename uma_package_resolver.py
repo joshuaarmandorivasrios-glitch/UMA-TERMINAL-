@@ -101,6 +101,8 @@ def _parse_fields(raw: str) -> dict:
 
 def _dependency_groups(value: str, *, debian: bool, whitespace: bool = False):
     groups, warnings = [], []
+    if value.strip().lower() in ("", "none", "(none)"):
+        return [], []
     chunks = value.split() if whitespace else _split_top_level(value, ",")
     for chunk in chunks:
         alternatives_raw = _split_top_level(chunk, "|")
@@ -183,8 +185,6 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str) -> dict:
                                                 whitespace=(manager_id == "pacman"))
             conflicts.extend(atom for group in groups for atom in group)
             warnings.extend(issues)
-    if not dependencies and not any(fields.get(key) for key in dependency_fields):
-        warnings.append("El índice no entregó campos de dependencias obligatorias.")
     return {
         "status": "parsed", "name": name, "version": version,
         "architecture": architecture, "dependencies": dependencies,
