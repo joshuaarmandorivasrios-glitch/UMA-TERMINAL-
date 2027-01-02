@@ -39,6 +39,14 @@ class PackageMetadataTests(unittest.TestCase):
         self.assertEqual(run.call_args.args[0],
                          ["/usr/bin/dnf", "repoquery", "--cacheonly", "--available", "--info", "python"])
 
+    @mock.patch.object(metadata.shutil, "which", return_value="/usr/bin/yum")
+    @mock.patch.object(metadata.subprocess, "run")
+    def test_yum_uses_cache_only_info(self, run, which):
+        run.return_value = subprocess.CompletedProcess([], 0, b"Name : python", b"")
+        metadata.query_package_metadata("yum", "python", detail=True)
+        self.assertEqual(run.call_args.args[0],
+                         ["/usr/bin/yum", "--cacheonly", "info", "python"])
+
     @mock.patch.object(metadata.shutil, "which", return_value="/usr/bin/apt-cache")
     @mock.patch.object(metadata.subprocess, "run", side_effect=subprocess.TimeoutExpired("apt-cache", 2))
     def test_timeout_is_reported_without_retry(self, run, which):
