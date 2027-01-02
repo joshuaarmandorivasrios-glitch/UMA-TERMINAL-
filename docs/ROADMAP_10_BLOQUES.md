@@ -356,4 +356,4 @@ Nuevo componente de análisis previo de paquetes:
 - `POST /api/packages/resolve` está limitado al origen local y exige un gestor detectado.
 - Operations Studio presenta nodos, relaciones, pendientes, conflictos y ciclos.
 - La capa permanece estrictamente informativa: no red, no refresh, no descarga, no mutación, no ejecución.
-- CI de matriz Python/Android para este corte pendiente de finalización; no aumentar el indicador de progreso hasta pasar las pruebas nuevas y el smoke test del APK.
+- CI: matriz Python 3.9/3.11/3.14 aprobada (run `53239792187`); build web aprobado (run `53239398287`); APK compilado y artefacto subido. Smoke test PTY del emulador aún en ejecución (run `53239792178`). No aumentar el indicador hasta que finalice.
