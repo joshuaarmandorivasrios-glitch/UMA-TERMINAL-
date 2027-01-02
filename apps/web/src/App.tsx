@@ -890,10 +890,17 @@ type ToolItem = {id:string;category:string;installed:boolean;status:"available"|
 type ToolProfile = {id:string;description:string;ready:boolean;required_count:number;optional_count:number;missing_required:string[];missing_optional:string[]};
 type ManagerCompatibility = {schema_version:number;system:string;architecture:string;mutations_enabled:boolean;repository_validation:string;managers:{manager:string;system:string;architecture:string;compatible:boolean;system_compatible:boolean;architecture_recognized:boolean;reason:string;package_repository_verified:boolean}[]};
 type ToolInventory = {schema_version:number;platform:{platform_id:string;status:string;pty_backend:string|null;windows_conpty_ready?:boolean};architecture:string;python_version:string;runtime_environment:string;tools:ToolItem[];profiles:ToolProfile[];managers:{id:string;family:string}[];manager_compatibility:ManagerCompatibility;mutations_enabled:boolean;source:string;probe_policy:{timeout_seconds:number;max_parallel_probes:number;shell:boolean;catalog_only:boolean}};
+type PackagePlan = {plan_id:string;status:"blocked"|"review_required";manager:string;action:string;package:string;command_argv:string[];preflight:{id:string;passed:boolean;detail:string}[];repository_validation:string;repository_verification_required:boolean;approval_required:boolean;execution_enabled:boolean;dry_run:boolean;postflight:{status:string};rollback:{supported:boolean;reason:string};warnings:string[]};
 function ToolsPanel() {
   const [inventory,setInventory] = useState<ToolInventory|null>(null);
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState("");
+  const [packageName,setPackageName] = useState("");
+  const [packageManager,setPackageManager] = useState("");
+  const [packageAction,setPackageAction] = useState<"install"|"remove">("install");
+  const [packagePlan,setPackagePlan] = useState<PackagePlan|null>(null);
+  const [packagePlanError,setPackagePlanError] = useState("");
+  const [packagePlanLoading,setPackagePlanLoading] = useState(false);
   const load = async () => {
     setLoading(true);
     try {
@@ -906,6 +913,18 @@ function ToolsPanel() {
     finally { setLoading(false); }
   };
   useEffect(()=>{void load();},[]);
+  const compatibleManagers = inventory?.manager_compatibility.managers.filter(item=>item.compatible) ?? [];
+  const selectedManager = packageManager || compatibleManagers[0]?.manager || "";
+  const createPackagePlan = async () => {
+    setPackagePlanLoading(true); setPackagePlanError(""); setPackagePlan(null);
+    try {
+      const response = await fetch("/api/packages/plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({manager:selectedManager,action:packageAction,package:packageName.trim()})});
+      const data = await response.json();
+      if(!response.ok) throw new Error(data.error || "No se pudo crear el plan local.");
+      setPackagePlan(data as PackagePlan);
+    } catch(reason) { setPackagePlanError(reason instanceof Error?reason.message:"Error al preparar el plan."); }
+    finally { setPackagePlanLoading(false); }
+  };
   const installed = inventory?.tools.filter(item=>item.installed).length ?? 0;
   const readyProfiles = inventory?.profiles.filter(item=>item.ready).length ?? 0;
   const categoryLabel = (category:string) => ({
@@ -941,6 +960,22 @@ function ToolsPanel() {
       {inventory.managers.length?inventory.managers.map(manager=><div className="security-row" key={manager.id}><Boxes size={16}/><span>{manager.id}</span><b>{manager.family}</b></div>):<div className="empty-state">No se detectaron gestores compatibles.</div>}
       <div className="tool-section-head"><div><h3>Compatibilidad del host</h3><p>{inventory.manager_compatibility.system.toUpperCase()} · {inventory.manager_compatibility.architecture} · evaluación local sin cambios.</p></div><span className="readonly-pill">SOLO LECTURA</span></div>
       {inventory.manager_compatibility.managers.length?inventory.manager_compatibility.managers.map(item=><div className="security-row" key={item.manager}><ShieldCheck size={16}/><span>{item.manager}</span><b>{item.compatible?"HOST COMPATIBLE":"REVISIÓN"}</b><small>{item.reason}</small></div>):<div className="empty-state">No hay gestores para evaluar.</div>}
+      <div className="package-plan-panel">
+        <div className="tool-section-head"><div><h3>Preparar operación de paquete</h3><p>Genera una vista previa local; no instala ni elimina nada.</p></div><span className="readonly-pill">DRY-RUN</span></div>
+        <div className="package-plan-form">
+          <label>Gestor<select value={selectedManager} onChange={event=>setPackageManager(event.target.value)} disabled={!compatibleManagers.length}><option value="">Sin gestor compatible</option>{compatibleManagers.map(item=><option key={item.manager} value={item.manager}>{item.manager}</option>)}</select></label>
+          <label>Operación<select value={packageAction} onChange={event=>setPackageAction(event.target.value as "install"|"remove")}><option value="install">Instalar</option><option value="remove">Quitar</option></select></label>
+          <label className="package-name-field">Paquete<input value={packageName} onChange={event=>setPackageName(event.target.value)} maxLength={160} placeholder="Ej. python o git" autoComplete="off" spellCheck={false}/></label>
+          <button type="button" onClick={()=>void createPackagePlan()} disabled={packagePlanLoading||!selectedManager||!packageName.trim()}>{packagePlanLoading?"Preparando…":"Generar plan"}</button>
+        </div>
+        {packagePlanError&&<div className="workspace-error">{packagePlanError}</div>}
+        {packagePlan&&<div className="package-plan-result">
+          <div className="tool-profile-head"><strong>PLAN {packagePlan.plan_id}</strong><span className={packagePlan.status==="blocked"?"offline-label":"status-pill"}>{packagePlan.status==="blocked"?"BLOQUEADO":"REVISIÓN REQUERIDA"}</span></div>
+          <code>{packagePlan.command_argv.length?packagePlan.command_argv.join(" "):"No se generó un comando ejecutable."}</code>
+          <div className="package-plan-checks">{packagePlan.preflight.map(check=><div key={check.id}><span>{check.passed?"✓":"!"} {check.id}</span><small>{check.detail}</small></div>)}</div>
+          <div className="notice"><ShieldCheck size={15}/><span>Vista previa únicamente. Repositorio sin verificar, aprobación requerida y ejecución deshabilitada. No hay reversión automática prometida.</span></div>
+        </div>}
+      </div>
       <div className="notice"><ShieldCheck size={16}/><span>Auditoría de solo lectura: no instala, elimina ni actualiza. Los sondeos usan el catálogo fijo de UMA, sin shell y con límite de tiempo. La compatibilidad del host no confirma que cada paquete exista en los repositorios ni que esté verificado para esta arquitectura. La disponibilidad en Termux no significa que el binario esté empaquetado en la APK independiente. PTY Windows sigue pendiente de ConPTY.</span></div>
     </>}
   </section>;
