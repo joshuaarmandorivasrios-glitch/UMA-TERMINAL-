@@ -96,3 +96,8 @@ Se añadió `uma_version_constraints.py` para comparar versiones candidatas de m
 - RPM-like: segmentos numéricos/alfa, `~` y `^`; aplicado a pacman/dnf/yum/zypper con cobertura de pruebas, no afirmación de equivalencia perfecta para todos los formatos extendidos.
 - apk y gestores sin comparador verificado quedan como `unknown`; no se adivina.
 - Sin instalación, red, actualización de caché ni ejecución de paquetes.
+
+
+## Validación CI de evaluación de restricciones — 01-01-2027
+
+La integración de comparación Debian/RPM-like, selección conservadora de alternativas y auditoría de versiones instaladas quedó validada: Agent Bridge Tests run `53246970412` pasó en Python 3.9/3.11/3.14; Operations Studio Checks run `53246680410` pasó; Android Debug APK run `53246970356` completó compilación, verificación, subida del artefacto y smoke test PTY en emulador. La validación física en Samsung sigue pendiente. Los comparadores RPM-like no se presentan como equivalencia exacta para todos los formatos extendidos y los casos no soportados permanecen desconocidos.
