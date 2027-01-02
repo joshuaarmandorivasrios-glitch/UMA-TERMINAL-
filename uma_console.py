@@ -32,6 +32,8 @@ from uma_telemetry import collect_telemetry
 from uma_tool_inventory import collect_tool_inventory
 from uma_packages import detect_managers
 from uma_package_policy import assess_detected_managers
+from uma_package_plan import plan_package_operation
+from uma_packages import PackageError
 
 
 def is_loopback_host(host: str) -> bool:
@@ -576,7 +578,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             parsed = urllib.parse.urlsplit(self.path)
             cancel_match = re.fullmatch(r"/api/jobs/([a-f0-9]{24})/cancel", parsed.path)
             if (parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active"
-                    or parsed.path == "/api/diagnostics/report" or parsed.path in ("/api/workspace/write", "/api/workspace/create", "/api/workspace/restore")
+                    or parsed.path in ("/api/diagnostics/report", "/api/packages/plan") or parsed.path in ("/api/workspace/write", "/api/workspace/create", "/api/workspace/restore")
                     or cancel_match):
                 origin = self.headers.get("Origin", "")
                 host = self.headers.get("Host", "")
@@ -596,6 +598,28 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                     data = json.loads(self.rfile.read(size).decode("utf-8"))
                     if not isinstance(data, dict):
                         raise ValueError("cuerpo no válido")
+                    if parsed.path == "/api/packages/plan":
+                        manager_id = data.get("manager")
+                        action = data.get("action")
+                        package = data.get("package")
+                        if (not isinstance(manager_id, str) or len(manager_id) > 32
+                                or not isinstance(action, str) or len(action) > 16
+                                or not isinstance(package, str) or len(package) > 160):
+                            return self._json(400, {"error": "Datos del plan de paquetes no válidos"})
+                        managers = detect_managers()
+                        manager = next((item for item in managers if item.id == manager_id), None)
+                        if manager is None:
+                            return self._json(400, {"error": "El gestor solicitado no está detectado en este host"})
+                        platform_id = ("android-termux" if "com.termux" in os.environ.get("PREFIX", "")
+                                       or os.environ.get("TERMUX_VERSION") else "native")
+                        try:
+                            plan = plan_package_operation(
+                                manager, action, package, system=platform.system(),
+                                architecture=platform.machine(), platform_id=platform_id,
+                            )
+                        except PackageError as exc:
+                            return self._json(400, {"error": str(exc)})
+                        return self._json(200, plan)
                     if parsed.path == "/api/projects/active":
                         if projects is None:
                             return self._json(503, {"error": "Registro de proyectos no disponible"})
