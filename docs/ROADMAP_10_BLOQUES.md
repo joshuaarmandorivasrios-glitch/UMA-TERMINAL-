@@ -308,3 +308,16 @@ La cobertura estimada de la hoja de ruta se registra en `docs/UMA_PROGRESS_SCORE
 - La política es de solo lectura. No ejecuta búsquedas ni instala, actualiza o elimina paquetes. Marca explícitamente que la validación del repositorio no se realizó; compatibilidad del host no equivale a disponibilidad de un paquete.
 - Se añadieron pruebas unitarias de alias de arquitectura, separación Android/Termux, gestores Windows/Linux, Homebrew, arquitecturas desconocidas y API de solo lectura.
 - La nueva integración queda pendiente de CI Python y build web antes de aumentar el indicador de progreso. La validación en Samsung físico sigue pendiente.
+
+
+## Planificador de operaciones de paquetes — implementación inicial — 01-01-2027
+
+- Se añadió `uma_package_plan.py` para generar planes de instalación/eliminación de un solo paquete, con validación de nombre, compatibilidad del host, disponibilidad del ejecutable, fingerprint SHA-256 y checks previos.
+- `POST /api/packages/plan` requiere origen local permitido y solo devuelve una vista previa. Operations Studio incorpora selección de gestor/acción/paquete y muestra comando y checks.
+- El plan declara `dry_run=true`, `execution_enabled=false`, `approval_required=true`, repositorio no verificado, postflight no ejecutado y rollback automático no soportado. No hay ejecutor ni aprobación conectada en esta versión.
+- Se añadieron pruebas del planificador y de la API al conjunto de pruebas existente de gestores y consola.
+- El workflow de Agent Bridge y el APK deben completar CI con el último commit para considerar validada esta integración. La prueba física en Samsung sigue pendiente.
+
+## Nota de diagnóstico del APK — 01-01-2027
+
+El run `53229477669` no demuestra un fallo funcional del PTY: el log del job muestra que el workflow fue cancelado durante la preparación/build de Gradle, antes de ejecutar el paso `Smoke-test native PTY on Android emulator`. El siguiente run del APK debe completar ese paso para confirmar el resultado.
