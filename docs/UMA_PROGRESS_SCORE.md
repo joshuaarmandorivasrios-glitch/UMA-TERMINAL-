@@ -101,3 +101,11 @@ Se integró comparador Debian/RPM-like, selección de alternativas por versión 
 ### Ajuste de cobertura tras el smoke test Android — 02-01-2027
 
 El smoke test PTY del APK `53243908743` finalizó SUCCESS; por ello el bloque 10 pasa de 37% a 38%. La auditoría de dependencias instaladas quedó conectada al grafo, estado local, API y UI con matriz Python y build web aprobados; el bloque 8 pasa de 52% a 54%. La media aritmética de los diez bloques es **58.7%**. La aceptación física en Samsung sigue pendiente.
+
+
+### Estado CI de evaluación de versiones — 02-01-2027
+
+- Agent Bridge Tests run `53246970412`: **SUCCESS** en Python 3.9, 3.11 y 3.14; incluye pruebas del comparador, selección de alternativas y auditoría instalada.
+- Operations Studio Checks run `53246680410`: **SUCCESS**.
+- Android Debug APK run `53246970356`: APK compilado, verificado y artefacto subido (21,732,310 bytes); smoke test PTY del emulador sigue en ejecución al corte.
+- El bloque de evaluación de versiones no se contabiliza todavía; el indicador permanece en **58.7%** hasta que termine la prueba Android. Aceptación física Samsung pendiente.
