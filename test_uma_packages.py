@@ -22,17 +22,24 @@ class PackageManagerTests(unittest.TestCase):
         self.assertEqual([m.id for m in found], ["winget"])
 
     def test_macos_detection_does_not_offer_linux_package_managers(self):
-        with mock.patch.object(packages.os, "name", "posix"), \\
-             mock.patch.object(packages._platform, "system", return_value="Darwin"), \\
-             mock.patch.dict(packages.os.environ, {}, clear=True), \\
+        with mock.patch.object(packages.os, "name", "posix"), \
+             mock.patch.object(packages._platform, "system", return_value="Darwin"), \
+             mock.patch.dict(packages.os.environ, {}, clear=True), \
              mock.patch.object(packages.shutil, "which", side_effect=lambda name: "/opt/homebrew/bin/brew" if name == "brew" else "/usr/bin/apt" if name == "apt" else None):
             found = packages.detect_managers()
         self.assertEqual([m.id for m in found], ["brew"])
 
-    def test_unknown_host_does_not_assume_linux_managers(self):
+    def test_android_without_termux_does_not_offer_linux_managers(self):
         with mock.patch.object(packages.os, "name", "posix"), \\
-             mock.patch.object(packages._platform, "system", return_value="FreeBSD"), \\
-             mock.patch.dict(packages.os.environ, {}, clear=True), \\
+             mock.patch.object(packages._platform, "system", return_value="Linux"), \\
+             mock.patch.dict(packages.os.environ, {"ANDROID_ROOT": "/system"}, clear=True), \\
+             mock.patch.object(packages.shutil, "which", return_value="/usr/bin/apt"):
+            self.assertEqual(packages.detect_managers(), [])
+
+    def test_unknown_host_does_not_assume_linux_managers(self):
+        with mock.patch.object(packages.os, "name", "posix"), \
+             mock.patch.object(packages._platform, "system", return_value="FreeBSD"), \
+             mock.patch.dict(packages.os.environ, {}, clear=True), \
              mock.patch.object(packages.shutil, "which", return_value="/usr/bin/apt"):
             self.assertEqual(packages.detect_managers(), [])
 

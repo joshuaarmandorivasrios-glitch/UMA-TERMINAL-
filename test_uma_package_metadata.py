@@ -37,7 +37,23 @@ class PackageMetadataTests(unittest.TestCase):
         run.return_value = subprocess.CompletedProcess([], 0, b"Name : python", b"")
         metadata.query_package_metadata("dnf", "python", detail=True)
         self.assertEqual(run.call_args.args[0],
-                         ["/usr/bin/dnf", "repoquery", "--cacheonly", "--available", "--info", "python"])
+                         ["/usr/bin/dnf", "--cacheonly", "repoquery", "--available", "--info", "python"])
+
+    @mock.patch.object(metadata.shutil, "which", return_value="/sbin/apk")
+    @mock.patch.object(metadata.subprocess, "run")
+    def test_apk_search_explicitly_disables_network(self, run, which):
+        run.return_value = subprocess.CompletedProcess([], 0, b"python-3.12", b"")
+        metadata.query_package_metadata("apk", "python")
+        self.assertEqual(run.call_args.args[0],
+                         ["/sbin/apk", "--no-network", "search", "-v", "python"])
+
+    @mock.patch.object(metadata.shutil, "which", return_value="/usr/bin/zypper")
+    @mock.patch.object(metadata.subprocess, "run")
+    def test_zypper_query_does_not_refresh_repositories(self, run, which):
+        run.return_value = subprocess.CompletedProcess([], 0, b"Name: python", b"")
+        metadata.query_package_metadata("zypper", "python", detail=True)
+        self.assertEqual(run.call_args.args[0],
+                         ["/usr/bin/zypper", "--no-refresh", "info", "python"])
 
     @mock.patch.object(metadata.shutil, "which", return_value="/usr/bin/yum")
     @mock.patch.object(metadata.subprocess, "run")

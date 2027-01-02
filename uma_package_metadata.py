@@ -19,10 +19,10 @@ _ADAPTERS = {
     "pkg": ("apt-cache", ("search",), ("show",)),
     "apt": ("apt-cache", ("search",), ("show",)),
     "pacman": ("pacman", ("-Ss",), ("-Si",)),
-    "dnf": ("dnf", ("repoquery", "--cacheonly", "--available", "--info"),
-            ("repoquery", "--cacheonly", "--available", "--info")),
+    "dnf": ("dnf", ("--cacheonly", "repoquery", "--available", "--info"),
+            ("--cacheonly", "repoquery", "--available", "--info")),
     "yum": ("yum", ("--cacheonly", "search"), ("--cacheonly", "info")),
-    "apk": ("apk", ("search", "-v"), ("search", "-v")),
+    "apk": ("apk", ("--no-network", "search", "-v"), ("--no-network", "search", "-v")),
     "zypper": ("zypper", ("--no-refresh", "search", "--details"),
                ("--no-refresh", "info")),
 }

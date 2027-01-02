@@ -47,6 +47,9 @@ def _candidates():
         return [
             ("pkg", "pkg", "termux", ("install", "{name}"), ("uninstall", "{name}"), ("search", "{name}"), ("update",), ("upgrade",), ("list-installed",)),
         ]
+    # Android fuera de Termux no es un host Linux de escritorio para estos gestores.
+    if os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA"):
+        return []
     host = _platform.system().lower()
     if host == "darwin":
         return [
@@ -114,6 +117,8 @@ def run_command(argv, *, check=False, timeout=900):
         raise PackageError("El gestor dejó de estar disponible") from None
     except subprocess.TimeoutExpired:
         raise PackageError("La operación superó el tiempo máximo; revisa el estado del gestor antes de reintentar") from None
+    except OSError as exc:
+        raise PackageError("No se pudo iniciar el gestor (" + type(exc).__name__ + ").") from None
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Gestores de paquetes nativos compatibles con UMA")

@@ -65,10 +65,10 @@ def _architecture_condition(tokens: str | None, host_architecture: str | None) -
     values = tokens.split()
     positive = [item for item in values if not item.startswith("!")]
     negative = [item[1:] for item in values if item.startswith("!")]
-    if any(item in ("any", "all") for item in positive) or host in positive:
-        return "satisfied"
     if host in negative:
         return "excluded"
+    if any(item in ("any", "all") for item in positive) or host in positive:
+        return "satisfied"
     if not positive:
         return "satisfied"
     if all("*" not in item for item in positive):
