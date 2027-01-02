@@ -38,12 +38,12 @@ def _safe_version(value):
     if not isinstance(value, str):
         return None
     line = value.splitlines()[0].strip() if value.splitlines() else ""
-    line = re.sub(r"(?i)\\s+from\\s+.*$", "", line)
-    line = re.sub(r"(?:[A-Za-z]:\\\\|/)[^\\s]+", "<ruta>", line)
+    line = re.sub(r"(?i)\s+from\s+.*$", "", line)
+    line = re.sub(r"[A-Za-z]:\\[^\s]+", "<ruta>", line)
+    line = re.sub(r"/[^\s]+", "<ruta>", line)
     line = "".join(ch for ch in line if ch.isprintable())
-    line = re.sub(r"\\s+", " ", line).strip()
+    line = re.sub(r"\s+", " ", line).strip()
     return line[:120] or None
-
 
 def _runtime_environment(platform_id):
     prefix = os.environ.get("PREFIX", "")
