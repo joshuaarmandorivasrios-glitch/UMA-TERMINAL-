@@ -289,3 +289,13 @@ Validación del commit de código 961a4d55f036b244d5bca133ed127556821cf56d:
 ## Indicador acumulado
 
 La cobertura estimada de la hoja de ruta se registra en `docs/UMA_PROGRESS_SCORE.md`. El corte actual es 57.5% (antes de este bloque: 57.0%); se incrementa solo cuando un bloque entrega hitos integrados y verificados. No representa aceptación final ni sustituye la prueba física en Samsung.
+
+
+## Catálogo local de herramientas — bloque 8 ampliado — 02-01-2027
+
+- El inventario local ahora muestra versiones, categorías, nombres de ejecutables sin rutas, entorno de ejecución y arquitectura.
+- Los perfiles `nova`, `python`, `web`, `native` y `full` informan requisitos obligatorios/opcionales ausentes y estado de preparación.
+- Las consultas de versión usan catálogo fijo, argumentos separados, `shell=False`, timeout de 0.5 s y hasta cuatro sondeos simultáneos.
+- API local `GET /api/tools`, esquema v2; Operations Studio presenta resumen, perfiles, herramientas y gestores.
+- No se ejecutan operaciones de instalación/actualización/eliminación. NOVA permanece independiente.
+- Operations Studio Checks #355 pasó en el commit `295533ae65d79ec9740c3c4c9135888d5eeca12c`. La matriz Python y Android de ese commit siguen en validación.
