@@ -23,6 +23,13 @@ class InstalledPackageQueryTests(unittest.TestCase):
              patch("uma_package_audit.subprocess.run", return_value=completed):
             self.assertEqual(query_installed_package("apt", "missing")["status"], "missing")
 
+    def test_unclassified_manager_error_is_unknown(self):
+        completed = type("Result", (), {"returncode": 1, "stdout": b"",
+            "stderr": b"permission denied"})()
+        with patch("uma_package_audit.shutil.which", return_value="/usr/bin/dpkg-query"), \
+             patch("uma_package_audit.subprocess.run", return_value=completed):
+            self.assertEqual(query_installed_package("apt", "git")["status"], "unknown")
+
     def test_unknown_manager_is_unknown(self):
         self.assertEqual(query_installed_package("winget", "git")["status"], "unknown")
 
