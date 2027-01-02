@@ -890,6 +890,7 @@ type ToolItem = {id:string;category:string;installed:boolean;status:"available"|
 type ToolProfile = {id:string;description:string;ready:boolean;required_count:number;optional_count:number;missing_required:string[];missing_optional:string[]};
 type ManagerCompatibility = {schema_version:number;system:string;architecture:string;mutations_enabled:boolean;repository_validation:string;managers:{manager:string;system:string;architecture:string;compatible:boolean;system_compatible:boolean;architecture_recognized:boolean;reason:string;package_repository_verified:boolean}[]};
 type ToolInventory = {schema_version:number;platform:{platform_id:string;status:string;pty_backend:string|null;windows_conpty_ready?:boolean};architecture:string;python_version:string;runtime_environment:string;tools:ToolItem[];profiles:ToolProfile[];managers:{id:string;family:string}[];manager_compatibility:ManagerCompatibility;mutations_enabled:boolean;source:string;probe_policy:{timeout_seconds:number;max_parallel_probes:number;shell:boolean;catalog_only:boolean}};
+type PackageResolution = {status:string;manager:string;root:string;nodes:{name:string;version?:string|null;architecture?:string|null;depth:number;required_dependency_count:number;optional_dependency_count:number;declared_conflicts:string[]}[];edges:{from:string;to:string;version_constraint?:string|null;constraint_evaluated:boolean}[];unresolved:{package:string;alternatives?:string[];reason:string}[];cycles:string[][];declared_conflicts:{package:string;conflicts_with:string;present_in_graph:boolean}[];warnings:string[];queries:number;limits:{max_nodes:number;max_queries:number;max_depth:number};network_access:boolean;execution_enabled:boolean;note?:string};
 type PackageMetadata = {manager:string;query:string;status:string;cache_only:boolean;network_access:boolean;detail_requested?:boolean;records:string[];reason:string;truncated?:boolean};
 type PackagePlan = {plan_id:string;status:"blocked"|"review_required";manager:string;action:string;package:string;command_argv:string[];preflight:{id:string;passed:boolean;detail:string}[];repository_validation:string;repository_verification_required:boolean;approval_required:boolean;execution_enabled:boolean;dry_run:boolean;postflight:{status:string};rollback:{supported:boolean;reason:string};warnings:string[]};
 function ToolsPanel() {
@@ -906,6 +907,9 @@ function ToolsPanel() {
   const [packageMetadataError,setPackageMetadataError] = useState("");
   const [packageMetadataLoading,setPackageMetadataLoading] = useState(false);
   const [packageMetadataDetail,setPackageMetadataDetail] = useState(false);
+  const [packageResolution,setPackageResolution] = useState<PackageResolution|null>(null);
+  const [packageResolutionError,setPackageResolutionError] = useState("");
+  const [packageResolutionLoading,setPackageResolutionLoading] = useState(false);
   const load = async () => {
     setLoading(true);
     try {
@@ -940,6 +944,16 @@ function ToolsPanel() {
       setPackageMetadata(data);
     } catch(reason) { setPackageMetadataError(reason instanceof Error?reason.message:"Error al consultar metadatos."); }
     finally { setPackageMetadataLoading(false); }
+  };
+  const resolvePackageGraph = async () => {
+    setPackageResolutionLoading(true); setPackageResolutionError(""); setPackageResolution(null);
+    try {
+      const response = await fetch("/api/packages/resolve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({manager:selectedManager,package:packageName.trim()})});
+      const data = await response.json();
+      if(!response.ok) throw new Error(data.error || "No se pudo analizar el grafo local.");
+      setPackageResolution(data as PackageResolution);
+    } catch(reason) { setPackageResolutionError(reason instanceof Error?reason.message:"Error al analizar dependencias."); }
+    finally { setPackageResolutionLoading(false); }
   };
   const installed = inventory?.tools.filter(item=>item.installed).length ?? 0;
   const readyProfiles = inventory?.profiles.filter(item=>item.ready).length ?? 0;
@@ -997,8 +1011,21 @@ function ToolsPanel() {
         <div className="package-metadata-actions">
           <label><input type="checkbox" checked={packageMetadataDetail} onChange={event=>setPackageMetadataDetail(event.target.checked)}/> Mostrar información detallada</label>
           <button type="button" onClick={()=>void lookupPackageMetadata()} disabled={packageMetadataLoading||!selectedManager||!packageName.trim()}>{packageMetadataLoading?"Consultando…":"Consultar índice local"}</button>
+          <button type="button" onClick={()=>void resolvePackageGraph()} disabled={packageResolutionLoading||!selectedManager||!packageName.trim()}>{packageResolutionLoading?"Analizando…":"Analizar dependencias"}</button>
         </div>
         {packageMetadataError&&<div className="workspace-error">{packageMetadataError}</div>}
+        {packageResolutionError&&<div className="workspace-error">{packageResolutionError}</div>}
+        {packageResolution&&<div className="package-resolution-result">
+          <div className="tool-profile-head"><strong>GRAFO · {packageResolution.root}</strong><span className={packageResolution.status==="complete"?"status-pill":"offline-label"}>{packageResolution.status==="complete"?"ANÁLISIS COMPLETO":"ANÁLISIS PARCIAL"}</span></div>
+          <div className="package-resolution-stats"><span>{packageResolution.nodes.length} paquetes</span><span>{packageResolution.edges.length} relaciones</span><span>{packageResolution.unresolved.length} sin resolver</span><span>{packageResolution.queries} consultas locales</span></div>
+          <div className="package-resolution-nodes">{packageResolution.nodes.map(node=><div key={node.name}><strong>{node.name}</strong><small>{node.version||"versión no indicada"} · profundidad {node.depth}</small></div>)}</div>
+          {packageResolution.edges.length>0&&<div className="package-resolution-edges"><b>Dependencias detectadas</b>{packageResolution.edges.map((edge,index)=><div key={index}><code>{edge.from} → {edge.to}</code><small>{edge.version_constraint?"Restricción "+edge.version_constraint+" (no evaluada)":"Sin restricción de versión declarada"}</small></div>)}</div>}
+          {packageResolution.unresolved.length>0&&<div className="package-resolution-warnings"><b>Dependencias sin resolver</b>{packageResolution.unresolved.map((item,index)=><div key={index}><strong>{item.package}</strong><small>{item.reason}{item.alternatives?.length?" · Alternativas: "+item.alternatives.join(", "):""}</small></div>)}</div>}
+          {packageResolution.declared_conflicts.length>0&&<div className="package-resolution-warnings"><b>Conflictos declarados dentro del grafo</b>{packageResolution.declared_conflicts.map((item,index)=><div key={index}><strong>{item.package} ↔ {item.conflicts_with}</strong></div>)}</div>}
+          {packageResolution.cycles.length>0&&<div className="package-resolution-warnings"><b>Ciclos detectados</b>{packageResolution.cycles.map((cycle,index)=><div key={index}><code>{cycle.join(" → ")}</code></div>)}</div>}
+          {packageResolution.warnings.length>0&&<div className="package-resolution-warnings"><b>Advertencias</b>{packageResolution.warnings.slice(0,8).map((warning,index)=><small key={index}>{warning}</small>)}</div>}
+          <div className="notice"><ShieldCheck size={14}/><span>Solo caché local · sin red · sin instalaciones. Las restricciones de versión no se evalúan y la lista no representa paquetes instalados. Límites: {packageResolution.limits.max_nodes} nodos, {packageResolution.limits.max_queries} consultas y profundidad {packageResolution.limits.max_depth}.</span></div>
+        </div>}
         {packageMetadata&&<div className="package-plan-result">
           <div className="tool-profile-head"><strong>{packageMetadata.manager} · {packageMetadata.query}</strong><span className={packageMetadata.status==="found"?"status-pill":"offline-label"}>{packageMetadata.status.toUpperCase()}</span></div>
           <p>{packageMetadata.reason}</p>
