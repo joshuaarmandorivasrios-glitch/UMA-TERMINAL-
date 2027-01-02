@@ -187,7 +187,7 @@ def audit_package_dependencies(manager_id: str, package: str, *,
         "version_constraints": version_constraints,
         "version_constraint_failures": version_failures,
         "version_constraint_unknown": version_unknown,
-        "version_constraints_evaluated": not version_unknown,
+        "version_constraints_evaluated": all(item.get("evaluated", False) for item in version_constraints),
         "network_access": False, "execution_enabled": False, "dry_run": True,
         "note": "Compara restricciones de versión cuando el gestor tiene un comparador verificado; formatos o versiones no compatibles quedan como desconocidos.",
     }
