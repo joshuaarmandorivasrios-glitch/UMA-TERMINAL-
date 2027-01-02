@@ -58,20 +58,20 @@ Conflicts : old-app
 
     def test_architecture_condition_matches_normalized_host(self):
         result = parse_package_metadata(
-            "apt", "Package: app\\nDepends: libc6 [amd64]\\n", "app",
+            "apt", "Package: app\nDepends: libc6 [amd64]\n", "app",
             host_architecture="x86_64")
         self.assertEqual(result["dependencies"][0][0]["name"], "libc6")
         self.assertEqual(result["dependencies"][0][0]["architecture_status"], "satisfied")
 
     def test_architecture_condition_excludes_other_architecture(self):
         result = parse_package_metadata(
-            "apt", "Package: app\\nDepends: libc6 [amd64]\\n", "app",
+            "apt", "Package: app\nDepends: libc6 [amd64]\n", "app",
             host_architecture="aarch64")
         self.assertEqual(result["dependencies"], [])
 
     def test_build_profile_condition_is_preserved_as_unknown(self):
         result = parse_package_metadata(
-            "apt", "Package: app\\nDepends: libc6 <stage1>\\n", "app",
+            "apt", "Package: app\nDepends: libc6 <stage1>\n", "app",
             host_architecture="x86_64")
         atom = result["dependencies"][0][0]
         self.assertEqual(atom["profile_condition"], "stage1")
@@ -126,9 +126,9 @@ class PackageDependencyResolverTests(unittest.TestCase):
 
     def test_skips_candidate_with_incompatible_architecture(self):
         data = {
-            "app": "Package: app\\nDepends: liba [amd64] | libb [arm64]\\n",
-            "liba": "Package: liba\\nVersion: 1\\nArchitecture: amd64\\n",
-            "libb": "Package: libb\\nVersion: 1\\nArchitecture: arm64\\n",
+            "app": "Package: app\nDepends: liba [amd64] | libb [arm64]\n",
+            "liba": "Package: liba\nVersion: 1\nArchitecture: amd64\n",
+            "libb": "Package: libb\nVersion: 1\nArchitecture: arm64\n",
         }
         result = resolve_package_dependencies(
             "apt", "app", architecture="x86_64",
