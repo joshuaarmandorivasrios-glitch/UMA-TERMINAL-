@@ -337,3 +337,14 @@
 .package-plan-checks small{color:#789d98;font-size:8px;line-height:1.4}
 @media(max-width:760px){.package-plan-form{grid-template-columns:1fr 1fr}.package-name-field{grid-column:1/3}.package-plan-form button{grid-column:1/3}}
 @media(max-width:390px){.package-plan-panel{padding:10px}.package-plan-form{gap:7px}}
+
+
+/* Auditoría local de dependencias instaladas */
+.package-audit-result{display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid #4b786d66;border-radius:8px;background:#102a2a}
+.package-audit-list{display:grid;gap:5px;max-height:280px;overflow:auto}
+.package-audit-list>div{display:grid;grid-template-columns:minmax(90px,1fr) auto;gap:4px 8px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:6px;background:#091b20}
+.package-audit-list strong{min-width:0;overflow-wrap:anywhere;color:#c5ddd5;font:10px 'DM Mono'}
+.package-audit-list small{grid-column:1/-1;color:#83a6a0;font-size:8px;overflow-wrap:anywhere}
+.package-audit-list span{font:8px 'DM Mono';letter-spacing:.04em}
+.audit-installed{color:#78d6a9}.audit-missing{color:#e7b17c}.audit-unknown{color:#a9b6c4}
+@media(max-width:760px){.package-metadata-actions button{flex:1 1 140px}}
