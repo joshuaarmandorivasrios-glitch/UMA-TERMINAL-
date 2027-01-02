@@ -321,3 +321,11 @@ La cobertura estimada de la hoja de ruta se registra en `docs/UMA_PROGRESS_SCORE
 ## Nota de diagnóstico del APK — 01-01-2027
 
 El run `53229477669` no demuestra un fallo funcional del PTY: el log del job muestra que el workflow fue cancelado durante la preparación/build de Gradle, antes de ejecutar el paso `Smoke-test native PTY on Android emulator`. El siguiente run del APK debe completar ese paso para confirmar el resultado.
+
+
+### Validación CI del planificador — actualización
+
+- Agent Bridge Tests run `53236227032`: SUCCESS en Python 3.9, 3.11 y 3.14; las pruebas de planificador/API quedaron incluidas en la matriz.
+- Operations Studio Checks run `53236288187`: SUCCESS; TypeScript y Vite compilan con el panel nuevo.
+- Android Debug APK run `53236288099`: pendiente al último corte; no se cuenta como validado hasta que compile y ejecute el smoke test PTY.
+- La rama mantiene `main` sin cambios; el merge/rebase de los ocho commits divergentes no forma parte de esta integración.
