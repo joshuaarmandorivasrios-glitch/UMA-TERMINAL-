@@ -49,7 +49,7 @@ def _split_top_level(value: str, separator: str) -> list[str]:
 def _atom(value: str, *, debian: bool) -> dict | None:
     item = value.strip()
     # Do not silently ignore architecture/profile conditions we cannot evaluate.
-    if re.search(r"\[[^]]*\]|<[^>]*>", item):
+    if ("[" in item and "]" in item) or ("<" in item and ">" in item):
         return None
     if debian:
         match = _DEBIAN_ATOM.fullmatch(item)
