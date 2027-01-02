@@ -24,13 +24,13 @@
 | 5. Agentes | 45% | Registro y adaptadores separados; autenticación/sesiones reales con proveedores aún no cerradas. |
 | 6. Motor de trabajos | 65% | Cola, límites, aprobaciones, cancelación/reanudación y eventos; falta validación física integrada. |
 | 7. Seguridad y backups | 60% | Auditoría, backups verificables, restauración aprobada, salud de almacenamiento, bloqueo portable y vista previa de retención; limpieza real sigue deshabilitada. |
-| 8. MCP e integraciones | 50% | MCP local, catálogo de herramientas con versiones y perfiles de desarrollo, API/UI de solo lectura; falta cliente MCP oficial y emparejamiento remoto seguro. |
+| 8. MCP e integraciones | 52% | MCP local, inventario versionado, perfiles, compatibilidad de gestores y planificador local dry-run con API/UI; falta cliente MCP oficial, emparejamiento remoto seguro y ejecución de paquetes aprobada. |
 | 9. Automatizaciones | 45% | Scheduler local y motor de trabajos; falta completar UI, disparadores y notificaciones. |
 | 10. Plataforma final | 37% | APK Android preview más reciente compilado, artefacto subido y smoke test PTY de emulador aprobado; falta aceptación física en Samsung y escritorio Linux/Windows. |
 
 ## Cálculo del bloque integrado
 
-El bloque 8 subió de 45% a 50% por el inventario local v2 con versiones sanitizadas, perfiles de preparación, API loopback, panel responsive y sondeos de versión limitados. El bloque 10 subió de 35% a 36% al confirmar el build y smoke test de emulador del APK #127; posteriormente subió de 36% a 37% al confirmar el smoke test del APK actualizado con el inventario v2.
+El bloque 8 subió de 45% a 50% por el inventario local v2 con versiones sanitizadas, perfiles de preparación, API loopback, panel responsive y sondeos de versión limitados. Después subió de 50% a 52% al integrar el planificador dry-run de paquetes con validación de host, preflight, fingerprint, API y UI; la matriz Python y el build web pasaron CI. El bloque 10 subió de 35% a 36% al confirmar el build y smoke test de emulador del APK #127; posteriormente subió de 36% a 37% al confirmar el smoke test del APK actualizado con el inventario v2.
 
 - Antes: (80 + 75 + 70 + 55 + 45 + 65 + 60 + 45 + 45 + 35) / 10 = **57.5%**
 - Ahora: (80 + 75 + 70 + 55 + 45 + 65 + 60 + 50 + 45 + 36) / 10 = **58.2%**
@@ -53,4 +53,4 @@ El bloque 8 subió de 45% a 50% por el inventario local v2 con versiones sanitiz
 
 ## Integración en validación — planificador de paquetes — 01-01-2027
 
-El planificador de operaciones de paquetes ya tiene implementación inicial en el código y Operations Studio, con endpoint local de solo vista previa, checks previos, huella SHA-256, validación del identificador y ejecución permanentemente deshabilitada. No se incrementa todavía la puntuación global: falta la matriz Agent Bridge que incluye los nuevos tests de API/planificador y la prueba del APK más reciente. El run Android anterior `53229477669` fue cancelado antes del paso de smoke test PTY, no es evidencia de un fallo funcional del PTY.
+El planificador de operaciones de paquetes ya tiene implementación inicial en el código y Operations Studio, con endpoint local de solo vista previa, checks previos, huella SHA-256, validación del identificador y ejecución permanentemente deshabilitada. La matriz Agent Bridge y el build web pasaron CI; por eso el bloque 8 aumenta dos puntos. El APK actualizado sigue pendiente de CI. El run Android anterior `53229477669` fue cancelado antes del paso de smoke test PTY, no es evidencia de un fallo funcional del PTY.
