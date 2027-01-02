@@ -34,6 +34,18 @@ class DevToolsTests(unittest.TestCase):
         self.assertTrue(result["installed"])
         self.assertEqual(result["version"], "git version 2.50.0")
 
+
+    def test_version_probe_uses_caller_supplied_timeout(self):
+        seen = {}
+        def runner(args, **kwargs):
+            seen.update(kwargs)
+            raise __import__("subprocess").TimeoutExpired(args, kwargs["timeout"])
+        result = dev.inspect_tool("git", which=lambda name: "/usr/bin/git", runner=runner, timeout=1.5)
+        self.assertTrue(result["installed"])
+        self.assertEqual(result["version"], "disponible (versión no consultable)")
+        self.assertEqual(seen["timeout"], 1.5)
+
+
     def test_pip_module_missing_is_not_reported_as_installed(self):
         result = dev.inspect_tool(
             "pip", which=lambda name: "/usr/bin/python3",
