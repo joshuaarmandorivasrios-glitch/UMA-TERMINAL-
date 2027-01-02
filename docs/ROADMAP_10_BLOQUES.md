@@ -298,4 +298,4 @@ La cobertura estimada de la hoja de ruta se registra en `docs/UMA_PROGRESS_SCORE
 - Las consultas de versión usan catálogo fijo, argumentos separados, `shell=False`, timeout de 0.5 s y hasta cuatro sondeos simultáneos.
 - API local `GET /api/tools`, esquema v2; Operations Studio presenta resumen, perfiles, herramientas y gestores.
 - No se ejecutan operaciones de instalación/actualización/eliminación. NOVA permanece independiente.
-- Operations Studio Checks #355 pasó en el commit `295533ae65d79ec9740c3c4c9135888d5eeca12c`. La matriz Python y Android de ese commit siguen en validación.
+- Agent Bridge Tests run `53226579866` pasó en Python 3.9/3.11/3.14; Operations Studio Checks run `53226602663` pasó en el commit `295533ae65d79ec9740c3c4c9135888d5eeca12c`. Android Debug APK run `53226602687` compiló y subió el artefacto; su smoke test PTY de emulador sigue en ejecución. La prueba física en Samsung permanece pendiente.
