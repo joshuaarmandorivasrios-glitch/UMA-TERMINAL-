@@ -56,10 +56,26 @@ Conflicts : old-app
         self.assertEqual(parse_package_metadata("apk", "x", "x")["status"], "unsupported")
         self.assertEqual(parse_package_metadata("apt", "garbage", "x")["status"], "unparsed")
 
-    def test_architecture_conditional_dependencies_are_not_guessed(self):
-        result = parse_package_metadata("apt", "Package: app\nDepends: libc6 [amd64]\n", "app")
+    def test_architecture_condition_matches_normalized_host(self):
+        result = parse_package_metadata(
+            "apt", "Package: app\\nDepends: libc6 [amd64]\\n", "app",
+            host_architecture="x86_64")
+        self.assertEqual(result["dependencies"][0][0]["name"], "libc6")
+        self.assertEqual(result["dependencies"][0][0]["architecture_status"], "satisfied")
+
+    def test_architecture_condition_excludes_other_architecture(self):
+        result = parse_package_metadata(
+            "apt", "Package: app\\nDepends: libc6 [amd64]\\n", "app",
+            host_architecture="aarch64")
         self.assertEqual(result["dependencies"], [])
-        self.assertTrue(any("no interpretada" in item for item in result["warnings"]))
+
+    def test_build_profile_condition_is_preserved_as_unknown(self):
+        result = parse_package_metadata(
+            "apt", "Package: app\\nDepends: libc6 <stage1>\\n", "app",
+            host_architecture="x86_64")
+        atom = result["dependencies"][0][0]
+        self.assertEqual(atom["profile_condition"], "stage1")
+        self.assertEqual(atom["profile_status"], "unknown")
 
     def test_debian_continuation_lines_are_preserved(self):
         raw = "Package: app\nDepends: one,\n two (>= 1)\n"
@@ -107,6 +123,20 @@ class PackageDependencyResolverTests(unittest.TestCase):
         self.assertEqual(edge["to"], "libb")
         self.assertEqual(edge["constraint_status"], "satisfied")
         self.assertTrue(any("incompatible" in item for item in result["warnings"]))
+
+    def test_skips_candidate_with_incompatible_architecture(self):
+        data = {
+            "app": "Package: app\\nDepends: liba [amd64] | libb [arm64]\\n",
+            "liba": "Package: liba\\nVersion: 1\\nArchitecture: amd64\\n",
+            "libb": "Package: libb\\nVersion: 1\\nArchitecture: arm64\\n",
+        }
+        result = resolve_package_dependencies(
+            "apt", "app", architecture="x86_64",
+            query_fn=lambda m,p,**k: {"status":"found","output":data[p]} if p in data
+            else {"status":"not_found","output":""})
+        self.assertEqual(result["edges"][0]["to"], "liba")
+        self.assertEqual(result["edges"][0]["architecture_status"], "satisfied")
+        self.assertTrue(result["architecture_conditions_evaluated"])
 
     def test_missing_dependency_is_reported(self):
         result = resolve_package_dependencies("apt", "app", query_fn=lambda m,p,**k:
