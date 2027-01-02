@@ -886,8 +886,9 @@ class ErrorBoundary extends Component<{children:ReactNode},ErrorBoundaryState> {
   }
 }
 
-type ToolItem = {id:string;installed:boolean;executable:string|null};
-type ToolInventory = {platform:{platform_id:string;status:string;pty_backend:string|null};architecture:string;tools:ToolItem[];managers:{id:string;family:string}[];mutations_enabled:boolean;source:string};
+type ToolItem = {id:string;category:string;installed:boolean;status:"available"|"missing"|"version_unavailable";executable:string|null;version:string|null};
+type ToolProfile = {id:string;description:string;ready:boolean;required_count:number;optional_count:number;missing_required:string[];missing_optional:string[]};
+type ToolInventory = {schema_version:number;platform:{platform_id:string;status:string;pty_backend:string|null;windows_conpty_ready?:boolean};architecture:string;python_version:string;runtime_environment:string;tools:ToolItem[];profiles:ToolProfile[];managers:{id:string;family:string}[];mutations_enabled:boolean;source:string;probe_policy:{timeout_seconds:number;shell:boolean;catalog_only:boolean}};
 function ToolsPanel() {
   const [inventory,setInventory] = useState<ToolInventory|null>(null);
   const [loading,setLoading] = useState(true);
@@ -896,7 +897,7 @@ function ToolsPanel() {
     setLoading(true);
     try {
       const response = await fetch("/api/tools",{cache:"no-store"});
-      if(!response.ok) throw new Error("No se pudo consultar el inventario local de herramientas (HTTP "+response.status+").");
+      if(!response.ok) throw new Error("No se pudo consultar el inventario local (HTTP "+response.status+").");
       const data = await response.json() as ToolInventory;
       setInventory(data);
       setError("");
@@ -904,20 +905,40 @@ function ToolsPanel() {
     finally { setLoading(false); }
   };
   useEffect(()=>{void load();},[]);
+  const installed = inventory?.tools.filter(item=>item.installed).length ?? 0;
+  const readyProfiles = inventory?.profiles.filter(item=>item.ready).length ?? 0;
+  const categoryLabel = (category:string) => ({
+    runtime:"Runtime",package:"Paquetes",version_control:"Git",native_build:"Compilación",android:"Android",other:"Otros"
+  } as Record<string,string>)[category] || "Otros";
   return <section className="panel full-panel">
-    <div className="panel-head"><div><h2>Herramientas y runtimes</h2><p>Inventario detectado directamente en el host local; sin instalaciones automáticas.</p></div><button className="text-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div>
+    <div className="panel-head"><div><h2>Inventario inteligente del host</h2><p>Versiones, compatibilidad y perfiles de desarrollo detectados localmente.</p></div><button className="text-btn" onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Actualizar</button></div>
     {error&&<div className="workspace-error">{error}</div>}
-    {loading&&!inventory?<div className="empty-state">Detectando herramientas locales…</div>:inventory&&<>
+    {loading&&!inventory?<div className="empty-state">Inspeccionando herramientas del entorno local…</div>:inventory&&<>
       <div className="stats-grid">
-        <Stat icon={<Command/>} label="Herramientas detectadas" value={String(inventory.tools.filter(item=>item.installed).length).padStart(2,"0")} note={inventory.tools.length+" perfiles inspeccionados"} tone="teal"/>
-        <Stat icon={<Boxes/>} label="Gestores disponibles" value={String(inventory.managers.length).padStart(2,"0")} note="Detectados en el host" tone="indigo"/>
-        <Stat icon={<Cpu/>} label="Arquitectura" value={inventory.architecture.toUpperCase()} note={inventory.platform.platform_id} tone="green"/>
-        <Stat icon={<ShieldCheck/>} label="Instalación" value="PROTEGIDA" note="Sin mutaciones desde la web" tone="amber"/>
+        <Stat icon={<Command/>} label="Herramientas disponibles" value={String(installed).padStart(2,"0")} note={inventory.tools.length+" herramientas inspeccionadas"} tone="teal"/>
+        <Stat icon={<CheckCircle2/>} label="Perfiles preparados" value={readyProfiles+"/"+inventory.profiles.length} note="Requisitos obligatorios satisfechos" tone="green"/>
+        <Stat icon={<Boxes/>} label="Gestores del sistema" value={String(inventory.managers.length).padStart(2,"0")} note="Detectados, sin cambios" tone="indigo"/>
+        <Stat icon={<Cpu/>} label="Entorno de ejecución" value={inventory.runtime_environment.toUpperCase()} note={inventory.architecture+" · Python "+inventory.python_version} tone="amber"/>
       </div>
-      <div className="project-list">{inventory.tools.map(tool=><div className="project-row" key={tool.id}><div className="project-icon teal"><Command size={16}/></div><div className="project-info"><strong>{tool.id}</strong><span>{tool.installed?"Ejecutable detectado en PATH: "+tool.executable:"No detectado en el PATH actual"}</span></div><span className={tool.installed?"status-pill":"offline-label"}>{tool.installed?"DISPONIBLE":"NO INSTALADO"}</span></div>)}</div>
-      <div className="panel-head"><div><h2>Gestores del sistema</h2><p>Adaptadores encontrados; no se ha modificado ningún paquete.</p></div></div>
+      <div className="tool-section-head"><div><h3>Perfiles de desarrollo</h3><p>Estado calculado según las herramientas obligatorias y opcionales.</p></div><span className="readonly-pill"><ShieldCheck size={12}/> SOLO LECTURA</span></div>
+      <div className="tool-profile-grid">{inventory.profiles.map(profile=><article className="tool-profile-card" key={profile.id}>
+        <div className="tool-profile-head"><strong>{profile.id.toUpperCase()}</strong><span className={profile.ready?"status-pill":"offline-label"}>{profile.ready?"LISTO":"INCOMPLETO"}</span></div>
+        <p>{profile.description}</p>
+        <div className="tool-profile-meta"><span>{profile.required_count} obligatorias</span><span>{profile.optional_count} opcionales</span></div>
+        {profile.missing_required.length>0&&<div className="tool-missing"><b>Faltan obligatorias:</b> {profile.missing_required.join(", ")}</div>}
+        {profile.missing_optional.length>0&&<div className="tool-optional"><b>Opcionales ausentes:</b> {profile.missing_optional.join(", ")}</div>}
+        {profile.ready&&profile.missing_optional.length===0&&<div className="tool-ready"><CheckCircle2 size={13}/> Perfil completo</div>}
+      </article>)}</div>
+      <div className="tool-section-head"><div><h3>Herramientas detectadas</h3><p>La versión se consulta con argumentos fijos y tiempo máximo de {inventory.probe_policy.timeout_seconds}s.</p></div><span className="readonly-pill">HOST LOCAL</span></div>
+      <div className="tool-inventory-list">{inventory.tools.map(tool=><div className="tool-inventory-row" key={tool.id}>
+        <div className="tool-inventory-icon"><Command size={15}/></div>
+        <div className="tool-inventory-copy"><strong>{tool.id}</strong><span>{categoryLabel(tool.category)}{tool.executable?" · "+tool.executable:""}</span></div>
+        <div className="tool-inventory-version">{tool.version||"Versión no disponible"}</div>
+        <span className={tool.status==="available"?"status-pill":tool.status==="version_unavailable"?"tool-unknown":"offline-label"}>{tool.status==="available"?"DISPONIBLE":tool.status==="version_unavailable"?"SIN VERSIÓN":"NO INSTALADO"}</span>
+      </div>)}</div>
+      <div className="tool-section-head"><div><h3>Gestores de paquetes</h3><p>Adaptadores encontrados en el host, sin instalar ni actualizar paquetes.</p></div></div>
       {inventory.managers.length?inventory.managers.map(manager=><div className="security-row" key={manager.id}><Boxes size={16}/><span>{manager.id}</span><b>{manager.family}</b></div>):<div className="empty-state">No se detectaron gestores compatibles.</div>}
-      <div className="notice"><ShieldCheck size={16}/><span>Este inventario es de solo lectura. Instalar o eliminar herramientas requiere una operación explícita y confirmación del operador. La disponibilidad detectada en Termux no implica que esa herramienta esté empaquetada dentro de la futura APK independiente.</span></div>
+      <div className="notice"><ShieldCheck size={16}/><span>Auditoría de solo lectura: no instala, elimina ni actualiza. Los sondeos usan el catálogo fijo de UMA, sin shell y con límite de tiempo. La disponibilidad en Termux no significa que el binario esté empaquetado en la APK independiente. PTY Windows sigue pendiente de ConPTY.</span></div>
     </>}
   </section>;
 }
