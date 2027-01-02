@@ -88,7 +88,7 @@ Se añadió `uma_package_audit.py`, la suite `test_uma_package_audit.py` y el en
 - La matriz CI incorpora pruebas dedicadas; Agent Bridge run `53243908763`, Operations Studio run `53243531226` y Android run `53243908743` completaron SUCCESS, incluido smoke test PTY en emulador. La prueba física en Samsung sigue pendiente.
 
 
-## Evaluación de restricciones de versión — en validación
+## Evaluación de restricciones de versión — matriz Python y web aprobadas; Android en validación
 
 Se añadió `uma_version_constraints.py` para comparar versiones candidatas de metadatos y versiones instaladas frente a restricciones Debian y RPM-like. El resolvedor descarta alternativas cuyo metadato local confirma una versión incompatible. La auditoría instalada devuelve resultados `satisfied`, `unsatisfied`, `missing` o `unknown`.
 
