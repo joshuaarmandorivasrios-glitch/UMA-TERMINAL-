@@ -52,7 +52,8 @@ class PackageAuditTests(unittest.TestCase):
                     "version": "1.0", "reason": "fixture"}
         result = audit_package_dependencies("apt", "app", resolver_fn=self.graph,
                                             installed_query_fn=query)
-        self.assertEqual(result["installed_count"], 2)
+        self.assertEqual(result["installed_count"], 1)
+        self.assertEqual(result["conflict_checks"][0]["package"], "oldlib")
         self.assertEqual(result["missing_packages"], ["lib"])
         self.assertEqual(result["declared_conflicts_installed"][0]["conflicts_with"], "oldlib")
         self.assertFalse(result["execution_enabled"])
