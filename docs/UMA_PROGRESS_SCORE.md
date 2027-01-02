@@ -24,7 +24,7 @@
 | 5. Agentes | 45% | Registro y adaptadores separados; autenticación/sesiones reales con proveedores aún no cerradas. |
 | 6. Motor de trabajos | 65% | Cola, límites, aprobaciones, cancelación/reanudación y eventos; falta validación física integrada. |
 | 7. Seguridad y backups | 60% | Auditoría, backups verificables, restauración aprobada, salud de almacenamiento, bloqueo portable y vista previa de retención; limpieza real sigue deshabilitada. |
-| 8. MCP e integraciones | 55% | MCP local, inventario versionado, perfiles, compatibilidad de gestores y planificador local dry-run con API/UI; falta cliente MCP oficial, emparejamiento remoto seguro y ejecución de paquetes aprobada. |
+| 8. MCP e integraciones | 56% | MCP local, inventario versionado, perfiles, compatibilidad de gestores y planificador local dry-run con API/UI; falta cliente MCP oficial, emparejamiento remoto seguro y ejecución de paquetes aprobada. |
 | 9. Automatizaciones | 45% | Scheduler local y motor de trabajos; falta completar UI, disparadores y notificaciones. |
 | 10. Plataforma final | 38% | APK Android preview más reciente compilado, artefacto subido y smoke test PTY de emulador aprobado; falta aceptación física en Samsung y escritorio Linux/Windows. |
 
@@ -123,3 +123,13 @@ El smoke test PTY del APK `53243908743` finalizó SUCCESS; por ello el bloque 10
 ## Siguiente ampliación del resolvedor — 02-01-2027
 
 Se está implementando evaluación de calificadores Debian de arquitectura, comparación de arquitectura declarada del candidato y reporte explícito de condiciones de perfil de compilación desconocidas. Esta ampliación todavía no se contabiliza en el porcentaje. Espera CI completo (matriz Python, web y APK/smoke PTY); la aceptación física en Samsung permanece pendiente.
+
+
+## Evaluación de arquitectura y perfiles del resolvedor — validada — 01-01-2027
+
+- Commit: `350e42ff1c1af1b2ce07817494e77905006e97bb`.
+- Agent Bridge Tests run `53254775572`: **SUCCESS** en Python 3.9, 3.11 y 3.14.
+- Android Debug APK run `53254775577`: **SUCCESS**; build de Operations Studio Android, APK, verificación, artefacto y smoke test PTY nativo en emulador aprobados.
+- La modificación de este commit fue solo del resolvedor; no cambió API ni UI. No hubo workflow web independiente para este SHA; el build Android compiló Operations Studio correctamente.
+- El bloque 8 sube de 55% a **56%**. El indicador global pasa de 58.8% a **58.9%**: (80 + 75 + 70 + 55 + 45 + 65 + 60 + 56 + 45 + 38) / 10 = **58.9%**.
+- La evidencia es de CI y emulador. La instalación y aceptación física en Samsung SM-G781U continúan pendientes. La ejecución de paquetes sigue deshabilitada; el planificador permanece en dry-run.
