@@ -6,6 +6,7 @@ Solo resuelve nombres/relaciones que puede interpretar con seguridad.
 from __future__ import annotations
 
 import re
+import platform
 from collections import deque
 
 from uma_package_metadata import query_package_metadata, PackageMetadataError
@@ -47,24 +48,55 @@ def _split_top_level(value: str, separator: str) -> list[str]:
     return parts
 
 
-def _atom(value: str, *, debian: bool) -> dict | None:
+def _normalize_debian_architecture(value: str | None) -> str:
+    aliases = {"x86_64": "amd64", "i686": "i386", "aarch64": "arm64",
+               "armv7l": "armhf"}
+    raw = (value or "").strip().lower()
+    return aliases.get(raw, raw)
+
+
+def _architecture_condition(tokens: str | None, host_architecture: str | None) -> str:
+    if not tokens:
+        return "not_required"
+    host = _normalize_debian_architecture(host_architecture)
+    if not host:
+        return "unknown"
+    values = tokens.split()
+    positive = [item for item in values if not item.startswith("!")]
+    negative = [item[1:] for item in values if item.startswith("!")]
+    if any(item in ("any", "all") for item in positive) or host in positive:
+        return "satisfied"
+    if host in negative:
+        return "excluded"
+    if positive and all("*" not in item for item in positive):
+        return "excluded"
+    return "unknown"
+
+
+def _atom(value: str, *, debian: bool, host_architecture: str | None = None) -> dict | None:
     item = value.strip()
-    # Do not silently ignore architecture/profile conditions we cannot evaluate.
-    if ("[" in item and "]" in item) or ("<" in item and ">" in item):
-        return None
     if debian:
         match = _DEBIAN_ATOM.fullmatch(item)
         if not match:
             return None
-        return {"name": match.group(1), "constraint": (
-            (match.group(2) or "") + (" " + match.group(3).strip() if match.group(3) else "")
-        ).strip() or None}
+        name, arch_tokens, profile_tokens, operator, version = match.groups()
+        arch_status = _architecture_condition(arch_tokens, host_architecture)
+        return {
+            "name": name,
+            "constraint": ((operator or "") + (" " + version.strip() if version else "")).strip() or None,
+            "architecture_condition": arch_tokens,
+            "architecture_status": arch_status,
+            "profile_condition": profile_tokens,
+            "profile_status": "unknown" if profile_tokens else "not_required",
+        }
     match = _SIMPLE_ATOM.fullmatch(item)
     if not match:
         return None
     name, operator, version = match.groups()
     constraint = ((operator or "") + (version or "")).strip() or None
-    return {"name": name, "constraint": constraint}
+    return {"name": name, "constraint": constraint,
+            "architecture_condition": None, "architecture_status": "not_required",
+            "profile_condition": None, "profile_status": "not_required"}
 
 
 def _parse_debian_stanzas(raw: str) -> list[dict]:
@@ -99,7 +131,7 @@ def _parse_fields(raw: str) -> dict:
     return fields
 
 
-def _dependency_groups(value: str, *, debian: bool, whitespace: bool = False):
+def _dependency_groups(value: str, *, debian: bool, whitespace: bool = False, host_architecture: str | None = None):
     groups, warnings = [], []
     if value.strip().lower() in ("", "none", "(none)"):
         return [], []
@@ -108,8 +140,8 @@ def _dependency_groups(value: str, *, debian: bool, whitespace: bool = False):
         alternatives_raw = _split_top_level(chunk, "|")
         alternatives = []
         for raw_atom in alternatives_raw:
-            parsed = _atom(raw_atom, debian=debian)
-            if parsed:
+            parsed = _atom(raw_atom, debian=debian, host_architecture=host_architecture)
+            if parsed and parsed.get("architecture_status") != "excluded":
                 alternatives.append(parsed)
             else:
                 warnings.append("Relación no interpretada: " + raw_atom[:100])
@@ -130,7 +162,7 @@ def _first_field(fields: dict, key: str, default=None):
     return values[0] if values else default
 
 
-def parse_package_metadata(manager_id: str, raw: str, requested: str) -> dict:
+def parse_package_metadata(manager_id: str, raw: str, requested: str, *, architecture: str | None = None) -> dict:
     """Normalize only well-known fields; unknown syntax is reported, never guessed."""
     if not isinstance(raw, str) or len(raw) > 48 * 1024:
         raise PackageResolutionError("Metadatos fuera del límite permitido")
@@ -180,7 +212,7 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str) -> dict:
     for key in dependency_fields:
         for value in _field_values(fields, key):
             groups, issues = _dependency_groups(value, debian=debian,
-                                                whitespace=(manager_id == "pacman"))
+                                                whitespace=(manager_id == "pacman"), host_architecture=architecture or platform.machine())
             dependencies.extend(groups)
             warnings.extend(issues)
     for key in optional_fields:
@@ -228,13 +260,14 @@ def _cycles(nodes: dict, edges: list) -> list:
     return found
 
 
-def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None) -> dict:
+def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None, architecture: str | None = None) -> dict:
     """Resolve a bounded local-cache graph; no version solver or package executor is implied."""
     if not isinstance(package, str) or not _PACKAGE.fullmatch(package) or ".." in package:
         raise PackageResolutionError("Identificador de paquete no válido")
     if manager_id not in ("pkg", "apt", "pacman", "dnf", "yum", "zypper", "apk"):
         raise PackageResolutionError("Gestor no admitido para resolver dependencias")
     lookup = query_fn or query_package_metadata
+    host_architecture = architecture or platform.machine()
     cache, nodes, edges, unresolved, warnings = {}, {}, [], [], []
     queries = 0
 
@@ -272,7 +305,7 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
         if not result or result.get("status") != "found":
             unresolved.append({"package": current, "reason": "Metadatos no disponibles en la caché local."})
             continue
-        parsed = parse_package_metadata(manager_id, result.get("output", ""), current)
+        parsed = parse_package_metadata(manager_id, result.get("output", ""), current, architecture=host_architecture)
         if parsed["status"] != "parsed":
             unresolved.append({"package": current, "reason": "Formato de metadatos no compatible."})
             warnings.extend(parsed.get("warnings", []))
@@ -302,11 +335,16 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
                 candidate_result = fetch(candidate_name)
                 if candidate_result and candidate_result.get("status") == "found":
                     candidate_metadata = parse_package_metadata(
-                        manager_id, candidate_result.get("output", ""), candidate_name)
+                        manager_id, candidate_result.get("output", ""), candidate_name, architecture=host_architecture)
                     constraint_result = evaluate_version_constraint(
                         manager_id,
                         candidate_metadata.get("version") if candidate_metadata.get("status") == "parsed" else None,
                         candidate.get("constraint"))
+                    package_arch = _normalize_debian_architecture(candidate_metadata.get("architecture"))
+                    host_arch = _normalize_debian_architecture(host_architecture)
+                    if package_arch and package_arch not in ("all", "any") and host_arch and package_arch != host_arch:
+                        warnings.append("Alternativa descartada por arquitectura incompatible: " + candidate_name)
+                        continue
                     if constraint_result.get("status") == "unsatisfied":
                         warnings.append("Alternativa descartada por versión incompatible: " + candidate_name)
                         continue
@@ -328,7 +366,9 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
                               "version_constraint": selected.get("constraint"),
                               "constraint_evaluated": constraint_result.get("evaluated", False),
                               "constraint_status": constraint_result.get("status", "unknown"),
-                              "candidate_version": constraint_result.get("actual_version")})
+                              "candidate_version": constraint_result.get("actual_version"),
+                              "architecture_status": selected.get("architecture_status", "not_required"),
+                              "profile_status": selected.get("profile_status", "not_required")})
         for optional_group in parsed["optional_dependencies"]:
             if optional_group:
                 warnings.append("Dependencia opcional no recorrida: " +
