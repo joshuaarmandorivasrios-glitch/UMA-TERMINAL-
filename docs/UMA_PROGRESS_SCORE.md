@@ -1,7 +1,7 @@
 # UMA — Indicador acumulado de progreso
 
 **Rama:** `feat/uma-complete-dev-terminal-v1`  
-**Corte:** 2027-01-02  
+**Corte:** 2027-01-01  
 **Indicador:** cobertura estimada de hitos de la hoja de ruta; no equivale a calidad total, aceptación final ni disponibilidad comercial.
 
 ## Método fijo
