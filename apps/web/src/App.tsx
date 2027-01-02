@@ -888,7 +888,7 @@ class ErrorBoundary extends Component<{children:ReactNode},ErrorBoundaryState> {
 
 type ToolItem = {id:string;category:string;installed:boolean;status:"available"|"missing"|"version_unavailable";executable:string|null;version:string|null};
 type ToolProfile = {id:string;description:string;ready:boolean;required_count:number;optional_count:number;missing_required:string[];missing_optional:string[]};
-type ToolInventory = {schema_version:number;platform:{platform_id:string;status:string;pty_backend:string|null;windows_conpty_ready?:boolean};architecture:string;python_version:string;runtime_environment:string;tools:ToolItem[];profiles:ToolProfile[];managers:{id:string;family:string}[];mutations_enabled:boolean;source:string;probe_policy:{timeout_seconds:number;shell:boolean;catalog_only:boolean}};
+type ToolInventory = {schema_version:number;platform:{platform_id:string;status:string;pty_backend:string|null;windows_conpty_ready?:boolean};architecture:string;python_version:string;runtime_environment:string;tools:ToolItem[];profiles:ToolProfile[];managers:{id:string;family:string}[];mutations_enabled:boolean;source:string;probe_policy:{timeout_seconds:number;max_parallel_probes:number;shell:boolean;catalog_only:boolean}};
 function ToolsPanel() {
   const [inventory,setInventory] = useState<ToolInventory|null>(null);
   const [loading,setLoading] = useState(true);
