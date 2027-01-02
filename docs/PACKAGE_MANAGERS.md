@@ -29,3 +29,8 @@ En Termux, por ejemplo, `nodejs` y `python` se instalan desde los repositorios d
 ## Filosofía
 
 El objetivo es ofrecer una terminal de desarrollo multiplataforma basada en las herramientas reales del host, con detección explícita y sin afirmar compatibilidad que no haya sido probada. No existe una promesa de ejecutar literalmente cualquier comando en cualquier sistema operativo.
+
+
+## Separación entre inventario y gestor
+
+El inventario de herramientas de Operations Studio es una consulta independiente y de solo lectura. Detectar `pkg`, `apt`, `winget` u otro gestor no autoriza a instalar, quitar o actualizar paquetes. La versión del ejecutable y la preparación de perfiles se consultan con sondeos acotados; cualquier modificación continúa siendo una acción explícita del operador mediante CLI y confirmación.
