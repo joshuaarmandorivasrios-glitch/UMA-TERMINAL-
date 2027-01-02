@@ -388,3 +388,11 @@ La auditoría de dependencias instaladas quedó validada en CI: Agent Bridge run
 
 
 La matriz Agent Bridge run `53246970412` terminó SUCCESS en Python 3.9/3.11/3.14; Operations Studio run `53246680410` terminó SUCCESS. Android run `53246970356` compiló y subió el APK; el smoke test PTY del emulador sigue en ejecución. No se contabiliza aún este incremento.
+
+
+## Evaluación de restricciones de versión — validada en CI
+
+- Agent Bridge Tests `53246970412`: SUCCESS en Python 3.9/3.11/3.14.
+- Operations Studio Checks `53246680410`: SUCCESS.
+- Android Debug APK `53246970356`: SUCCESS; build, verificación, artefacto y smoke test PTY de emulador completados.
+- Se contabiliza el hito: bloque 8 = 55%; global = 58.8%. Samsung físico continúa pendiente.
