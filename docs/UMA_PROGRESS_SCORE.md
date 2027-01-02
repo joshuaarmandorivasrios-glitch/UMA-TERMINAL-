@@ -54,3 +54,8 @@ El bloque 8 subió de 45% a 50% por el inventario local v2 con versiones sanitiz
 ## Integración en validación — planificador de paquetes — 01-01-2027
 
 El planificador de operaciones de paquetes ya tiene implementación inicial en el código y Operations Studio, con endpoint local de solo vista previa, checks previos, huella SHA-256, validación del identificador y ejecución permanentemente deshabilitada. La matriz Agent Bridge y el build web pasaron CI; por eso el bloque 8 aumenta dos puntos. El APK actualizado sigue pendiente de CI. El run Android anterior `53229477669` fue cancelado antes del paso de smoke test PTY, no es evidencia de un fallo funcional del PTY.
+
+
+## Capa de metadatos locales — validación en curso — 02-01-2027
+
+La consulta de metadatos cache-only ya está integrada en módulo, API, interfaz y workflow de pruebas. Agent Bridge Tests run `53238137188` terminó **SUCCESS** en Python 3.9, 3.11 y 3.14; Operations Studio Checks run `53238253803` terminó **SUCCESS**. El APK Android run `53238253832` todavía está en build/emulador en el momento de esta actualización. Por rigor, el indicador global permanece en **58.4%** hasta confirmar la ejecución Android de esta integración; tampoco equivale a validación física en Samsung.
