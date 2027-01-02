@@ -50,7 +50,7 @@ El panel Herramientas puede generar una vista previa de instalación o eliminaci
 
 Se añadió `uma_package_metadata.py` y la API local `GET /api/packages/metadata?manager=...&package=...&detail=0|1`.
 
-- Adaptadores de consulta local: Termux/pkg y apt mediante `apt-cache`; pacman mediante su base sync local; dnf con `--cacheonly`; apk mediante su índice local; zypper con `--no-refresh`.
+- Adaptadores de consulta local: Termux/pkg y apt mediante `apt-cache`; pacman mediante su base sync local; dnf/yum con consultas de caché (`dnf repoquery --cacheonly` / `yum --cacheonly info`); apk mediante su índice local; zypper con `--no-refresh`.
 - No se ejecuta `update`, `refresh`, `upgrade`, descarga ni instalación. Gestores sin un adaptador local verificado responden `unsupported`; no se intenta consultar Internet.
 - El identificador de paquete se valida con una expresión conservadora; los argumentos son fijos, `shell=False`, entrada estándar cerrada y timeout máximo de 5 segundos (2.5 por defecto).
 - La salida se limita a 48 KiB, 80 líneas y 500 caracteres por línea. El texto del repositorio se trata como dato no confiable.
