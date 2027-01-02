@@ -49,3 +49,8 @@ El bloque 8 subió de 45% a 50% por el inventario local v2 con versiones sanitiz
 - Instalar y validar la APK físicamente en Samsung.
 - Cerrar las limitaciones de cada bloque antes de declarar UMA terminada.
 - La rama `main` permanece intacta; no se ha fusionado ni desplegado una release.
+
+
+## Integración en validación — planificador de paquetes — 01-01-2027
+
+El planificador de operaciones de paquetes ya tiene implementación inicial en el código y Operations Studio, con endpoint local de solo vista previa, checks previos, huella SHA-256, validación del identificador y ejecución permanentemente deshabilitada. No se incrementa todavía la puntuación global: falta la matriz Agent Bridge que incluye los nuevos tests de API/planificador y la prueba del APK más reciente. El run Android anterior `53229477669` fue cancelado antes del paso de smoke test PTY, no es evidencia de un fallo funcional del PTY.
