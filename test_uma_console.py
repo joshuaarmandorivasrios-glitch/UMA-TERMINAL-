@@ -788,5 +788,43 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("no está detectado", json.loads(raw)["error"])
 
+    def test_package_dependency_resolver_api_is_local_and_bounded(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        manager = Manager("apt", "/usr/bin/apt", "debian",
+                          ("install", "{name}"), ("remove", "{name}"),
+                          ("search", "{name}"), ("update",), ("upgrade",), ("list",))
+        result = {"schema_version": 1, "status": "partial", "manager": "apt",
+                  "root": "python3", "nodes": [{"name": "python3"}],
+                  "edges": [], "unresolved": [], "cycles": [],
+                  "network_access": False, "execution_enabled": False, "dry_run": True}
+        with patch("uma_console.detect_managers", return_value=[manager]), \
+             patch("uma_console.resolve_package_dependencies", return_value=result) as resolve:
+            status, raw = self.request("/api/packages/resolve", "POST", headers,
+                                       {"manager": "apt", "package": "python3"})
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        self.assertFalse(json.loads(raw)["execution_enabled"])
+        resolve.assert_called_once_with("apt", "python3")
+
+    def test_package_dependency_resolver_api_rejects_cross_origin(self):
+        manager = Manager("apt", "/usr/bin/apt", "debian",
+                          ("install", "{name}"), ("remove", "{name}"),
+                          ("search", "{name}"), ("update",), ("upgrade",), ("list",))
+        with patch("uma_console.detect_managers", return_value=[manager]), \
+             patch("uma_console.resolve_package_dependencies") as resolve:
+            status, raw = self.request("/api/packages/resolve", "POST",
+                                       {"Origin": "http://evil.example", "Content-Type": "application/json"},
+                                       {"manager": "apt", "package": "python3"})
+        self.assertEqual(status, 403)
+        resolve.assert_not_called()
+
+    def test_package_dependency_resolver_api_rejects_undetected_manager(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        with patch("uma_console.detect_managers", return_value=[]), \
+             patch("uma_console.resolve_package_dependencies") as resolve:
+            status, raw = self.request("/api/packages/resolve", "POST", headers,
+                                       {"manager": "apt", "package": "python3"})
+        self.assertEqual(status, 400)
+        resolve.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
