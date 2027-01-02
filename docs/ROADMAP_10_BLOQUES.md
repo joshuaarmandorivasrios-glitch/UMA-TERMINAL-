@@ -299,3 +299,12 @@ La cobertura estimada de la hoja de ruta se registra en `docs/UMA_PROGRESS_SCORE
 - API local `GET /api/tools`, esquema v2; Operations Studio presenta resumen, perfiles, herramientas y gestores.
 - No se ejecutan operaciones de instalación/actualización/eliminación. NOVA permanece independiente.
 - Agent Bridge Tests run `53226579866` pasó en Python 3.9/3.11/3.14; Operations Studio Checks run `53226602663` pasó en el commit `295533ae65d79ec9740c3c4c9135888d5eeca12c`. Android Debug APK run `53226602687` compiló y subió el artefacto; su smoke test PTY de emulador sigue en ejecución. La prueba física en Samsung permanece pendiente.
+
+
+## Compatibilidad de gestores por sistema y arquitectura — implementación inicial — 01-01-2027
+
+- Se añadió `uma_package_policy.py` para normalizar arquitecturas comunes y evaluar gestores conocidos contra el sistema anfitrión: Termux/pkg, Linux, Windows y Homebrew en Linux/macOS.
+- La API local `GET /api/tools` incorpora `manager_compatibility`; Operations Studio muestra el resultado y explica por qué un gestor requiere revisión.
+- La política es de solo lectura. No ejecuta búsquedas ni instala, actualiza o elimina paquetes. Marca explícitamente que la validación del repositorio no se realizó; compatibilidad del host no equivale a disponibilidad de un paquete.
+- Se añadieron pruebas unitarias de alias de arquitectura, separación Android/Termux, gestores Windows/Linux, Homebrew, arquitecturas desconocidas y API de solo lectura.
+- La nueva integración queda pendiente de CI Python y build web antes de aumentar el indicador de progreso. La validación en Samsung físico sigue pendiente.
