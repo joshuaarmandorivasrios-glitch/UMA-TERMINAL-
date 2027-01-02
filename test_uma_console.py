@@ -15,6 +15,7 @@ from uma_terminal import TerminalManager
 from uma_projects import ProjectRegistry, ProjectError
 from uma_diagnostics import DiagnosticStore
 from uma_agents import AgentRegistry
+from uma_packages import Manager
 
 
 class FakeBridge:
@@ -436,6 +437,46 @@ class ConsoleTests(unittest.TestCase):
         self.bridge.get = lambda path: (_ for _ in ()).throw(RuntimeError("offline"))
         status, raw = self.request("/api/telemetry")
         self.assertEqual(status, 200, raw.decode("utf-8"))
+
+    def test_package_plan_api_returns_dry_run_without_executing(self):
+        manager = Manager(
+            "apt", "/usr/bin/apt", "debian",
+            ("install", "{name}"), ("remove", "{name}"), ("search", "{name}"),
+            ("update",), ("upgrade",), ("list", "--installed"),
+        )
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        with patch("uma_console.detect_managers", return_value=[manager]), \
+             patch("uma_package_plan._executable_available", return_value=True), \
+             patch("uma_packages.run_command") as run:
+            status, raw = self.request(
+                "/api/packages/plan", "POST", headers,
+                {"manager": "apt", "action": "install", "package": "git"},
+            )
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        plan = json.loads(raw)
+        self.assertEqual(plan["status"], "review_required")
+        self.assertTrue(plan["dry_run"])
+        self.assertFalse(plan["execution_enabled"])
+        self.assertTrue(plan["approval_required"])
+        self.assertEqual(plan["command_argv"], ["apt", "install", "git"])
+        run.assert_not_called()
+
+    def test_package_plan_api_rejects_cross_origin(self):
+        status, _ = self.request(
+            "/api/packages/plan", "POST",
+            {"Origin": "https://attacker.example", "Content-Type": "application/json"},
+            {"manager": "apt", "action": "install", "package": "git"},
+        )
+        self.assertEqual(status, 403)
+
+    def test_package_plan_api_rejects_unavailable_manager(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        with patch("uma_console.detect_managers", return_value=[]):
+            status, raw = self.request(
+                "/api/packages/plan", "POST", headers,
+                {"manager": "apt", "action": "install", "package": "git"},
+            )
+        self.assertEqual(status, 400, raw.decode("utf-8"))
 
     def test_tool_inventory_api_is_read_only_and_does_not_expose_host_paths(self):
         status, raw = self.request("/api/tools")
