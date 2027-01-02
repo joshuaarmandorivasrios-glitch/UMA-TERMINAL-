@@ -34,6 +34,7 @@ from uma_packages import detect_managers
 from uma_package_policy import assess_detected_managers
 from uma_package_plan import plan_package_operation
 from uma_package_metadata import query_package_metadata, PackageMetadataError
+from uma_package_resolver import resolve_package_dependencies, PackageResolutionError
 from uma_packages import PackageError
 
 
@@ -596,7 +597,7 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             parsed = urllib.parse.urlsplit(self.path)
             cancel_match = re.fullmatch(r"/api/jobs/([a-f0-9]{24})/cancel", parsed.path)
             if (parsed.path.startswith("/api/terminal/") or parsed.path == "/api/projects/active"
-                    or parsed.path in ("/api/diagnostics/report", "/api/packages/plan") or parsed.path in ("/api/workspace/write", "/api/workspace/create", "/api/workspace/restore")
+                    or parsed.path in ("/api/diagnostics/report", "/api/packages/plan", "/api/packages/resolve") or parsed.path in ("/api/workspace/write", "/api/workspace/create", "/api/workspace/restore")
                     or cancel_match):
                 origin = self.headers.get("Origin", "")
                 host = self.headers.get("Host", "")
@@ -638,6 +639,20 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
                         except PackageError as exc:
                             return self._json(400, {"error": str(exc)})
                         return self._json(200, plan)
+                    if parsed.path == "/api/packages/resolve":
+                        manager_id = data.get("manager")
+                        package = data.get("package")
+                        if (not isinstance(manager_id, str) or len(manager_id) > 32
+                                or not isinstance(package, str) or len(package) > 160):
+                            return self._json(400, {"error": "Datos del resolvedor de paquetes no válidos"})
+                        manager = next((item for item in detect_managers() if item.id == manager_id), None)
+                        if manager is None:
+                            return self._json(400, {"error": "El gestor solicitado no está detectado en este host"})
+                        try:
+                            result = resolve_package_dependencies(manager_id, package)
+                        except PackageResolutionError as exc:
+                            return self._json(400, {"error": str(exc)})
+                        return self._json(200, result)
                     if parsed.path == "/api/projects/active":
                         if projects is None:
                             return self._json(503, {"error": "Registro de proyectos no disponible"})
