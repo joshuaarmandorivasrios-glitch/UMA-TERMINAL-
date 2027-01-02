@@ -259,3 +259,42 @@
   flex-basis: 100%;
   margin: 0;
 }
+
+
+/* Inventario inteligente de herramientas y preparación de perfiles */
+.tool-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 10px}
+.tool-section-head h3{font:600 12px 'Space Grotesk';color:#e4f4ef;margin:0 0 4px}
+.tool-section-head p{font-size:9px;color:#819da0;margin:0}
+.tool-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tool-profile-card{min-width:0;padding:13px;border:1px solid var(--line);background:linear-gradient(145deg,#132c33,#102229);border-radius:10px;display:grid;gap:8px}
+.tool-profile-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tool-profile-head>strong{font:600 10px 'DM Mono';letter-spacing:.7px;color:#dff5ef}
+.tool-profile-card>p{margin:0;color:#88a5a5;font-size:9px;line-height:1.5;min-height:28px}
+.tool-profile-meta{display:flex;gap:12px;flex-wrap:wrap;color:#6f9293;font:8px 'DM Mono'}
+.tool-missing,.tool-optional{font-size:8px;line-height:1.5;padding:7px 8px;border-radius:6px;overflow-wrap:anywhere}
+.tool-missing{background:#482b2c66;color:#e6a9a6;border:1px solid #8b4e4c44}
+.tool-optional{background:#453a2866;color:#d7bc8c;border:1px solid #94764a33}
+.tool-missing b,.tool-optional b{font-weight:600}
+.tool-ready{display:flex;align-items:center;gap:6px;color:#79d8b2;font-size:8px}
+.tool-inventory-list{display:grid;border-top:1px solid var(--line)}
+.tool-inventory-row{display:grid;grid-template-columns:30px minmax(100px,.7fr) minmax(130px,1fr) auto auto;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.tool-inventory-icon{width:27px;height:27px;display:grid;place-items:center;border-radius:8px;background:#5bcfbd1b;color:#78dfd0}
+.tool-inventory-copy{display:grid;gap:3px;min-width:0}
+.tool-inventory-copy strong{font:600 9px 'DM Mono';color:#d7ebe5}
+.tool-inventory-copy span{font-size:8px;color:#78999a}
+.tool-inventory-version{min-width:0;overflow-wrap:anywhere;color:#9bb9b5;font:8px 'DM Mono'}
+.tool-unknown{font:8px 'DM Mono';color:#e3bf7e;border:1px solid #a17a3c55;border-radius:6px;padding:4px 7px;white-space:nowrap}
+@media(max-width:760px){
+ .tool-profile-grid{grid-template-columns:1fr}
+ .tool-section-head{align-items:flex-start}
+ .tool-section-head p{line-height:1.5}
+ .tool-inventory-row{grid-template-columns:27px minmax(0,1fr) auto;gap:7px}
+ .tool-inventory-version{grid-column:2/4;grid-row:2;padding-bottom:4px}
+ .tool-inventory-row>.status-pill,.tool-inventory-row>.offline-label,.tool-inventory-row>.tool-unknown{grid-column:3;grid-row:1}
+}
+@media(max-width:390px){
+ .tool-inventory-row{grid-template-columns:25px minmax(0,1fr) auto;gap:6px}
+ .tool-inventory-copy strong{font-size:8px}
+ .tool-inventory-version{font-size:7px}
+ .tool-inventory-row>.status-pill,.tool-inventory-row>.offline-label,.tool-inventory-row>.tool-unknown{font-size:6px;padding:4px 5px}
+}
