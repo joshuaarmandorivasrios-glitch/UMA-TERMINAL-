@@ -1,37 +1,140 @@
-"""Inventario local de herramientas disponibles para UMA.
+"""Inventario local, privado y de solo lectura de herramientas de UMA.
 
-Solo detecta ejecutables y gestores presentes. No instala, actualiza ni ejecuta
-herramientas; tampoco expone rutas absolutas al navegador.
+Solo consulta ejecutables conocidos y sus versiones con argumentos fijos,
+sin shell y con timeout corto. Nunca devuelve rutas absolutas ni modifica
+paquetes o configuración del host.
 """
 from __future__ import annotations
 
+import ntpath
 import os
-import shutil
-from pathlib import Path
+import platform
+import re
+import sys
 
-from uma_devtools import TOOLS
+from uma_devtools import PROFILES, TOOLS, inspect_tool
 from uma_packages import detect_managers
 from uma_platform import capabilities_dict
 
 
-def collect_tool_inventory(which=shutil.which, manager_detector=detect_managers):
+TOOL_CATEGORIES = {
+    "python": "runtime", "node": "runtime", "java": "runtime", "rustc": "runtime",
+    "pip": "package", "npm": "package", "cargo": "package",
+    "git": "version_control", "gh": "version_control",
+    "clang": "native_build", "make": "native_build", "cmake": "native_build",
+    "pkg-config": "native_build", "adb": "android",
+}
+
+
+def _safe_basename(value):
+    if not isinstance(value, str) or not value:
+        return None
+    # ntpath handles both Windows and POSIX separators on every host.
+    name = ntpath.basename(value.replace("/", "\\"))
+    return name[:80] or None
+
+
+def _safe_version(value):
+    if not isinstance(value, str):
+        return None
+    line = value.splitlines()[0].strip() if value.splitlines() else ""
+    line = re.sub(r"(?i)\\s+from\\s+.*$", "", line)
+    line = re.sub(r"(?:[A-Za-z]:\\\\|/)[^\\s]+", "<ruta>", line)
+    line = "".join(ch for ch in line if ch.isprintable())
+    line = re.sub(r"\\s+", " ", line).strip()
+    return line[:120] or None
+
+
+def _runtime_environment(platform_id):
+    prefix = os.environ.get("PREFIX", "")
+    if "com.termux" in prefix or os.environ.get("TERMUX_VERSION"):
+        return "termux"
+    if platform_id == "android-termux" or sys.platform.startswith("android") or os.environ.get("ANDROID_ROOT"):
+        return "android"
+    if platform_id == "windows":
+        return "windows"
+    if platform_id == "posix":
+        return "linux_or_unix"
+    return "unknown"
+
+
+def collect_tool_inventory(
+    which=None,
+    manager_detector=detect_managers,
+    inspector=inspect_tool,
+    platform_info=capabilities_dict,
+    machine=platform.machine,
+    python_version=platform.python_version,
+):
+    """Return a bounded inventory with no absolute paths or mutating actions."""
+    import shutil
+
+    resolve = which or shutil.which
+    platform_data = platform_info() or {}
+    platform_id = str(platform_data.get("platform_id", "unknown"))[:48]
     tools = []
+    installed_by_id = {}
+
     for tool_id, tool in TOOLS.items():
-        executable = next((candidate for candidate in tool.candidates if which(candidate)), None)
+        detected = next((resolve(candidate) for candidate in tool.candidates if resolve(candidate)), None)
+        try:
+            details = inspector(tool_id, which=resolve, timeout=1.5) if detected else {
+                "id": tool_id, "installed": False, "executable": None, "version": None,
+            }
+        except Exception:
+            details = {"id": tool_id, "installed": True, "executable": None, "version": None}
+
+        installed = bool(details.get("installed")) if detected else False
+        version = _safe_version(details.get("version")) if installed else None
+        executable = _safe_basename(details.get("executable") or detected) if installed else None
+        status = "missing" if not installed else ("available" if version else "version_unavailable")
+        installed_by_id[tool_id] = installed
         tools.append({
             "id": tool_id,
-            "installed": executable is not None,
-            "executable": Path(executable).name if executable else None,
+            "category": TOOL_CATEGORIES.get(tool_id, "other"),
+            "installed": installed,
+            "status": status,
+            "executable": executable,
+            "version": version,
         })
-    managers = [
-        {"id": item.id, "family": item.family}
-        for item in manager_detector()
-    ]
+
+    profiles = []
+    for profile in PROFILES.values():
+        missing_required = [name for name in profile.required if not installed_by_id.get(name, False)]
+        missing_optional = [name for name in profile.optional if not installed_by_id.get(name, False)]
+        profiles.append({
+            "id": profile.id,
+            "description": profile.description[:180],
+            "ready": not missing_required,
+            "required_count": len(profile.required),
+            "optional_count": len(profile.optional),
+            "missing_required": missing_required,
+            "missing_optional": missing_optional,
+        })
+
+    managers = []
+    for item in manager_detector():
+        managers.append({"id": str(item.id)[:40], "family": str(item.family)[:40]})
+
+    try:
+        architecture = str(machine() or "unknown")[:40]
+    except Exception:
+        architecture = "unknown"
+    try:
+        py_version = str(python_version() or "unknown")[:40]
+    except Exception:
+        py_version = "unknown"
+
     return {
-        "platform": capabilities_dict(),
-        "architecture": os.uname().machine if hasattr(os, "uname") else "unknown",
+        "schema_version": 2,
+        "platform": platform_data,
+        "architecture": architecture,
+        "python_version": py_version,
+        "runtime_environment": _runtime_environment(platform_id),
         "tools": tools,
+        "profiles": profiles,
         "managers": managers,
         "mutations_enabled": False,
         "source": "local-host",
+        "probe_policy": {"timeout_seconds": 1.5, "shell": False, "catalog_only": True},
     }
