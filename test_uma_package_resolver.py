@@ -1,0 +1,95 @@
+import unittest
+
+from uma_package_resolver import (
+    PackageResolutionError, parse_package_metadata, resolve_package_dependencies,
+)
+
+
+class PackageMetadataParserTests(unittest.TestCase):
+    def test_parses_debian_dependencies_alternatives_and_constraints(self):
+        raw = """Package: app
+Version: 2.0
+Architecture: all
+Pre-Depends: libc6 (>= 2.30)
+Depends: python3 (>= 3.10), libssl3 | libssl1.1
+Recommends: git
+Conflicts: old-app
+"""
+        result = parse_package_metadata("apt", raw, "app")
+        self.assertEqual(result["status"], "parsed")
+        self.assertEqual(result["name"], "app")
+        self.assertEqual(result["version"], "2.0")
+        self.assertEqual([x["name"] for x in result["dependencies"][0]], ["libc6"])
+        self.assertEqual(result["dependencies"][0][0]["constraint"], ">= 2.30")
+        self.assertEqual([x["name"] for x in result["dependencies"][2]], ["libssl3", "libssl1.1"])
+        self.assertEqual(result["optional_dependencies"][0][0]["name"], "git")
+        self.assertEqual(result["conflicts"][0]["name"], "old-app")
+
+    def test_parses_pacman_fields(self):
+        raw = """Repository : extra
+Name : app
+Version : 1.2-1
+Architecture : x86_64
+Depends On : glibc>=2.30 zlib
+Optional Deps : git: for source control
+Conflicts With : old-app
+"""
+        result = parse_package_metadata("pacman", raw, "app")
+        self.assertEqual(result["name"], "app")
+        self.assertEqual(result["version"], "1.2-1")
+        self.assertEqual([x[0]["name"] for x in result["dependencies"]], ["glibc", "zlib"])
+        self.assertEqual(result["optional_dependencies"][0][0]["name"], "git")
+        self.assertEqual(result["conflicts"][0]["name"], "old-app")
+
+    def test_unknown_and_unsupported_formats_are_not_guessed(self):
+        self.assertEqual(parse_package_metadata("apk", "x", "x")["status"], "unsupported")
+        self.assertEqual(parse_package_metadata("apt", "garbage", "x")["status"], "unparsed")
+
+    def test_debian_continuation_lines_are_preserved(self):
+        raw = "Package: app\nDepends: one,\n two (>= 1)\n"
+        result = parse_package_metadata("apt", raw, "app")
+        self.assertEqual([g[0]["name"] for g in result["dependencies"]], ["one", "two"])
+
+
+class PackageDependencyResolverTests(unittest.TestCase):
+    def setUp(self):
+        self.metadata = {
+            "app": "Package: app\nVersion: 2\nDepends: liba (>= 1), libb | libb-alt\n",
+            "liba": "Package: liba\nVersion: 1.5\nDepends: libc\n",
+            "libb": "Package: libb\nVersion: 3\n",
+            "libb-alt": "Package: libb-alt\nVersion: 3\n",
+            "libc": "Package: libc\nVersion: 4\n",
+        }
+        self.calls = []
+    def lookup(self, manager, package, **kwargs):
+        self.calls.append((manager, package, kwargs))
+        raw = self.metadata.get(package)
+        return {"status": "found", "output": raw} if raw else {"status": "not_found", "output": ""}
+    def test_builds_bounded_graph_and_selects_first_available_alternative(self):
+        result = resolve_package_dependencies("apt", "app", query_fn=self.lookup)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual({n["name"] for n in result["nodes"]}, {"app", "liba", "libb", "libc"})
+        self.assertNotIn("libb-alt", {n["name"] for n in result["nodes"]})
+        self.assertIn({"from": "app", "to": "liba", "version_constraint": ">= 1",
+                       "constraint_evaluated": False}, result["edges"])
+        self.assertFalse(result["execution_enabled"])
+        self.assertFalse(result["network_access"])
+        self.assertLessEqual(result["queries"], result["limits"]["max_queries"])
+    def test_missing_dependency_is_reported(self):
+        result = resolve_package_dependencies("apt", "app", query_fn=lambda m,p,**k:
+            {"status": "found", "output": "Package: app\nDepends: absent-pkg\n"} if p == "app"
+            else {"status": "not_found", "output": ""})
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["unresolved"][0]["alternatives"], ["absent-pkg"])
+    def test_cycles_are_reported(self):
+        data = {"app":"Package: app\nDepends: liba\n", "liba":"Package: liba\nDepends: app\n"}
+        result = resolve_package_dependencies("apt", "app", query_fn=lambda m,p,**k:
+            {"status":"found","output":data[p]})
+        self.assertTrue(result["cycles"])
+    def test_invalid_package_is_rejected(self):
+        with self.assertRaises(PackageResolutionError):
+            resolve_package_dependencies("apt", "../etc", query_fn=self.lookup)
+
+
+if __name__ == "__main__":
+    unittest.main()
