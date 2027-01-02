@@ -26,14 +26,14 @@
 | 7. Seguridad y backups | 60% | Auditoría, backups verificables, restauración aprobada, salud de almacenamiento, bloqueo portable y vista previa de retención; limpieza real sigue deshabilitada. |
 | 8. MCP e integraciones | 50% | MCP local, catálogo de herramientas con versiones y perfiles de desarrollo, API/UI de solo lectura; falta cliente MCP oficial y emparejamiento remoto seguro. |
 | 9. Automatizaciones | 45% | Scheduler local y motor de trabajos; falta completar UI, disparadores y notificaciones. |
-| 10. Plataforma final | 36% | APK Android preview y smoke test PTY de emulador aprobado; falta aceptación física en Samsung y escritorio Linux/Windows. |
+| 10. Plataforma final | 37% | APK Android preview más reciente compilado, artefacto subido y smoke test PTY de emulador aprobado; falta aceptación física en Samsung y escritorio Linux/Windows. |
 
 ## Cálculo del bloque integrado
 
-El bloque 8 subió de 45% a 50% por el inventario local v2 con versiones sanitizadas, perfiles de preparación, API loopback, panel responsive y sondeos de versión limitados. El bloque 10 subió de 35% a 36% al confirmar el build y smoke test de emulador del APK #127.
+El bloque 8 subió de 45% a 50% por el inventario local v2 con versiones sanitizadas, perfiles de preparación, API loopback, panel responsive y sondeos de versión limitados. El bloque 10 subió de 35% a 36% al confirmar el build y smoke test de emulador del APK #127; posteriormente subió de 36% a 37% al confirmar el smoke test del APK actualizado con el inventario v2.
 
 - Antes: (80 + 75 + 70 + 55 + 45 + 65 + 60 + 45 + 45 + 35) / 10 = **57.5%**
-- Ahora: (80 + 75 + 70 + 55 + 45 + 65 + 60 + 50 + 45 + 36) / 10 = **58.1%**
+- Ahora: (80 + 75 + 70 + 55 + 45 + 65 + 60 + 50 + 45 + 36) / 10 = **58.2%**
 - Incremento verificable de esta integración: **+0.6 puntos porcentuales**.
 
 ## Evidencia CI
@@ -41,11 +41,11 @@ El bloque 8 subió de 45% a 50% por el inventario local v2 con versiones sanitiz
 - Agent Bridge Tests run `53226579866`: SUCCESS en Python 3.9, 3.11 y 3.14; incluye pruebas de inventario y consola con sondeos acotados.
 - Operations Studio Checks run `53226602663`: SUCCESS; TypeScript y Vite del panel actualizado.
 - Android Debug APK run `53214920008` (#127): SUCCESS; build, artefacto y smoke test de PTY del emulador.
-- Android Debug APK run `53226602687`: build y upload completados para el nuevo panel; smoke test de PTY todavía en ejecución al último corte. Artefacto: 21,693,671 bytes; SHA-256 `4000a20e231a3bec4f8c98133151570058034f58547602d0787287964c6ed5c5`.
+- Android Debug APK run `53226602687`: SUCCESS; build, upload y smoke test de PTY del emulador completados. Artefacto: 21,693,671 bytes; SHA-256 `4000a20e231a3bec4f8c98133151570058034f58547602d0787287964c6ed5c5`.
 
 ## Puertas pendientes
 
-- Confirmar el smoke test del APK con el nuevo inventario.
+- Smoke test del APK con el nuevo inventario: confirmado SUCCESS.
 - Instalar y validar la APK físicamente en Samsung.
 - Cerrar las limitaciones de cada bloque antes de declarar UMA terminada.
 - La rama `main` permanece intacta; no se ha fusionado ni desplegado una release.
