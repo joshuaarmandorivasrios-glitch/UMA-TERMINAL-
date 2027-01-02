@@ -67,7 +67,7 @@ Se integró `uma_package_resolver.py` y su suite `test_uma_package_resolver.py`.
 - Distingue dependencias obligatorias, alternativas, restricciones de versión, opcionales y conflictos declarados.
 - Recorre el grafo con límites fijos: 16 nodos, 20 consultas y profundidad 6; cada consulta local tiene timeout de 0.8 s.
 - Informa dependencias no encontradas, sintaxis no interpretada, ciclos y conflictos declarados que coinciden con nodos del grafo.
-- Evalúa restricciones de versión candidatas para Debian y gestores RPM-like con comparadores verificados; descarta alternativas que la caché confirma incompatibles. Las expresiones/gestores no compatibles quedan como desconocidos. Aún no evalúa condiciones de arquitectura/perfil ni resolución real de paquetes binarios; entre alternativas compatibles elige la primera con metadatos disponibles, no una preferencia óptima.
+- Evalúa restricciones de versión candidatas para Debian y gestores RPM-like con comparadores verificados; descarta alternativas que la caché confirma incompatibles. Las expresiones/gestores no compatibles quedan como desconocidos. Evalúa condiciones Debian de arquitectura exacta y alias conocidos contra la arquitectura del host; excluye alternativas incompatibles. Los comodines de arquitectura no reconocidos y perfiles de compilación se conservan como desconocidos, sin asumir que aplican. La selección no resuelve repositorios/binarios ni optimiza entre alternativas compatibles: elige la primera con metadatos disponibles.
 - API local protegida por origen: `POST /api/packages/resolve`; exige gestor detectado. UI integrada en Operations Studio.
 - Red deshabilitada, ejecución deshabilitada, solo consulta de caché; no actualiza índices ni instala/elimina.
 - CI: Agent Bridge Tests pasó en Python 3.9/3.11/3.14 (run `53239792187`). El build web ya pasó (run `53239398287`). El APK Android se compiló y subió; el smoke test PTY del emulador continúa en ejecución (run `53239792178`). Un run intermedio detectó errores del parser Debian; se corrigieron y la matriz completa pasó después.
@@ -101,3 +101,14 @@ Se añadió `uma_version_constraints.py` para comparar versiones candidatas de m
 ## Validación CI de evaluación de restricciones — 01-01-2027
 
 La integración de comparación Debian/RPM-like, selección conservadora de alternativas y auditoría de versiones instaladas quedó validada: Agent Bridge Tests run `53246970412` pasó en Python 3.9/3.11/3.14; Operations Studio Checks run `53246680410` pasó; Android Debug APK run `53246970356` completó compilación, verificación, subida del artefacto y smoke test PTY en emulador. La validación física en Samsung sigue pendiente. Los comparadores RPM-like no se presentan como equivalencia exacta para todos los formatos extendidos y los casos no soportados permanecen desconocidos.
+
+
+## Condiciones de arquitectura y perfiles — implementación en validación — 02-01-2027
+
+- El parser Debian/APT/Termux reconoce calificadores de arquitectura en dependencias, normaliza alias comunes (x86_64/amd64, aarch64/arm64, i686/i386) y omite dependencias explícitamente excluidas para el host.
+- El resolvedor contrasta la arquitectura declarada por cada candidato con la arquitectura anfitriona y descarta candidatos incompatibles.
+- Las condiciones de perfil de compilación Debian se conservan y reportan como desconocidas porque UMA está evaluando dependencias de runtime, no ejecutando un entorno de construcción Debian. Los patrones de arquitectura no reconocidos también quedan desconocidos.
+- Operations Studio muestra estado de versión, arquitectura y perfil por relación.
+- Sin red, refresco de índices ni operaciones mutantes. La validación del repositorio y la instalación real siguen fuera de alcance.
+- Pruebas nuevas cubren alias de arquitectura, exclusión por arquitectura, perfiles desconocidos y selección de alternativa compatible.
+- Estado: pendiente de matriz Python, build web y APK/smoke PTY; el indicador no aumenta hasta que CI termine.
