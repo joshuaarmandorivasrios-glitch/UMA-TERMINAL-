@@ -890,6 +890,7 @@ type ToolItem = {id:string;category:string;installed:boolean;status:"available"|
 type ToolProfile = {id:string;description:string;ready:boolean;required_count:number;optional_count:number;missing_required:string[];missing_optional:string[]};
 type ManagerCompatibility = {schema_version:number;system:string;architecture:string;mutations_enabled:boolean;repository_validation:string;managers:{manager:string;system:string;architecture:string;compatible:boolean;system_compatible:boolean;architecture_recognized:boolean;reason:string;package_repository_verified:boolean}[]};
 type ToolInventory = {schema_version:number;platform:{platform_id:string;status:string;pty_backend:string|null;windows_conpty_ready?:boolean};architecture:string;python_version:string;runtime_environment:string;tools:ToolItem[];profiles:ToolProfile[];managers:{id:string;family:string}[];manager_compatibility:ManagerCompatibility;mutations_enabled:boolean;source:string;probe_policy:{timeout_seconds:number;max_parallel_probes:number;shell:boolean;catalog_only:boolean}};
+type PackageMetadata = {manager:string;query:string;status:string;cache_only:boolean;network_access:boolean;detail_requested?:boolean;records:string[];reason:string;truncated?:boolean};
 type PackagePlan = {plan_id:string;status:"blocked"|"review_required";manager:string;action:string;package:string;command_argv:string[];preflight:{id:string;passed:boolean;detail:string}[];repository_validation:string;repository_verification_required:boolean;approval_required:boolean;execution_enabled:boolean;dry_run:boolean;postflight:{status:string};rollback:{supported:boolean;reason:string};warnings:string[]};
 function ToolsPanel() {
   const [inventory,setInventory] = useState<ToolInventory|null>(null);
@@ -901,6 +902,10 @@ function ToolsPanel() {
   const [packagePlan,setPackagePlan] = useState<PackagePlan|null>(null);
   const [packagePlanError,setPackagePlanError] = useState("");
   const [packagePlanLoading,setPackagePlanLoading] = useState(false);
+  const [packageMetadata,setPackageMetadata] = useState<PackageMetadata|null>(null);
+  const [packageMetadataError,setPackageMetadataError] = useState("");
+  const [packageMetadataLoading,setPackageMetadataLoading] = useState(false);
+  const [packageMetadataDetail,setPackageMetadataDetail] = useState(false);
   const load = async () => {
     setLoading(true);
     try {
@@ -924,6 +929,17 @@ function ToolsPanel() {
       setPackagePlan(data as PackagePlan);
     } catch(reason) { setPackagePlanError(reason instanceof Error?reason.message:"Error al preparar el plan."); }
     finally { setPackagePlanLoading(false); }
+  };
+  const lookupPackageMetadata = async () => {
+    setPackageMetadataLoading(true); setPackageMetadataError(""); setPackageMetadata(null);
+    try {
+      const params = new URLSearchParams({manager:selectedManager,package:packageName.trim(),detail:packageMetadataDetail?"1":"0"});
+      const response = await fetch("/api/packages/metadata?"+params.toString(),{cache:"no-store"});
+      const data = await response.json() as PackageMetadata & {error?:string};
+      if(!response.ok) throw new Error(data.error || "No se pudo consultar el índice local.");
+      setPackageMetadata(data);
+    } catch(reason) { setPackageMetadataError(reason instanceof Error?reason.message:"Error al consultar metadatos."); }
+    finally { setPackageMetadataLoading(false); }
   };
   const installed = inventory?.tools.filter(item=>item.installed).length ?? 0;
   const readyProfiles = inventory?.profiles.filter(item=>item.ready).length ?? 0;
@@ -974,6 +990,20 @@ function ToolsPanel() {
           <code>{packagePlan.command_argv.length?packagePlan.command_argv.join(" "):"No se generó un comando ejecutable."}</code>
           <div className="package-plan-checks">{packagePlan.preflight.map(check=><div key={check.id}><span>{check.passed?"✓":"!"} {check.id}</span><small>{check.detail}</small></div>)}</div>
           <div className="notice"><ShieldCheck size={15}/><span>Vista previa únicamente. Repositorio sin verificar, aprobación requerida y ejecución deshabilitada. No hay reversión automática prometida.</span></div>
+        </div>}
+      </div>
+      <div className="package-metadata-panel">
+        <div className="tool-section-head"><div><h3>Consultar metadatos del paquete</h3><p>Busca en el índice local existente, sin actualizar repositorios ni usar Internet.</p></div><span className="readonly-pill">CACHE LOCAL</span></div>
+        <div className="package-metadata-actions">
+          <label><input type="checkbox" checked={packageMetadataDetail} onChange={event=>setPackageMetadataDetail(event.target.checked)}/> Mostrar información detallada</label>
+          <button type="button" onClick={()=>void lookupPackageMetadata()} disabled={packageMetadataLoading||!selectedManager||!packageName.trim()}>{packageMetadataLoading?"Consultando…":"Consultar índice local"}</button>
+        </div>
+        {packageMetadataError&&<div className="workspace-error">{packageMetadataError}</div>}
+        {packageMetadata&&<div className="package-plan-result">
+          <div className="tool-profile-head"><strong>{packageMetadata.manager} · {packageMetadata.query}</strong><span className={packageMetadata.status==="found"?"status-pill":"offline-label"}>{packageMetadata.status.toUpperCase()}</span></div>
+          <p>{packageMetadata.reason}</p>
+          <div className="package-metadata-records">{packageMetadata.records.length?packageMetadata.records.map((line,index)=><code key={index}>{line}</code>):<span>El índice local no devolvió registros.</span>}</div>
+          <div className="notice"><ShieldCheck size={14}/><span>Consulta local de solo lectura · sin red · {packageMetadata.cache_only?"índice en caché":"caché no confirmada"}{packageMetadata.truncated?" · salida limitada":""}.</span></div>
         </div>}
       </div>
       <div className="notice"><ShieldCheck size={16}/><span>Auditoría de solo lectura: no instala, elimina ni actualiza. Los sondeos usan el catálogo fijo de UMA, sin shell y con límite de tiempo. La compatibilidad del host no confirma que cada paquete exista en los repositorios ni que esté verificado para esta arquitectura. La disponibilidad en Termux no significa que el binario esté empaquetado en la APK independiente. PTY Windows sigue pendiente de ConPTY.</span></div>
