@@ -116,7 +116,7 @@ def _resolve(tool: Tool, which=shutil.which):
     return None, None
 
 
-def inspect_tool(tool_id: str, which=shutil.which, runner=subprocess.run):
+def inspect_tool(tool_id: str, which=shutil.which, runner=subprocess.run, timeout=3):
     tool = TOOLS.get(tool_id)
     if tool is None:
         raise DevToolsError("Herramienta no reconocida")
@@ -125,7 +125,7 @@ def inspect_tool(tool_id: str, which=shutil.which, runner=subprocess.run):
         return {"id": tool_id, "installed": False, "executable": None, "path": None, "version": None}
     args = [path, *tool.version_args]
     try:
-        result = runner(args, capture_output=True, text=True, timeout=3, check=False)
+        result = runner(args, capture_output=True, text=True, timeout=timeout, check=False)
         output = (result.stdout or "") + "\n" + (result.stderr or "")
         version = next((line.strip() for line in output.splitlines() if line.strip()), None)
         if tool_id == "pip" and result.returncode != 0:
