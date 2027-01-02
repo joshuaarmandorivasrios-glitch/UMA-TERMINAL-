@@ -86,11 +86,28 @@ class PackageDependencyResolverTests(unittest.TestCase):
         self.assertEqual(result["status"], "complete")
         self.assertEqual({n["name"] for n in result["nodes"]}, {"app", "liba", "libb", "libc"})
         self.assertNotIn("libb-alt", {n["name"] for n in result["nodes"]})
-        self.assertIn({"from": "app", "to": "liba", "version_constraint": ">= 1",
-                       "constraint_evaluated": False}, result["edges"])
+        edge = next(item for item in result["edges"] if item["to"] == "liba")
+        self.assertEqual(edge["version_constraint"], ">= 1")
+        self.assertTrue(edge["constraint_evaluated"])
+        self.assertEqual(edge["constraint_status"], "satisfied")
+        self.assertEqual(edge["candidate_version"], "1.5")
         self.assertFalse(result["execution_enabled"])
         self.assertFalse(result["network_access"])
         self.assertLessEqual(result["queries"], result["limits"]["max_queries"])
+    def test_skips_candidate_with_incompatible_cached_version(self):
+        data = {
+            "app": "Package: app\\nDepends: liba (>= 1.0) | libb (>= 1.0)\\n",
+            "liba": "Package: liba\\nVersion: 0.9\\n",
+            "libb": "Package: libb\\nVersion: 1.5\\n",
+        }
+        result = resolve_package_dependencies("apt", "app", query_fn=lambda m,p,**k:
+            {"status": "found", "output": data[p]} if p in data
+            else {"status": "not_found", "output": ""})
+        edge = next(item for item in result["edges"] if item["from"] == "app")
+        self.assertEqual(edge["to"], "libb")
+        self.assertEqual(edge["constraint_status"], "satisfied")
+        self.assertTrue(any("incompatible" in item for item in result["warnings"]))
+
     def test_missing_dependency_is_reported(self):
         result = resolve_package_dependencies("apt", "app", query_fn=lambda m,p,**k:
             {"status": "found", "output": "Package: app\nDepends: absent-pkg\n"} if p == "app"
