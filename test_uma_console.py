@@ -826,5 +826,44 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(status, 400)
         resolve.assert_not_called()
 
+    def test_package_audit_api_returns_read_only_installed_state(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        manager = Manager("apt", "/usr/bin/apt", "debian",
+                          ("install", "{name}"), ("remove", "{name}"),
+                          ("search", "{name}"), ("update",), ("upgrade",), ("list",))
+        result = {"schema_version": 1, "manager": "apt", "root": "python3",
+                  "graph_status": "complete", "installed_packages": [
+                      {"package": "python3", "status": "installed", "version": "3.11"}
+                  ], "installed_count": 1, "missing_packages": [],
+                  "unknown_packages": [], "conflict_checks": [],
+                  "declared_conflicts_installed": [], "checks": 1,
+                  "network_access": False, "execution_enabled": False, "dry_run": True}
+        with patch("uma_console.detect_managers", return_value=[manager]), \
+             patch("uma_console.audit_package_dependencies", return_value=result) as audit:
+            status, raw = self.request("/api/packages/audit", "POST", headers,
+                                       {"manager": "apt", "package": "python3"})
+        self.assertEqual(status, 200, raw.decode("utf-8"))
+        self.assertEqual(json.loads(raw)["installed_count"], 1)
+        self.assertFalse(json.loads(raw)["execution_enabled"])
+        audit.assert_called_once_with("apt", "python3")
+
+    def test_package_audit_api_rejects_cross_origin(self):
+        with patch("uma_console.audit_package_dependencies") as audit:
+            status, _ = self.request("/api/packages/audit", "POST",
+                                     {"Origin": "https://attacker.example",
+                                      "Content-Type": "application/json"},
+                                     {"manager": "apt", "package": "python3"})
+        self.assertEqual(status, 403)
+        audit.assert_not_called()
+
+    def test_package_audit_api_rejects_undetected_manager(self):
+        headers = {"Origin": self.url, "Content-Type": "application/json"}
+        with patch("uma_console.detect_managers", return_value=[]), \
+             patch("uma_console.audit_package_dependencies") as audit:
+            status, _ = self.request("/api/packages/audit", "POST", headers,
+                                     {"manager": "apt", "package": "python3"})
+        self.assertEqual(status, 400)
+        audit.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
