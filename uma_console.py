@@ -11,6 +11,7 @@ import hmac
 import json
 import mimetypes
 import os
+import platform
 import posixpath
 import re
 import sys
@@ -29,6 +30,8 @@ from uma_diagnostics import DiagnosticStore
 from uma_agents import AgentRegistry
 from uma_telemetry import collect_telemetry
 from uma_tool_inventory import collect_tool_inventory
+from uma_packages import detect_managers
+from uma_package_policy import assess_detected_managers
 
 
 def is_loopback_host(host: str) -> bool:
@@ -352,7 +355,12 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             if parsed.path == "/api/telemetry":
                 return self._json(200, collect_telemetry())
             if parsed.path == "/api/tools":
-                return self._json(200, collect_tool_inventory())
+                inventory = collect_tool_inventory()
+                inventory["manager_compatibility"] = assess_detected_managers(
+                    detect_managers(), system=platform.system(), architecture=platform.machine(),
+                    platform_id=inventory.get("platform", {}).get("platform_id"),
+                )
+                return self._json(200, inventory)
             if parsed.path == "/api/status":
                 try:
                     value = bridge.get("/health")
