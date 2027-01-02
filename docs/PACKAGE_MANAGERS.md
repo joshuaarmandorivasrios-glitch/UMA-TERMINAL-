@@ -39,3 +39,8 @@ El inventario de herramientas de Operations Studio es una consulta independiente
 ## Compatibilidad del host
 
 La consola consulta `uma_package_policy.py` para clasificar los gestores detectados según sistema operativo y arquitectura. La evaluación es de solo lectura y no confirma disponibilidad de paquetes en repositorios. Consulta `docs/PACKAGE_COMPATIBILITY_POLICY.md` para los criterios y límites. Ningún resultado de compatibilidad autoriza una instalación.
+
+
+## Plan de operación revisable
+
+El panel Herramientas puede generar una vista previa de instalación o eliminación con `POST /api/packages/plan`. Esta operación valida gestor, host, ejecutable e identificador y calcula una huella estable. No ejecuta el gestor ni confirma la disponibilidad del paquete en el repositorio. La ejecución permanece deshabilitada. Consulta `docs/PACKAGE_COMPATIBILITY_POLICY.md` para los límites.
