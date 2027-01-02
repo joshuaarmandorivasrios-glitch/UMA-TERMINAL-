@@ -66,6 +66,31 @@ class PackageAuditTests(unittest.TestCase):
         self.assertFalse(result["execution_enabled"])
         self.assertFalse(result["network_access"])
 
+    def test_evaluates_installed_dependency_version_constraint(self):
+        graph = {"status": "complete", "nodes": [
+            {"name": "app", "declared_conflicts": []},
+            {"name": "lib", "declared_conflicts": []},
+        ], "edges": [{"from": "app", "to": "lib", "version_constraint": ">= 2.0"}]}
+        def query(manager, package, **kwargs):
+            return {"status": "installed", "version": "1.5" if package == "lib" else "3.0",
+                    "reason": "fixture"}
+        result = audit_package_dependencies("apt", "app",
+            resolver_fn=lambda m,p: graph, installed_query_fn=query)
+        self.assertEqual(result["version_constraints"][0]["status"], "unsatisfied")
+        self.assertEqual(result["version_constraint_failures"][0]["package"], "lib")
+        self.assertTrue(result["version_constraints_evaluated"])
+
+    def test_unknown_installed_version_does_not_claim_constraint_success(self):
+        graph = {"status": "complete", "nodes": [
+            {"name": "app", "declared_conflicts": []},
+            {"name": "lib", "declared_conflicts": []},
+        ], "edges": [{"from": "app", "to": "lib", "version_constraint": ">= 2.0"}]}
+        result = audit_package_dependencies("apt", "app",
+            resolver_fn=lambda m,p: graph,
+            installed_query_fn=lambda m,p,**k: {"status": "installed", "version": None})
+        self.assertEqual(result["version_constraints"][0]["status"], "unknown")
+        self.assertFalse(result["version_constraints_evaluated"])
+
     def test_caps_checks(self):
         graph = {"status": "complete", "nodes":[
             {"name": "pkg%d" % i, "declared_conflicts": []} for i in range(50)
