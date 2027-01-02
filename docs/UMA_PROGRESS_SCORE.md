@@ -64,3 +64,11 @@ La consulta de metadatos cache-only ya está integrada en módulo, API, interfaz
 ## Analizador de dependencias — pendiente de validación — 02-01-2027
 
 El módulo `uma_package_resolver.py`, las pruebas unitarias, la API local y la vista de Operations Studio están integrados en la rama. La cobertura no sube todavía: una ejecución intermedia de CI detectó fallos de normalización de campos Debian; se corrigieron y se amplió la suite. Se espera la matriz Python y el smoke test Android del último commit. El porcentaje global permanece en **58.4%** hasta que ambas validaciones terminen correctamente.
+
+
+### Revisión CI actualizada — 02-01-2027
+
+- Agent Bridge Tests run `53239792187`: **SUCCESS** en Python 3.9, 3.11 y 3.14, incluyendo el parser/resolvedor, las pruebas API de consola y el resto de la matriz.
+- Operations Studio Checks run `53239398287`: **SUCCESS** para el build web de la interfaz del grafo.
+- Android Debug APK run `53239792178`: la compilación de Operations Studio dentro de Android pasó; Gradle sigue construyendo el APK. Verificación, artefacto y smoke test PTY aún pendientes.
+- El indicador sigue en **58.4%** hasta completar Android. La aceptación física en Samsung continúa pendiente.
