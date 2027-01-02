@@ -57,3 +57,17 @@ Se añadió `uma_package_metadata.py` y la API local `GET /api/packages/metadata
 - Los estados `found`, `not_found`, `unavailable`, `unsupported`, `timeout` y `error` no se confunden entre sí.
 - Esta capa consulta texto de metadatos disponible en caché; todavía no normaliza versiones/dependencias en un grafo ni demuestra que los índices estén actualizados. El planificador de instalación sigue permanentemente en dry-run.
 - La API requiere que el gestor esté detectado en el host local. La consola conserva la protección loopback/token local ya existente.
+
+ 
+## Analizador de dependencias local — 02-01-2027
+
+Se integró `uma_package_resolver.py` y su suite `test_uma_package_resolver.py`.
+
+- Normaliza relaciones conocidas de metadatos Debian/APT/Termux y campos de pacman; dnf/zypper se interpretan de forma conservadora y apk devuelve `unsupported` porque su adaptador actual no entrega dependencias estructuradas.
+- Distingue dependencias obligatorias, alternativas, restricciones de versión, opcionales y conflictos declarados.
+- Recorre el grafo con límites fijos: 16 nodos, 20 consultas y profundidad 6; cada consulta local tiene timeout de 0.8 s.
+- Informa dependencias no encontradas, sintaxis no interpretada, ciclos y conflictos declarados que coinciden con nodos del grafo.
+- No evalúa restricciones de versión, condiciones de arquitectura/perfil, dependencias instaladas ni resolución real de paquetes binarios. Las alternativas se eligen por primera disponibilidad de metadatos, no por preferencia de versión.
+- API local protegida por origen: `POST /api/packages/resolve`; exige gestor detectado. UI integrada en Operations Studio.
+- Red deshabilitada, ejecución deshabilitada, solo consulta de caché; no actualiza índices ni instala/elimina.
+- CI de esta nueva capa: pendiente de completar matriz Python y smoke test Android. Un run intermedio detectó errores del parser en campos Debian; se corrigieron y se añadió cobertura adicional antes de volver a validar.
