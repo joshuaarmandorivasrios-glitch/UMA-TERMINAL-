@@ -1,0 +1,149 @@
+"""Auditoría local de dependencias frente al estado instalado del host.
+
+Solo consulta el estado exacto de paquetes mediante adaptadores fijos.
+No instala, elimina, actualiza, refresca índices ni accede a la red.
+"""
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+
+from uma_package_resolver import resolve_package_dependencies, PackageResolutionError
+
+_PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.:@-]{0,159}$")
+_MAX_OUTPUT = 4096
+_TIMEOUT = 1.0
+_MAX_CHECKS = 32
+
+# Adaptadores por gestor; no se interpolan comandos ni se usa shell.
+_ADAPTERS = {
+    "apt": ("dpkg-query", ("-W", "-f=${binary:Package}\t${Version}\t${Architecture}", "{package}")),
+    "pkg": ("dpkg-query", ("-W", "-f=${binary:Package}\t${Version}\t${Architecture}", "{package}")),
+    "pacman": ("pacman", ("-Q", "{package}")),
+    "dnf": ("rpm", ("-q", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}", "{package}")),
+    "yum": ("rpm", ("-q", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}", "{package}")),
+    "zypper": ("rpm", ("-q", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}", "{package}")),
+    "apk": ("apk", ("info", "-e", "{package}")),
+    "brew": ("brew", ("list", "--versions", "{package}")),
+}
+
+
+class PackageAuditError(ValueError):
+    pass
+
+
+def _command(manager_id: str, package: str):
+    adapter = _ADAPTERS.get(manager_id)
+    if adapter is None:
+        return None
+    executable, template = adapter
+    return [executable, *(part.replace("{package}", package) for part in template)]
+
+
+def query_installed_package(manager_id: str, package: str, *, timeout: float = _TIMEOUT) -> dict:
+    """Return installed/missing/unknown without changing the host."""
+    if not isinstance(package, str) or not _PACKAGE.fullmatch(package) or ".." in package:
+        raise PackageAuditError("Identificador de paquete no válido")
+    if not isinstance(timeout, (int, float)) or timeout <= 0 or timeout > 3:
+        raise PackageAuditError("Tiempo de consulta fuera del límite permitido")
+    argv = _command(manager_id, package)
+    if argv is None:
+        return {"status": "unknown", "package": package, "version": None,
+                "reason": "Gestor sin adaptador de estado instalado verificado."}
+    executable = shutil.which(argv[0])
+    if not executable:
+        return {"status": "unknown", "package": package, "version": None,
+                "reason": "No está disponible la herramienta de consulta local."}
+    try:
+        result = subprocess.run(
+            [executable, *argv[1:]], shell=False, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=float(timeout),
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"status": "unknown", "package": package, "version": None,
+                "reason": "La consulta del estado instalado superó el tiempo límite."}
+    except OSError as exc:
+        return {"status": "unknown", "package": package, "version": None,
+                "reason": "No se pudo consultar el estado local (" + type(exc).__name__ + ")."}
+    raw = result.stdout[:_MAX_OUTPUT].decode("utf-8", "replace").strip()
+    if result.returncode != 0 or not raw:
+        return {"status": "missing", "package": package, "version": None,
+                "reason": "El gestor no reportó el paquete como instalado."}
+    first = raw.splitlines()[0][:500]
+    fields = first.split("\t")
+    if len(fields) >= 2:
+        name, version = fields[0].strip(), fields[1].strip()
+    else:
+        tokens = first.split()
+        name = tokens[0] if tokens else package
+        version = tokens[1] if len(tokens) > 1 else None
+    return {"status": "installed", "package": package, "reported_name": name[:160],
+            "version": (version[:160] if version else None),
+            "reason": "El gestor reporta el paquete instalado."}
+
+
+def audit_package_dependencies(manager_id: str, package: str, *,
+                               resolver_fn=None, installed_query_fn=None) -> dict:
+    """Compare the bounded metadata graph with exact installed-state queries."""
+    if not isinstance(package, str) or not _PACKAGE.fullmatch(package) or ".." in package:
+        raise PackageAuditError("Identificador de paquete no válido")
+    if manager_id not in _ADAPTERS:
+        raise PackageAuditError("Gestor sin adaptador de auditoría admitido")
+    resolve = resolver_fn or resolve_package_dependencies
+    query = installed_query_fn or query_installed_package
+    try:
+        graph = resolve(manager_id, package)
+    except PackageResolutionError as exc:
+        raise PackageAuditError(str(exc)) from None
+    nodes = graph.get("nodes", [])
+    names = []
+    for node in nodes:
+        name = node.get("name")
+        if isinstance(name, str) and _PACKAGE.fullmatch(name) and name not in names:
+            names.append(name)
+    for node in nodes:
+        for name in node.get("declared_conflicts", []):
+            if isinstance(name, str) and _PACKAGE.fullmatch(name) and name not in names:
+                names.append(name)
+    checks, results = 0, []
+    for name in names[:_MAX_CHECKS]:
+        checks += 1
+        try:
+            result = query(manager_id, name, timeout=_TIMEOUT)
+        except TypeError:
+            result = query(manager_id, name)
+        status = result.get("status", "unknown")
+        if status not in ("installed", "missing", "unknown"):
+            status = "unknown"
+        results.append({
+            "package": name, "status": status,
+            "version": result.get("version"),
+            "reason": str(result.get("reason", ""))[:240],
+        })
+    by_name = {item["package"]: item for item in results}
+    node_results = [by_name[name] for name in names[:_MAX_CHECKS] if name in by_name]
+    missing = [item["package"] for item in node_results if item["status"] == "missing"]
+    unknown = [item["package"] for item in node_results if item["status"] == "unknown"]
+    conflicts = []
+    for node in nodes:
+        source = node.get("name")
+        for target in node.get("declared_conflicts", []):
+            state = by_name.get(target, {})
+            if state.get("status") == "installed":
+                conflicts.append({"package": source, "conflicts_with": target,
+                                  "conflicting_package_installed": True})
+    return {
+        "schema_version": 1, "manager": manager_id, "root": package,
+        "graph_status": graph.get("status", "unknown"),
+        "graph": graph, "installed_packages": node_results,
+        "installed_count": sum(item["status"] == "installed" for item in node_results),
+        "missing_packages": missing, "unknown_packages": unknown,
+        "declared_conflicts_installed": conflicts,
+        "checks": checks, "limits": {"max_checks": _MAX_CHECKS,
+                                     "timeout_seconds": _TIMEOUT},
+        "version_constraints_evaluated": False,
+        "network_access": False, "execution_enabled": False, "dry_run": True,
+        "note": "Comparación informativa: el estado instalado se consulta por nombre; no se evalúan restricciones de versión ni condiciones de plataforma.",
+    }
