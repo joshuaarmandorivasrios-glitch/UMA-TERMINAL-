@@ -224,13 +224,15 @@ def parse_package_metadata(manager_id: str, raw: str, requested: str, *, host_ar
             if manager_id == "pacman":
                 value = value.split(":", 1)[0].strip()
             groups, issues = _dependency_groups(value, debian=debian,
-                                                whitespace=(manager_id == "pacman"))
+                                                whitespace=(manager_id == "pacman"),
+                                                host_architecture=host_architecture or platform.machine())
             optional.extend(groups)
             warnings.extend(issues)
     for key in conflict_fields:
         for value in _field_values(fields, key):
             groups, issues = _dependency_groups(value, debian=debian,
-                                                whitespace=(manager_id == "pacman"))
+                                                whitespace=(manager_id == "pacman"),
+                                                host_architecture=host_architecture or platform.machine())
             conflicts.extend(atom for group in groups for atom in group)
             warnings.extend(issues)
     return {
