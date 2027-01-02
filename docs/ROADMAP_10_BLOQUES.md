@@ -382,3 +382,6 @@ La auditoría de dependencias instaladas quedó validada en CI: Agent Bridge run
 - La auditoría compara la versión realmente instalada con la restricción de cada arista del grafo; separa incumplimientos y casos desconocidos.
 - Las expresiones o gestores sin comparador confiable no se marcan como satisfechos.
 - Pruebas dedicadas y matriz CI ampliada; pendiente confirmar los nuevos workflows antes de contabilizar avance.
+
+
+**Indicador actualizado:** bloque 8 = 54%, bloque 10 = 38%, promedio general = 58.7%, según `docs/UMA_PROGRESS_SCORE.md`. El smoke test PTY Android del run `53243908743` pasó; aceptación física Samsung pendiente.
