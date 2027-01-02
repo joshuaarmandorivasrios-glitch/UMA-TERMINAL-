@@ -48,10 +48,9 @@ def _split_top_level(value: str, separator: str) -> list[str]:
 
 def _atom(value: str, *, debian: bool) -> dict | None:
     item = value.strip()
-    # Debian architecture/profile qualifiers affect applicability; retain a warning upstream
-    # rather than trying to evaluate host-specific package semantics here.
-    item = re.sub(r"\s*\[[^]]*\]", "", item).strip()
-    item = re.sub(r"\s*<[^>]*>", "", item).strip()
+    # Do not silently ignore architecture/profile conditions we cannot evaluate.
+    if re.search(r"\[[^]]*\]|<[^>]*>", item):
+        return None
     if debian:
         match = _DEBIAN_ATOM.fullmatch(item)
         if not match:
