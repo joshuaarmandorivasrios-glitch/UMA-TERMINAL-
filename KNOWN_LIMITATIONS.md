@@ -88,3 +88,11 @@ La matriz Agent Bridge #582 pasó en Python 3.9/3.11/3.14 y Operations Studio Ch
 
 
 - El bloqueo Windows usa `msvcrt.locking`; la matriz actual de GitHub Actions ejecuta Python 3.9/3.11/3.14 en Ubuntu, no en Windows. El fallback Windows aún necesita validación en runner Windows. En Windows, el archivo de bloqueo hereda la ACL del directorio de estado; `os.fchmod(0600)` solo se aplica en plataformas que lo soportan.
+
+
+## Inventario local de herramientas
+
+- `GET /api/tools` devuelve esquema v2 con versiones sanitizadas, categorías, estado de detección, perfiles de desarrollo y dependencias faltantes. No expone rutas absolutas ni variables de entorno.
+- Los sondeos usan ejecutables de un catálogo fijo, argumentos de versión, `shell=False`, timeout de 0.5 segundos y hasta cuatro consultas simultáneas. Si la versión no se puede leer, la presencia del ejecutable se conserva como instalada con estado separado.
+- El inventario es local al proceso UMA y no certifica que una herramienta esté empaquetada dentro de la APK independiente ni que funcione en todas las arquitecturas. La disponibilidad del gestor no garantiza que todos sus paquetes existan en los repositorios configurados.
+- El panel de perfiles solo informa preparación; no instala automáticamente dependencias ni modifica NOVA-ALERT-1.
