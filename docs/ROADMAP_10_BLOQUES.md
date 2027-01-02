@@ -403,3 +403,13 @@ La matriz Agent Bridge run `53246970412` terminó SUCCESS en Python 3.9/3.11/3.1
 Se amplió el análisis de dependencias Debian/APT/Termux para evaluar calificadores de arquitectura conocidos contra la arquitectura anfitriona. Se normalizan alias comunes, se excluyen dependencias que no corresponden al host y se descartan candidatos cuyos metadatos declaran otra arquitectura. Los perfiles de compilación se conservan como desconocidos, ya que UMA no está actuando como constructor de paquetes; tampoco se adivinan patrones de arquitectura no reconocidos. Operations Studio presenta los estados de versión, arquitectura y perfil. La ejecución permanece deshabilitada y el análisis usa únicamente caché local.
 
 La integración incluye pruebas de arquitectura y perfiles; queda pendiente validar la matriz Python, Operations Studio y APK Android con smoke test PTY. No se modifica el indicador hasta que los workflows concluyan. La prueba física en Samsung sigue siendo una puerta independiente.
+
+
+## Cierre de evaluación de arquitectura y perfiles del resolvedor — 01-01-2027
+
+- Commit: `350e42ff1c1af1b2ce07817494e77905006e97bb`.
+- Agent Bridge Tests run `53254775572`: **SUCCESS** en Python 3.9, 3.11 y 3.14.
+- Android Debug APK run `53254775577`: **SUCCESS**; compilación de Operations Studio Android, APK, verificación, artefacto y smoke test PTY nativo en emulador completados.
+- El cambio del commit se limitó al resolvedor; no se modificaron la API ni los componentes web. Por ello no se generó un run independiente de Operations Studio Checks para este commit. La compilación Android de Operations Studio sí pasó en el workflow actual.
+- La ampliación de arquitectura y perfiles queda validada por las suites backend y Android. La aceptación física en Samsung sigue pendiente.
+- No se modificó `main`, ni se hizo merge, rebase, cherry-pick o deploy.
