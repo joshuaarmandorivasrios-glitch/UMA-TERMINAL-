@@ -10,6 +10,7 @@ import shutil
 import subprocess
 
 from uma_package_resolver import resolve_package_dependencies, PackageResolutionError
+from uma_version_constraints import evaluate_version_constraint
 
 _PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.:@-]{0,159}$")
 _MAX_OUTPUT = 4096
@@ -150,6 +151,29 @@ def audit_package_dependencies(manager_id: str, package: str, *,
             if state.get("status") == "installed":
                 conflicts.append({"package": source, "conflicts_with": target,
                                   "conflicting_package_installed": True})
+    version_constraints = []
+    for edge in graph.get("edges", []):
+        constraint = edge.get("version_constraint")
+        if not constraint:
+            continue
+        installed = by_name.get(edge.get("to"), {})
+        if installed.get("status") == "missing":
+            evaluation = {"status": "missing", "evaluated": False, "satisfied": False,
+                          "reason": "La dependencia no está instalada."}
+        elif installed.get("status") != "installed":
+            evaluation = {"status": "unknown", "evaluated": False, "satisfied": None,
+                          "reason": "No se pudo verificar la versión instalada."}
+        else:
+            evaluation = evaluate_version_constraint(
+                manager_id, installed.get("version"), constraint)
+        version_constraints.append({
+            "from": edge.get("from"), "package": edge.get("to"),
+            "constraint": constraint, **evaluation,
+        })
+    version_failures = [item for item in version_constraints
+                        if item.get("status") in ("unsatisfied", "missing")]
+    version_unknown = [item for item in version_constraints
+                       if item.get("status") == "unknown"]
     return {
         "schema_version": 1, "manager": manager_id, "root": package,
         "graph_status": graph.get("status", "unknown"),
@@ -160,7 +184,7 @@ def audit_package_dependencies(manager_id: str, package: str, *,
         "declared_conflicts_installed": conflicts,
         "checks": checks, "limits": {"max_checks": _MAX_CHECKS,
                                      "timeout_seconds": _TIMEOUT},
-        "version_constraints_evaluated": False,
+        "version_constraints": version_constraints,\n        "version_constraint_failures": version_failures,\n        "version_constraint_unknown": version_unknown,\n        "version_constraints_evaluated": not version_unknown,
         "network_access": False, "execution_enabled": False, "dry_run": True,
-        "note": "Comparación informativa: el estado instalado se consulta por nombre; no se evalúan restricciones de versión ni condiciones de plataforma.",
+        "note": "Compara restricciones de versión cuando el gestor tiene un comparador verificado; formatos o versiones no compatibles quedan como desconocidos.",
     }
