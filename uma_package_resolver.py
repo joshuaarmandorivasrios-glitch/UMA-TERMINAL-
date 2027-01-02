@@ -9,6 +9,7 @@ import re
 from collections import deque
 
 from uma_package_metadata import query_package_metadata, PackageMetadataError
+from uma_version_constraints import evaluate_version_constraint
 
 
 _PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.-]{0,159}$")
@@ -300,7 +301,17 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
                     break
                 candidate_result = fetch(candidate_name)
                 if candidate_result and candidate_result.get("status") == "found":
-                    selected = candidate
+                    candidate_metadata = parse_package_metadata(
+                        manager_id, candidate_result.get("output", ""), candidate_name)
+                    constraint_result = evaluate_version_constraint(
+                        manager_id,
+                        candidate_metadata.get("version") if candidate_metadata.get("status") == "parsed" else None,
+                        candidate.get("constraint"))
+                    if constraint_result.get("status") == "unsatisfied":
+                        warnings.append("Alternativa descartada por versión incompatible: " + candidate_name)
+                        continue
+                    selected = dict(candidate)
+                    selected["_constraint_result"] = constraint_result
                     if candidate_name not in nodes:
                         queue.append((candidate_name, depth + 1))
                     break
@@ -311,9 +322,13 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
                     "reason": "Ninguna alternativa tiene metadatos locales disponibles.",
                 })
             else:
+                constraint_result = selected.get("_constraint_result") or evaluate_version_constraint(
+                    manager_id, None, selected.get("constraint"))
                 edges.append({"from": current, "to": selected["name"],
                               "version_constraint": selected.get("constraint"),
-                              "constraint_evaluated": False})
+                              "constraint_evaluated": constraint_result.get("evaluated", False),
+                              "constraint_status": constraint_result.get("status", "unknown"),
+                              "candidate_version": constraint_result.get("actual_version")})
         for optional_group in parsed["optional_dependencies"]:
             if optional_group:
                 warnings.append("Dependencia opcional no recorrida: " +
@@ -341,7 +356,7 @@ def resolve_package_dependencies(manager_id: str, package: str, *, query_fn=None
         "warnings": warnings[:80], "queries": queries,
         "limits": {"max_nodes": _MAX_NODES, "max_queries": _MAX_QUERIES, "max_depth": _MAX_DEPTH},
         "network_access": False, "repository_validation": "local-cache-only",
-        "version_constraints_evaluated": False,
+        "version_constraints_evaluated": all(edge.get("constraint_status") in ("satisfied", "not_required") for edge in edges),
         "execution_enabled": False, "dry_run": True,
-        "note": "Grafo informativo de metadatos locales; no confirma dependencias instaladas ni resuelve restricciones de versión.",
+        "note": "Grafo informativo de metadatos locales; las restricciones compatibles se comparan con la versión candidata de caché. La auditoría separada verifica la versión instalada.",
     }
