@@ -98,9 +98,13 @@ def compare_rpm(left: str, right: str) -> int:
             i += 1; j += 1
             continue
         if i < len(a) and a[i] == "^" or j < len(b) and b[j] == "^":
-            if i >= len(a) or a[i] != "^":
+            if i >= len(a):
+                return -1
+            if j >= len(b):
                 return 1
-            if j >= len(b) or b[j] != "^":
+            if a[i] != "^":
+                return 1
+            if b[j] != "^":
                 return -1
             i += 1; j += 1
             continue
