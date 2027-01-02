@@ -33,6 +33,7 @@ from uma_tool_inventory import collect_tool_inventory
 from uma_packages import detect_managers
 from uma_package_policy import assess_detected_managers
 from uma_package_plan import plan_package_operation
+from uma_package_metadata import query_package_metadata, PackageMetadataError
 from uma_packages import PackageError
 
 
@@ -354,6 +355,23 @@ def make_handler(dist: Path, bridge: BridgeClient, terminal: TerminalManager | N
             if not self._local_request():
                 return
             parsed = urllib.parse.urlsplit(self.path)
+            if parsed.path == "/api/packages/metadata":
+                query = urllib.parse.parse_qs(parsed.query)
+                manager_id = query.get("manager", [""])[0]
+                package = query.get("package", [""])[0]
+                detail_raw = query.get("detail", ["0"])[0]
+                if (not isinstance(manager_id, str) or len(manager_id) > 32
+                        or not isinstance(package, str) or len(package) > 160
+                        or detail_raw not in ("0", "1")):
+                    return self._json(400, {"error": "Parámetros de consulta de paquetes no válidos"})
+                manager = next((item for item in detect_managers() if item.id == manager_id), None)
+                if manager is None:
+                    return self._json(400, {"error": "El gestor solicitado no está detectado en este host"})
+                try:
+                    result = query_package_metadata(manager_id, package, detail=detail_raw == "1")
+                except PackageMetadataError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, result)
             if parsed.path == "/api/telemetry":
                 return self._json(200, collect_telemetry())
             if parsed.path == "/api/tools":
