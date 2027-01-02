@@ -144,8 +144,9 @@ def _dependency_groups(value: str, *, debian: bool, whitespace: bool = False, ho
         alternatives = []
         for raw_atom in alternatives_raw:
             parsed = _atom(raw_atom, debian=debian, host_host_architecture=host_architecture)
-            if parsed and parsed.get("architecture_status") != "excluded":
-                alternatives.append(parsed)
+            if parsed:
+                if parsed.get("architecture_status") != "excluded":
+                    alternatives.append(parsed)
             else:
                 warnings.append("Relación no interpretada: " + raw_atom[:100])
         if alternatives:
