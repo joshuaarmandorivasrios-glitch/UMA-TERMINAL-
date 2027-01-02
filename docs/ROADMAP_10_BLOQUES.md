@@ -372,7 +372,7 @@ Se completa la conexión entre grafo de dependencias, estado instalado del host 
 - Se agregaron pruebas unitarias y ejecución en la matriz Python de GitHub Actions.
 
 
-La auditoría de dependencias instaladas quedó validada en CI: Agent Bridge run `53243908763` (Python 3.9/3.11/3.14), Operations Studio run `53243531226` y Android run `53243908743` con smoke test PTY exitoso en emulador. Indicador global actualizado a 58.8%; bloque 8 a 54%. Samsung físico pendiente.
+La auditoría de dependencias instaladas quedó validada en CI: Agent Bridge run `53243908763` (Python 3.9/3.11/3.14), Operations Studio run `53243531226` y Android run `53243908743` con smoke test PTY exitoso en emulador. Indicador global actualizado a 58.7%; bloque 8 a 54%. Samsung físico pendiente.
 
 
 ## Evaluación de restricciones de versión — en validación
