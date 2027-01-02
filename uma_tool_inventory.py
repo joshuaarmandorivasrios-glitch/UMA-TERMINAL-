@@ -7,6 +7,7 @@ paquetes o configuración del host.
 from __future__ import annotations
 
 import ntpath
+from concurrent.futures import ThreadPoolExecutor
 import os
 import platform
 import re
@@ -15,6 +16,10 @@ import sys
 from uma_devtools import PROFILES, TOOLS, inspect_tool
 from uma_packages import detect_managers
 from uma_platform import capabilities_dict
+
+
+PROBE_TIMEOUT_SECONDS = 0.5
+MAX_PARALLEL_PROBES = 4
 
 
 TOOL_CATEGORIES = {
@@ -72,22 +77,42 @@ def collect_tool_inventory(
     resolve = which or shutil.which
     platform_data = platform_info() or {}
     platform_id = str(platform_data.get("platform_id", "unknown"))[:48]
-    tools = []
-    installed_by_id = {}
-
+    detected_by_id = {}
     for tool_id, tool in TOOLS.items():
         detected = None
         for candidate in tool.candidates:
             detected = resolve(candidate)
             if detected:
                 break
-        try:
-            details = inspector(tool_id, which=resolve, timeout=1.5) if detected else {
-                "id": tool_id, "installed": False, "executable": None, "version": None,
-            }
-        except Exception:
-            details = {"id": tool_id, "installed": True, "executable": None, "version": None}
+        detected_by_id[tool_id] = detected
 
+    def probe(tool_id):
+        try:
+            return inspector(tool_id, which=resolve, timeout=PROBE_TIMEOUT_SECONDS)
+        except Exception:
+            return {"id": tool_id, "installed": True, "executable": None, "version": None}
+
+    details_by_id = {}
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_PROBES) as pool:
+        futures = {
+            tool_id: pool.submit(probe, tool_id)
+            for tool_id, detected in detected_by_id.items() if detected
+        }
+        for tool_id, future in futures.items():
+            try:
+                details_by_id[tool_id] = future.result()
+            except Exception:
+                details_by_id[tool_id] = {
+                    "id": tool_id, "installed": True, "executable": None, "version": None,
+                }
+
+    tools = []
+    installed_by_id = {}
+    for tool_id, tool in TOOLS.items():
+        detected = detected_by_id[tool_id]
+        details = details_by_id.get(tool_id, {
+            "id": tool_id, "installed": False, "executable": None, "version": None,
+        })
         installed = bool(details.get("installed")) if detected else False
         version = _safe_version(details.get("version")) if installed else None
         executable = _safe_basename(details.get("executable") or detected) if installed else None
@@ -141,5 +166,5 @@ def collect_tool_inventory(
         "managers": managers,
         "mutations_enabled": False,
         "source": "local-host",
-        "probe_policy": {"timeout_seconds": 1.5, "shell": False, "catalog_only": True},
+        "probe_policy": {"timeout_seconds": PROBE_TIMEOUT_SECONDS, "max_parallel_probes": MAX_PARALLEL_PROBES, "shell": False, "catalog_only": True},
     }
