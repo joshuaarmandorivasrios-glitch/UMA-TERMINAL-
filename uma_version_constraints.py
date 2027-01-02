@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import re
 
-_CONSTRAINT = re.compile(r"^\\s*(<<|>>|<=|>=|=|==|<|>)\\s*([A-Za-z0-9.+:~^_\\-]+)\\s*$")
-_ALLOWED_VERSION = re.compile(r"^[A-Za-z0-9.+:~^_\\-]{1,160}$")
+_CONSTRAINT = re.compile(r"^\s*(<<|>>|<=|>=|=|==|<|>)\s*([A-Za-z0-9.+:~^_\-]+)\s*$")
+_ALLOWED_VERSION = re.compile(r"^[A-Za-z0-9.+:~^_\-]{1,160}$")
 
 
 class VersionConstraintError(ValueError):
