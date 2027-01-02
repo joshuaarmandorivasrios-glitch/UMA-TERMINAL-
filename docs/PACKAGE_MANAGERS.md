@@ -67,7 +67,7 @@ Se integró `uma_package_resolver.py` y su suite `test_uma_package_resolver.py`.
 - Distingue dependencias obligatorias, alternativas, restricciones de versión, opcionales y conflictos declarados.
 - Recorre el grafo con límites fijos: 16 nodos, 20 consultas y profundidad 6; cada consulta local tiene timeout de 0.8 s.
 - Informa dependencias no encontradas, sintaxis no interpretada, ciclos y conflictos declarados que coinciden con nodos del grafo.
-- No evalúa restricciones de versión, condiciones de arquitectura/perfil, dependencias instaladas ni resolución real de paquetes binarios. Las alternativas se eligen por primera disponibilidad de metadatos, no por preferencia de versión.
+- Evalúa restricciones de versión candidatas para Debian y gestores RPM-like con comparadores verificados; descarta alternativas que la caché confirma incompatibles. Las expresiones/gestores no compatibles quedan como desconocidos. Aún no evalúa condiciones de arquitectura/perfil ni resolución real de paquetes binarios; entre alternativas compatibles elige la primera con metadatos disponibles, no una preferencia óptima.
 - API local protegida por origen: `POST /api/packages/resolve`; exige gestor detectado. UI integrada en Operations Studio.
 - Red deshabilitada, ejecución deshabilitada, solo consulta de caché; no actualiza índices ni instala/elimina.
 - CI: Agent Bridge Tests pasó en Python 3.9/3.11/3.14 (run `53239792187`). El build web ya pasó (run `53239398287`). El APK Android se compiló y subió; el smoke test PTY del emulador continúa en ejecución (run `53239792178`). Un run intermedio detectó errores del parser Debian; se corrigieron y la matriz completa pasó después.
@@ -82,7 +82,7 @@ Se añadió `uma_package_audit.py`, la suite `test_uma_package_audit.py` y el en
 - Clasifica cada dependencia como instalada, ausente o desconocida; no convierte errores/gestores no compatibles en falsos resultados negativos.
 - Comprueba también si los paquetes declarados en conflicto aparecen instalados.
 - Límites fijos: máximo 32 comprobaciones y timeout de 1 segundo por consulta; argumentos de ejecutable fijos, `shell=False`, sin entrada interactiva.
-- La auditoría no evalúa restricciones de versión, arquitectura ni condiciones de perfil. Un paquete instalado por nombre no garantiza que satisfaga la versión solicitada.
+- La auditoría evalúa las restricciones de versión del grafo contra la versión instalada cuando existe un comparador verificado. Los casos sin versión, formato o comparador compatible se marcan como desconocidos; arquitectura y condiciones de perfil siguen pendientes.
 - No consulta red, no refresca índices y no instala, elimina ni actualiza paquetes. El endpoint requiere origen local y gestor detectado.
 - La UI presenta instalados, ausentes, desconocidos y conflictos detectados, sin habilitar ejecución.
 - La matriz CI incorpora pruebas dedicadas; Agent Bridge run `53243908763`, Operations Studio run `53243531226` y Android run `53243908743` completaron SUCCESS, incluido smoke test PTY en emulador. La prueba física en Samsung sigue pendiente.
