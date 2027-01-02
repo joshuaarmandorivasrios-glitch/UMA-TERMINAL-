@@ -34,3 +34,8 @@ El objetivo es ofrecer una terminal de desarrollo multiplataforma basada en las 
 ## Separación entre inventario y gestor
 
 El inventario de herramientas de Operations Studio es una consulta independiente y de solo lectura. Detectar `pkg`, `apt`, `winget` u otro gestor no autoriza a instalar, quitar o actualizar paquetes. La versión del ejecutable y la preparación de perfiles se consultan con sondeos acotados; cualquier modificación continúa siendo una acción explícita del operador mediante CLI y confirmación.
+
+
+## Compatibilidad del host
+
+La consola consulta `uma_package_policy.py` para clasificar los gestores detectados según sistema operativo y arquitectura. La evaluación es de solo lectura y no confirma disponibilidad de paquetes en repositorios. Consulta `docs/PACKAGE_COMPATIBILITY_POLICY.md` para los criterios y límites. Ningún resultado de compatibilidad autoriza una instalación.
