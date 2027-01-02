@@ -301,6 +301,15 @@
 
 
 /* Vista previa segura de operaciones de paquetes */
+.package-metadata-panel{margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#0b1b22}
+.package-metadata-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.package-metadata-actions label{display:flex;align-items:center;gap:7px;color:#8daaa6;font-size:9px}
+.package-metadata-actions input{accent-color:#55cbb9}
+.package-metadata-actions button{min-height:34px;padding:8px 12px;border:1px solid #3b9c8b;border-radius:7px;background:#16483f;color:#d8fff3;font-size:9px;font-weight:600}
+.package-metadata-actions button:disabled{opacity:.45;cursor:not-allowed}
+.package-metadata-records{display:grid;gap:5px;max-height:260px;overflow:auto}
+.package-metadata-records code{display:block;overflow-wrap:anywhere;padding:7px 8px;border-radius:5px;background:#071418;color:#b4d7d0;font:9px 'DM Mono'}
+.package-metadata-records>span{color:#8daaa6;font-size:9px}
 .package-plan-panel{margin-top:20px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#0d2026}
 .package-plan-form{display:grid;grid-template-columns:1fr 1fr minmax(150px,1.5fr) auto;gap:9px;align-items:end}
 .package-plan-form label{display:grid;gap:5px;color:#86a4a3;font-size:9px}
